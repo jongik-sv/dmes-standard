@@ -11,8 +11,10 @@ import java.util.Map;
  *
  * <p><b>큰 덩어리 먼저</b>({@code bigChunkFirst}): 띄어 쓴 덩어리마다 덩어리 전체를 사전·추가 낱말에서 먼저 찾는다.
  * 덩어리를 쪼갠 조각이 모두 사전 용어·추가 낱말·숫자 틀이면 쪼갠다. 한 조각이라도 미등록이면 쪼개지 않고 덩어리 전체를
- * 미등록 토큰 하나로 둔다. 이관에서 이 토큰을 용어 대상 낱말 하나로 올린다. 숫자만 있는 미등록 조각(「색상코드3」의 3)은
- * 덮지 못한 조각으로 보지 않는다. 그 조각은 지금처럼 미등록 토큰으로 남는다.
+ * 미등록 토큰 하나로 둔다. 숫자만 있는 미등록 조각(「색상코드3」의 3)은 덮지 못한 조각으로 보지 않는다. 그 조각은 지금처럼
+ * 미등록 토큰으로 남는다. <b>이관 분해({@link #migration})는 2026-12-21 부터 이 선택을 끈다</b> — 일부만 덮인 덩어리도 덮인 조각은
+ * 용어로, 덮지 못한 조각만 미등록({@code ***})으로 자른다(「병합그룹일련번호」 → 병합(***)·그룹·일련·번호, 한 글자 묶기 I3b 는 그대로).
+ * 선택 자체는 남겨 둔다(시험·다른 쓰임).
  *
  * <p><b>추가 낱말</b>({@code extraWords}): 등록 전 용어 대상(TB_MDM_TERM_CAND)의 낱말을 사전처럼 최장 일치에 넣는다.
  * <ul>
@@ -39,9 +41,12 @@ public record ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extra
         this(bigChunkFirst, extraWords, false);
     }
 
-    /** 기존 컬럼 이관 분해 — 큰 덩어리 먼저·영문 낱말 통째로를 켜고 추가 낱말을 넣는다. */
+    /**
+     * 기존 컬럼 이관 분해 — 영문 낱말 통째로를 켜고 추가 낱말을 넣는다. 큰 덩어리 먼저는 끈다(2026-12-21, 일부만 덮인 덩어리도 자른다 —
+     * 「병합그룹일련번호」 를 통째로 *** 하나로 두지 않는다).
+     */
     public static ComposeOptions migration(Map<String, ExtraWord> extraWords) {
-        return new ComposeOptions(true, extraWords, true);
+        return new ComposeOptions(false, extraWords, true);
     }
 
     /** 추가 낱말 하나. candId 는 용어 대상 ID(호출하는 쪽이 결과를 대상에 잇는 데 쓴다), engAbbr 는 가안 약어(없으면 null). */

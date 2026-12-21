@@ -137,7 +137,7 @@ moduleGroup: dma
 
 | ID | 항목 | 설명 |
 |---|---|---|
-| D-100 | 단추 줄 | 상세 머리 바로 아래, 본문이 스크롤돼도 위에 붙어 있다. [유추 다시]·[되돌리기]·[보류]·[반려(용어 아님)]·[나누기] … [유추 값 그대로 확인]·[확인 저장](주 단추, 오른쪽 끝). 나눔 대상은 [되돌리기]만 누를 수 있고 나눈 조각을 알림으로 보인다 |
+| D-100 | 단추 줄 | 상세 머리 바로 아래, 본문이 스크롤돼도 위에 붙어 있다. [유추 다시]·[되돌리기]·[보류]·[반려(용어 아님)]·[나누기]·[낱말 바꾸기] … [유추 값 그대로 확인]·[확인 저장](주 단추, 오른쪽 끝). 나눔 대상은 [되돌리기]만 누를 수 있고 나눈 조각을 알림으로 보인다 |
 | D-101 | 항목 표 | 조치·용어명·약어·영문명·정의·별칭(MES 안 다른 말)·동의어(다른 시스템 말)·대표 용어·구성 용어 — 「LLM 유추」 칸(읽기)과 「확정 값」 칸(입력). 별칭·동의어 확정 칸은 칩 입력(`TokenChipInput`, 말마다 Enter·쉼표). 확정 칸을 고치면 「사람 수정」. 대표 용어 확정 칸은 KURE 후보가 먼저 보이고, 아래 「사전 찾기」 칸에 치면 0.3초 뒤 `termLookup` 결과(「발주 (PORD) · 사전」)를 선택지에 더한다 |
 | D-102 | KURE 후보 | 비슷한 용어 5개: 용어명·약어·점수·찾은 근거, 행마다 [별칭으로 등록]. 점수 0.65 이상 진하게 |
 | D-103 | 참고사항 | 참고 사전 항목. 약어는 「참고」 표시 |
@@ -210,6 +210,8 @@ moduleGroup: dma
 | B-108 | ② | 용어 대상 모으기(이미 분해한 행) | `candCollect` 반복(`done` 까지) | 편집 |
 | B-109 | ① | 용어 대상으로(고른 낱말) | `candAdd` | 편집 |
 | B-111 | ② | 나누기(상세 D-100) — 창: 조각 입력(「/」, 처음 값 `candView.suggestParts`), 입력이 멈추면 조각마다 사전 있음(용어명·약어)·용어 대상·숫자(무시) 미리 보기, [나누기 저장] | `candSplit`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
+| B-112 | ② | 낱말 바꾸기(상세 D-100) — 창: 「바꿀 낱말」(처음 값 = 지금 낱말, 「/」 로 둘까지), 입력이 멈추면 덩어리마다 행 수·지금 → 바꾼 뒤 분해 미리 보기(모르는 조각은 「모름」), [바꾸기]. 끝나면 새 대상을 연다 | `candRename`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
+| B-113 | ①·② | 낱말로 자르기 — ① 단추 줄·② 위 단추 줄. 창: 「자를 낱말」(처음 값 = ① 검색어 「컬럼명·설명」이 한글이면 그 값, ② 목록 검색어), 입력이 멈추면 낱말이 든 행 수·사전 용어인지·설명별 지금 → 자른 뒤(최대 20) 미리 보기, [자르기 n행]. 끝나면 목록을 다시 읽는다 | `wordCut`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
 | B-110 | ② | 힌트 저장 / 힌트 넣고 유추 다시(상세 D-106) | `candHint` / `candHint` 뒤 그 낱말만 `inferStart` | 확인 저장(담당자도) / 유추 다시는 LLM |
 | GB-101 | ② | [별칭으로 등록] (KURE 행) | `candAliasQuick` — 확인 창 없음 | 편집 |
 | GB-102 | ② | [등록 취소] | `candAliasCancel` | 편집 |
@@ -240,9 +242,11 @@ moduleGroup: dma
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
 | `candSplit` | `candId`, `parts[]`, `dryRun` | 미리 보기 `parts[]`(`part`·`kind` = `NUMBER`·`TERM`·`CAND`·`NEW`·`termId`·`termName`·`engAbbr`·`candId`·`candStat`). 저장이면 + `stat`(`SPLIT`)·`newCands`·`linked`·`resplit` | OASIS — 역할 검사 없음(담당자도) |
+| `candRename` | `candId`, `newWords[]`(1~2개), `dryRun` | 미리 보기 `problem`(막는 까닭, 없으면 null)·`parts[]`(나누기 미리 보기와 같은 꼴)·`chunks[]`(`chunk`·`rows`·`before`·`after`·`afterUnknown`, 최대 30). 저장이면 `candId`·`word`·`newWords`·`created`·`linked`·`resplit`·`oldRemoved`·`oldLeft`·`candIds[]` — §6.6 | OASIS — 역할 검사 없음(담당자도) |
+| `wordCut` | `word`, `dryRun` | `word`·`term`(사전 용어인지)·`candId`(사전에 없을 때 대상 ID)·`rows`(낱말이 든 행 수)·`sample[]`(`cleanCmt`·`before`·`after`·`afterPhys`, 최대 20). 저장이면 + `created`·`resplit`·`newCands`·`orphansRemoved` — §6.6 | OASIS — 역할 검사 없음(담당자도) |
 | `termLookup` | `keyword`, `limit`(기본 20, 최대 50) | `rows[]`(`termId`·`termName`·`engAbbr`·`engName`). 용어명·약어·영문명·별칭·동의어 부분 일치, 대소문자 무시, 같은 이름·약어 → 앞이 같은 것 → 짧은 이름 순. 검색어가 비면 빈 목록 | OASIS(읽기) |
 | `candHold` · `candReject` · `candRelease` | `candIds[]`, `memo`(보류) | `changed`·`resplit`(반려·되돌리기)·`orphansRemoved`(되돌리기) | OASIS |
-| `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
+| `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`·`stat`·`wordLeft`·`wordInTerm`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
 | `candAliasQuick` | `candId`, `termId` | `candId`·`termId`·`warnings`·`synonymWarnings`·`resplit` | OASIS |
 | `candAliasCancel` | `candId` | `candId`·`stat`(그 전 상태)·`warnings`·`resplit` | OASIS |
 | `inferStart` · `boundaryStart` | `candIds[]` 또는 `all`, `modelId`(없으면 기본 모델), `hint`(`inferStart`, 고른 대상에만) | 작업 ID·`modelId`·`model`·`hinted`(힌트를 저장한 수) | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2). 힌트 저장은 줄에 넣기 전 따로 커밋 |
@@ -311,7 +315,9 @@ moduleGroup: dma
 - 모으기:
   - `split`·`editClean` 과 등록 뒤 다시 분해가 그 행의 모르는 낱말을 용어 대상으로 넣고 행에 잇는다(`TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC`). 결과의 `newCands` 가 새 대상 수다.
   - 대상 낱말 = 정방향 분해의 `UNKNOWN` 토큰(숫자만인 낱말 뺌). 역분해(설명 없음)와 `NO_ABBR`(약어만 없는 등록 용어)는 넣지 않는다.
-  - 붙여 쓴 모르는 덩어리는 사전 최장 일치로 다시 잘라 덮지 못한 조각만 모은다(숫자 무시). 덮인 조각이 없으면 덩어리 그대로다. 분해 결과는 그대로다(설계 §8.4 「덩어리 나누기」).
+  - 붙여 쓴 모르는 덩어리는 사전 최장 일치로 다시 잘라 덮지 못한 조각만 모은다(숫자 무시). 덮인 조각이 없으면 덩어리 그대로다(설계 §8.4 「덩어리 나누기」).
+  - 이관 분해는 덩어리를 조각으로 자른다(2026-12-21). 사전 낱말이 일부만 덮는 덩어리도 아는 조각은 용어로, 남은 조각만 모르는 낱말로 남긴다(병합그룹일련번호 → 병합|그룹|일련|번호, `***_GRP_SEQ_NO`). 컬럼 관리 화면은 그대로다.
+  - 사람이 넣은 열린 대상(`MANUAL_YN = 'Y'`, 나누기·낱말 바꾸기·낱말로 자르기)은 이관 분해의 추가 낱말이다. 분해·다시 분해·모으기의 조각 자르기가 모두 쓴다. 약어는 `***` 이고 그 행은 용어 대기로 남는다. 자동으로 모은 대상은 쓰지 않는다.
   - 빈 대상 정리: `candCollect` 의 `done` 호출·`split` 마지막 묶음·나눔 되돌리기 뒤, 걸린 행이 없고 손대지 않은 유추 전 대상(`MANUAL_YN = 'N'`, 유추 값·확정 값·힌트·메모·유추 실패 없음)을 지운다(`orphansRemoved`).
   - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
 - 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만). 걸린 행 많은 순.
@@ -333,7 +339,24 @@ moduleGroup: dma
   - `accept` 면 유추 값(`AI_JSON`)의 두 목록을 그대로 옮긴다. 「사람 수정」은 말 묶음이 다를 때만이다(순서·대소문자 무시).
   - `checks[]` 에 `ALIAS_CLASH`·`SYNONYM_CLASH`(경고)가 더해진다 — 사전의 다른 용어 표기·별칭·동의어와 같은 말. 대표 용어(별칭·동의어 조치)와 등록 끝 대상이 만든 용어는 뺀다.
 - 덩어리 나누기(`candSplit`, 2026-12-21): 조각을 이은 글자가 낱말과 같아야 한다(빈칸·대소문자 무시, 2개 이상, 아니면 MDM021). 사전에 있는 조각은 그대로, 나머지는 대상으로 만들어(`MANUAL_YN = 'Y'`) 덩어리의 걸린 행에 잇는다. 덩어리는 나눔(`SPLIT`)·확정 값 `{action: SPLIT, parts, prevFix}` — 분해 규칙이 되어 걸린 행을 다시 분해한다. 등록 전 상태(유추 전·유추됨·확인함·보류)만 나눈다.
+- 낱말 바꾸기(`candRename`, 2026-12-21): 잘못 잘린 낱말(「누」)을 바른 낱말(「누계량」, 「누계/량」 처럼 둘까지)로 바꾼다.
+  - 새 낱말 검사(MDM021): 지금 낱말과 같음·숫자만·`{N}`·200자 넘음·걸린 설명 어디에도 없음·지금 낱말을 품거나 겹치는 말이 없음.
+  - 사전 낱말은 건너뛴다. 사전에 없으면 사람이 넣은 대상(`MANUAL_YN = 'Y'`)으로 만든다. 반려·나눔·등록 끝인 대상의 말은 막는다.
+  - 새 낱말이 든 걸린 행만 다시 분해하고 다시 잇는다(`resplit`·`linked`). 새 낱말이 없는 행은 옛 낱말에 남는다(`oldLeft`).
+  - 옛 대상은 걸린 행이 없고 손대지 않았을 때(유추 전·자동·확정 값·힌트·메모 없음)만 지운다(`oldRemoved`).
+  - 미리 보기(`dryRun`)는 막는 까닭을 `problem` 으로 돌려주고 쓰지 않는다. 등록 전 상태만 바꾼다.
+- 낱말로 자르기(`wordCut`, 2026-12-21): 모든 다듬은 설명에서 낱말(「주문」)을 한 번에 잘라 낸다(주문량 → 주문|량, 주문환산폭 → 주문|환산|폭).
+  - 낱말 검사(MDM021): 빈 값·숫자만·`{N}`·200자 넘음. 저장일 때 낱말이 든 행이 없으면 막는다.
+  - 사전 용어(용어명·별칭·동의어, 영문자만이면 약어·영문명)면 대상을 만들지 않는다(`term` = true). 사전에 없으면 사람이 넣은 대상으로 만들거나 표시한다. 반려·나눔·등록 끝인 대상의 말은 막는다.
+  - 대상 행 = 다듬은 설명에 낱말이 든 행(대소문자 무시) 중 미처리·용어 대기·분해 끝. 보류·제외·이름 확정 행은 바꾸지 않는다.
+  - 대상 행을 모두 다시 분해·다시 잇는다. 남은 조각(량·환산)은 모르는 낱말로 모인다(`newCands`). 그 뒤 빈 대상 정리를 한다(`orphansRemoved`, 옛 덩어리 「주문량」).
+  - 미리 보기(`dryRun`)는 행 수와 설명 미리 보기만 돌려준다(행 많은 설명 20개, 지금 → 자른 뒤 토큰·물리명).
 - 등록(`candRegister`): 확인함 상태만. 막는 검사가 걸리면 그 대상만 실패한다.
+  - 용어명이 낱말보다 길고 낱말을 품으면(재 → 재처리, 빈칸·대소문자 무시) 뜻이 여럿인 낱말로 본다. 새 용어·합성어 조치에만 쓴다.
+    - 낱말을 별칭·동의어로 넣지 않는다.
+    - 용어명(과 이번에 넣은 별칭·동의어)이 든 걸린 행만 다시 분해한다. 나머지 행은 낱말에 남는다(`wordLeft`).
+    - 남은 행이 있으면 대상을 유추 전으로 되돌린다(확정 값·유추 값·힌트를 비움, `stat` = `NEW`). 메시지 「재처리 등록 — 「재」 는 남은 n행에 대상으로 남음」. 남은 행이 없으면 등록 끝.
+    - 결과 행 `wordInTerm` 에 `WORD_IN_TERM` 경고 문구를 싣는다. 등록 결과 창 「내용」에 붙는다.
 
 | 조치 | 용어 관리 경로 | 비고 |
 |---|---|---|
@@ -388,6 +411,8 @@ moduleGroup: dma
 - 확정 값을 저장한 대상의 별칭·동의어 칸은 비어 있어도 확정 값이다(유추 값으로 다시 채우지 않음). 별칭·동의어 칸이 없는 옛 확정 값은 유추 값으로 채운다.
 - 확인 저장(`candSave`)은 등록 전 상태(유추 전·유추됨·확인함·보류)에서 확인함으로. 등록 끝·반려는 먼저 되돌린다.
 - 보류는 등록 전 상태에서. 반려는 등록 끝이 아닌 상태에서(나눔 빼고). 되돌리기는 보류·반려·나눔을 그 전 상태로.
+- 낱말 바꾸기(`candRename`)는 등록 전 상태에서. 옛 대상은 지우거나(빈 대상) 그대로 둔다.
+- 등록에서 용어명이 낱말을 품는 긴 말이고 낱말이 남은 행에 걸려 있으면 등록 끝이 아니라 유추 전으로 돌아간다(§6.6).
 - 나누기(`candSplit`)는 등록 전 상태에서 나눔으로. 나눔은 되돌리기 전까지 유추·확인 저장·힌트·보류·반려·[별칭으로 등록] 대상이 아니다.
 - [별칭으로 등록]은 어느 상태에서든(등록 끝 빼고) 바로 `REGISTERED`. [등록 취소]는 그 전 상태로.
 
@@ -399,10 +424,10 @@ moduleGroup: dma
 | `MDM_STEWARD` | ○ | ○ | × | × |
 
 - 조회: `search`·`tables`·`view`·`candSearch`·`candView`·`mapSearch`·`dictSearch`·`tokenSim`·`targetSearch`·`inferStatus`·`termLookup`.
-- 확인 저장: `candSave`·`candHint`·`candSplit`.
+- 확인 저장: `candSave`·`candHint`·`candSplit`·`candRename`·`wordCut`.
 - 편집: `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release`·`targetAdd`·`targetRemove`·`candRegister`·`candHold`·`candReject`·`candRelease`·`candCollect`·`candAdd`·`refUpload`·`compoundSuggest`·`compoundAdd`·`candAliasQuick`·`candAliasCancel`·`mapSave`·`mapSaveBatch`·`mapCancel`·`groupSame`·`domainDraft`·`numReplace`·`numCancel`.
 - LLM: `boundaryStart`·`inferStart`·`inferStop`.
-- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56·V57(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을, V57 은 `candSplit`(확인 저장)을 더한다.
+- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56·V57(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을, V57 은 `candSplit`(확인 저장)을, V58 은 `candRename`·`wordCut`(확인 저장)을 더한다.
 
 ## 8. 입력값 검증
 
@@ -428,8 +453,9 @@ moduleGroup: dma
 | XV-108 | 영문명이 사전의 다른 용어와 같음 | 경고 |
 | XV-109 | 별칭이 사전의 다른 용어 표기·별칭·동의어와 같음 | 경고 — termMng 규칙대로 저장은 됨 |
 | XV-110 | 동의어가 사전의 다른 용어 표기·별칭·동의어와 같음 | 경고 |
+| XV-111 | 새 용어·합성어의 용어명이 낱말보다 길고 낱말을 품음(재 → 재처리) | 경고 — 「낱말 「재」 와 용어명 「재처리」 가 다릅니다. 등록하면 「재처리」 가 든 행만 바뀌고, 「재」 는 나머지 행에 남습니다.」 |
 
-- 검사 코드: XV-101 `ABBR_DICT`, XV-102 `ABBR_CAND`, XV-103 `ABBR_RULE`, XV-104 `REP_TERM`, XV-105 `PARTS`, XV-106 `TERM_NAME`, XV-107 `DEFINITION`, XV-108 `ENG_NAME`, XV-109 `ALIAS_CLASH`, XV-110 `SYNONYM_CLASH`, 조치 없음 `ACTION`(막음).
+- 검사 코드: XV-101 `ABBR_DICT`, XV-102 `ABBR_CAND`, XV-103 `ABBR_RULE`, XV-104 `REP_TERM`, XV-105 `PARTS`, XV-106 `TERM_NAME`, XV-107 `DEFINITION`, XV-108 `ENG_NAME`, XV-109 `ALIAS_CLASH`, XV-110 `SYNONYM_CLASH`, XV-111 `WORD_IN_TERM`, 조치 없음 `ACTION`(막음).
 
 ### 8.3 사전 대응
 
@@ -457,11 +483,11 @@ moduleGroup: dma
 
 | ID | 내용 | 처리 |
 |---|---|---|
-| GAP-001 | 큰 덩어리 먼저 분해를 컬럼 관리 화면에도 쓸지 | 사용자 결정 전까지 이 화면만 |
+| GAP-001 | 이관 분해의 덩어리 조각 자르기(2026-12-21, 큰 덩어리 먼저를 바꿈)를 컬럼 관리 화면에도 쓸지 | 사용자 결정 전까지 이 화면만. 배포 뒤 다시 분해해야 이미 분해한 행에 반영된다 |
 | GAP-002 | 유추 작업 실행기는 서버 한 대 기준 | 서버가 늘면 작업 행 잠금 |
 | GAP-003 | 테이블 묶음 앞 조각 규칙(M47·APS …) | 적재 실측으로 확정 |
 | GAP-004 | 탭 ③의 타입 동률·길이 단계 | 설계 §14 기본값 |
-| GAP-006 | 분해는 용어 대상 낱말을 임시 용어로 쓰지 않는다 | 등록 전에 「분해 끝」이 되지 않게 한다. 용어 등록 뒤 다시 분해 |
+| GAP-006 | 분해는 자동으로 모은 대상 낱말을 임시 용어로 쓰지 않는다. 사람이 넣은 열린 대상만 `***` 로 쓴다 | 그 행은 용어 대기로 남는다. 용어 등록 뒤 다시 분해 |
 | GAP-007 | 반려 낱말 빼기는 빈칸으로 나뉜 덩어리만 | 낱말 안쪽 글자는 그대로. 필요하면 다듬기 규칙으로 |
 | GAP-008 | 고른 유추 모델은 화면 상태에만 둔다 | 사용자별 저장 공통 도우미가 없다. 탭을 다시 열면 기본 모델 |
 | GAP-005 | 강제 연결 표시 칸 | 맵핑 규칙에 칸이 없다(V23). 감사 칸과 `propDiff` 로 본다. 필요하면 새 V 로 칸 추가 |

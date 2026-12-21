@@ -20,8 +20,11 @@ import type {
   InferModel,
   InferStartResult,
   InferStatus,
+  RenamePreview,
+  RenameResult,
   SplitPartPreview,
   TermLookupRow,
+  WordCutResult,
 } from "./CandTypes";
 
 const OASIS: OasisCallOptions = { merge: "result", fieldLabel: mdmFieldLabel(), errorFactory: plainError };
@@ -71,6 +74,47 @@ export async function candSplitPreview(candId: number, parts?: string[]): Promis
 /** 덩어리 나누기 저장(B-111) — 덩어리는 나눔, 사전에 없는 조각은 용어 대상으로 걸린 행에 잇는다. */
 export function candSplit(candId: number, parts: string[]): Promise<{ newCands?: number; linked?: number; resplit?: number }> {
   return call("candSplit", { candId, parts });
+}
+
+/** 낱말 바꾸기 미리 보기 — 덩어리마다 지금 자름·바꾼 뒤 자름. 쓰지 않는다. 낱말 검사가 걸리면 `problem`. */
+export async function candRenamePreview(candId: number, newWords: string[]): Promise<RenamePreview> {
+  const res = await call<Partial<RenamePreview>>("candRename", { candId, newWords, dryRun: true });
+  return {
+    problem: typeof res.problem === "string" && res.problem !== "" ? res.problem : null,
+    newWords: res.newWords ?? [],
+    chunks: (res.chunks ?? []).filter((c) => c != null && typeof c.chunk === "string").map((c) => ({
+      chunk: c.chunk,
+      rows: num(c.rows),
+      before: c.before ?? [],
+      after: c.after ?? [],
+      afterUnknown: c.afterUnknown ?? [],
+    })),
+  };
+}
+
+/** 낱말 바꾸기(B-112) — 새 낱말 대상을 만들고 그 낱말이 든 걸린 행을 다시 자른다. */
+export function candRename(candId: number, newWords: string[]): Promise<RenameResult> {
+  return call("candRename", { candId, newWords });
+}
+
+/** 낱말로 자르기(B-113) — 모든 다듬은 설명에서 낱말을 잘라 낸다. dryRun 이면 행 수·설명 미리 보기만. */
+export async function wordCut(word: string, dryRun: boolean): Promise<WordCutResult> {
+  const res = await call<Partial<WordCutResult>>("wordCut", dryRun ? { word, dryRun: true } : { word });
+  return {
+    word: res.word ?? word,
+    term: res.term === true,
+    candId: res.candId ?? null,
+    rows: num(res.rows),
+    resplit: num(res.resplit),
+    newCands: num(res.newCands),
+    orphansRemoved: num(res.orphansRemoved),
+    sample: (res.sample ?? []).filter((m) => m != null && typeof m.cleanCmt === "string").map((m) => ({
+      cleanCmt: m.cleanCmt,
+      before: m.before ?? [],
+      after: m.after ?? [],
+      afterPhys: m.afterPhys ?? null,
+    })),
+  };
 }
 
 /** 보류(B-105). */

@@ -297,4 +297,67 @@ class LgcCandRulesTest {
         assertThat(LgcCandRules.uncoveredWords("전면1", List.of(
                 new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece("전면1", false, false)))).containsExactly("전면");
     }
+
+    // ── 낱말 바꾸기(2026-12-21) ─────────────────────────────────────
+
+    @Test
+    @DisplayName("낱말 바꾸기 — 새 낱말 다듬기(「/」·빈칸·대소문자), 걸린 설명에 있어야 하고 하나는 옛 낱말과 겹쳐야 한다")
+    void renameWords() {
+        List<String> cmts = List.of("소모누계량 조정", "입고누계량", "누적 시간");
+        assertThat(LgcCandRules.renameWords("누", List.of(" 누계량 "), cmts)).containsExactly("누계량");
+        assertThat(LgcCandRules.renameWords("누", List.of("누계/량"), cmts)).containsExactly("누계", "량");
+        assertThat(LgcCandRules.renameWords("누", List.of("누계", "누계", "량"), cmts)).containsExactly("누계", "량");
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", List.of(" "), cmts)).hasMessageContaining("바꿀 낱말");
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", null, cmts)).hasMessageContaining("바꿀 낱말");
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", List.of("누"), cmts)).hasMessageContaining("지금 낱말과 같은");
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", List.of("누/계량"), cmts)).hasMessageContaining("지금 낱말과 같은");
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", List.of("누계율"), cmts)).hasMessageContaining("설명에 없는");
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", List.of("12"), List.of("누12"))).hasMessageContaining("숫자");
+        // 량 하나만 — 「누」 를 품지도 겹치지도 않는다
+        assertThatThrownBy(() -> LgcCandRules.renameWords("누", List.of("량"), cmts)).hasMessageContaining("겹치는 말");
+        // 설명 안에서 겹치기만 해도 된다(모누 — 「소모누계량」 에서 누와 겹침)
+        assertThat(LgcCandRules.renameWords("누", List.of("모누"), cmts)).containsExactly("모누");
+        assertThat(LgcCandRules.overlapsIn("소모누계량", "누계", "누")).isTrue();
+        assertThat(LgcCandRules.overlapsIn("소모누계량", "계량", "누")).isFalse();
+    }
+
+    @Test
+    @DisplayName("낱말 바꾸기 — 추가 낱말 토큰(CANDIDATE)도 모으고, 덩어리 조각의 추가 낱말 조각도 모은다")
+    void candidateTokensAndExtraPieces() {
+        Map<String, Object> split = Map.of("mode", "FORWARD", "tokens", List.of(
+                Map.of("seq", 1, "surface", "소모", "status", "MATCHED"),
+                Map.of("seq", 2, "surface", "누계량", "status", "CANDIDATE"),
+                Map.of("seq", 3, "surface", "1", "status", "UNKNOWN", "numeric", true)));
+        assertThat(LgcCandRules.candWords(split, w -> List.of("펼침"))).containsExactly(new LgcCandRules.Word("누계량", 2));
+        var somo = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece("소모", false, false, false);
+        var extra = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece("누계량", true, false, true);
+        var dict = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece("계량", true, false, false);
+        assertThat(LgcCandRules.uncoveredWords("소모누계량", List.of(somo, extra))).containsExactly("소모", "누계량");
+        assertThat(LgcCandRules.uncoveredWords("누계량계량", List.of(extra, dict))).containsExactly("누계량");
+    }
+
+    @Test
+    @DisplayName("긴 용어명 — 용어명이 낱말을 품은 더 긴 말이면 WORD_IN_TERM 경고(새 용어·합성어만)")
+    void wordInLongerTerm() {
+        assertThat(LgcCandRules.wordInLongerTerm("재", "재처리")).isTrue();
+        assertThat(LgcCandRules.wordInLongerTerm("재", "재 처리")).isTrue();
+        assertThat(LgcCandRules.wordInLongerTerm("ann", "ANNEAL")).isTrue();
+        assertThat(LgcCandRules.wordInLongerTerm("재처리", "재처리")).isFalse();
+        assertThat(LgcCandRules.wordInLongerTerm("소둔", "어닐링")).isFalse();
+        assertThat(LgcCandRules.wordInLongerTerm(null, "재처리")).isFalse();
+        Map<String, Object> fix = new HashMap<>();
+        fix.put("action", "NEW_TERM");
+        fix.put("termName", "재처리");
+        fix.put("engAbbr", "RPROC");
+        fix.put("definition", "다시 처리");
+        List<Map<String, Object>> checks = LgcCandRules.checks("재", fix, DICT, Map.of(), 1L, null);
+        Map<String, Object> w = checks.stream().filter(c -> "WORD_IN_TERM".equals(c.get("code"))).findFirst().orElseThrow();
+        assertThat(w.get("level")).isEqualTo("WARN");
+        assertThat(w.get("message")).isEqualTo(
+                "낱말 「재」 와 용어명 「재처리」 가 다릅니다. 등록하면 「재처리」 가 든 행만 바뀌고, 「재」 는 나머지 행에 남습니다.");
+        assertThat(LgcCandRules.blocked(checks)).isFalse();
+        assertThat(LgcCandRules.checks("재처리", fix, DICT, Map.of(), 1L, null)).noneMatch(c -> "WORD_IN_TERM".equals(c.get("code")));
+        fix.put("action", "ALIAS");
+        assertThat(LgcCandRules.checks("재", fix, DICT, Map.of(), 1L, null)).noneMatch(c -> "WORD_IN_TERM".equals(c.get("code")));
+    }
 }

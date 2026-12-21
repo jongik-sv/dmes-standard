@@ -538,6 +538,114 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     }
   });
 
+  it("낱말 바꾸기 — 지금 낱말로 창을 열고 덩어리별 자름 미리 보기(dryRun), 같은 낱말·서버 problem 이면 막고 [바꾸기]는 candRename 뒤 새 대상을 연다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
+        if (String(inp).includes("/oasis/lgcColMng/candRename")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
+          const params = body.params ?? {};
+          calls.push({ action: "candRename", params });
+          if (params.dryRun) {
+            const words = (params.newWords as string[]) ?? [];
+            const bad = words.length === 1 && words[0] === "량";
+            return jsonResponse(
+              ok({
+                problem: bad ? "「매수」 를 품거나 겹치는 말이 하나는 있어야 합니다" : words.includes("매수") ? "지금 낱말과 같은 말입니다" : null,
+                newWords: words,
+                chunks: [{ chunk: "입측Cutting매수Top", rows: 3, before: ["입측", "Cutting", "매수", "Top"], after: ["입측", "Cutting", "매수량", "Top"], afterUnknown: [] }],
+              }),
+            );
+          }
+          return jsonResponse(ok({ created: 1, linked: 3, resplit: 3, oldRemoved: true, oldLeft: 0, candIds: [2] }));
+        }
+        return base(inp, init);
+      }) as typeof fetch;
+      await render();
+      await openRow(1);
+      await click("낱말 바꾸기", detail());
+      const input = () => document.body.querySelector('[aria-label="바꿀 낱말"]') as HTMLInputElement;
+      expect(input().value).toBe("매수");
+      const run = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "바꾸기") as HTMLButtonElement;
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(last("candRename")).toEqual({ candId: 1, newWords: ["매수"], dryRun: true });
+      expect(run().disabled).toBe(true); // 지금 낱말 그대로
+      const prev = visibleText(document.body.querySelector('[data-testid="lgc-cand-rename-preview"]') as HTMLElement);
+      expect(prev).toContain("입측 / Cutting / 매수 / Top");
+      expect(prev).toContain("입측 / Cutting / 매수량 / Top");
+      await typeInto(input(), "량");
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(run().disabled).toBe(true); // 서버 problem
+      expect(document.body.textContent).toContain("겹치는 말");
+      await typeInto(input(), "매수 량 / 매수량");
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(last("candRename")).toEqual({ candId: 1, newWords: ["매수량"], dryRun: true });
+      expect(run().disabled).toBe(false);
+      await click("바꾸기");
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(last("candRename")).toEqual({ candId: 1, newWords: ["매수량"] });
+      expect(last("candView")).toEqual({ candId: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("낱말로 자르기 — 위 단추로 창을 열고 미리 보기(행 수·지금 → 자른 뒤), [자르기 n행]은 wordCut 뒤 목록을 다시 읽는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const base = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
+        if (String(inp).includes("/oasis/lgcColMng/wordCut")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
+          const params = body.params ?? {};
+          calls.push({ action: "wordCut", params });
+          return jsonResponse(
+            ok({
+              word: params.word,
+              term: false,
+              candId: null,
+              rows: 4,
+              resplit: params.dryRun ? 0 : 4,
+              newCands: params.dryRun ? 0 : 2,
+              sample: [{ cleanCmt: "주문환산폭", before: ["주문환산", "폭"], after: ["주문", "환산", "폭"], afterPhys: "***_***_WTH" }],
+            }),
+          );
+        }
+        return base(inp, init);
+      }) as typeof fetch;
+      await render();
+      const searches = calls.filter((c) => c.action === "candSearch").length;
+      await click("낱말로 자르기");
+      const input = () => document.body.querySelector('[aria-label="자를 낱말"]') as HTMLInputElement;
+      await typeInto(input(), "주 문");
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(last("wordCut")).toEqual({ word: "주문", dryRun: true });
+      const sample = visibleText(document.body.querySelector('[data-testid="lgc-word-cut-sample"]') as HTMLElement);
+      expect(sample).toContain("주문환산 / 폭");
+      expect(sample).toContain("주문 / 환산 / 폭");
+      expect(visibleText(document.body.querySelector('[data-testid="lgc-word-cut-summary"]') as HTMLElement)).toContain("4개");
+      await click("자르기 4행");
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(last("wordCut")).toEqual({ word: "주문" });
+      expect(calls.filter((c) => c.action === "candSearch").length).toBeGreaterThan(searches);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("나눔 상태 — 나눈 조각을 보이고 [되돌리기]만 누를 수 있다", async () => {
     view = { ...VIEW_1, cand: { ...(VIEW_1.cand as Record<string, unknown>), stat: "SPLIT" }, suggestParts: ["매", "수"] };
     await render();

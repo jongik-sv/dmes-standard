@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
 import com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer;
+import com.dongkuk.dmes.mdm.dma.naming.ComposeOptions;
 import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
  *       붙여 쓴 모르는 덩어리(「수지구분전면1」)는 사전 최장 일치로 다시 잘라 덮지 못한 조각(「수지」)만 모은다. 덮인 조각이 없으면 덩어리
  *       그대로다. 숫자 조각은 무시한다. 분해 결과는 바꾸지 않는다(2026-12-21, {@link LgcCandRules#uncoveredWords}).</li>
  *   <li>다시 잇기: 그 행의 열린 대상 연결을 지우고 새로 잇는다. 등록 끝·반려 대상의 연결은 남긴다(되돌릴 때 다시 분해할 행).</li>
+ *   <li>추가 낱말(2026-12-21, 낱말 바꾸기): 사람이 넣은 열린 대상({@link #manualWords})을 분해·덩어리 나누기의 최장 일치에 넣는다 — 「누」 를
+ *       「누계량」 으로 바꾸면 「소모누계량」 이 소모|누계량 이 된다. 그 토큰({@code CANDIDATE})도 대상 낱말로 모아 잇는다.</li>
  *   <li>다시 분해: 지금 사전과 나눔 규칙으로 분해해 행에 쓴다({@link LgcColWriter#applySplitToRow} — 이름 확정 이후 행은 상태·맵핑을 그대로 두고 분해 안만
  *       바꾼다). 반려한 낱말은 분해 입력에서 뺀다. 그 뒤 다시 잇는다.</li>
  * </ul>
@@ -73,14 +76,18 @@ public class LgcCandCollector {
     private Collected link(List<LgcTermCandStore.RowSplit> rows, ColumnNameComposer given) {
         Map<Long, List<LgcCandRules.Word>> byRow = new HashMap<>();
         Set<String> words = new LinkedHashSet<>();
-        // 덩어리 나누기용 사전은 모르는 덩어리가 처음 나올 때 한 번 읽는다
+        // 덩어리 나누기용 사전·추가 낱말은 모르는 덩어리가 처음 나올 때 한 번 읽는다
         ColumnNameComposer[] composer = {given};
+        ComposeOptions[] extras = {null};
         Map<String, List<String>> pieceCache = new HashMap<>();
         java.util.function.Function<String, List<String>> expand = chunk -> pieceCache.computeIfAbsent(chunk.toUpperCase(Locale.ROOT), k -> {
             if (composer[0] == null) {
                 composer[0] = newComposer();
             }
-            return LgcCandRules.uncoveredWords(chunk, composer[0].chunkPieces(chunk));
+            if (extras[0] == null) {
+                extras[0] = new ComposeOptions(false, manualWords());
+            }
+            return LgcCandRules.uncoveredWords(chunk, composer[0].chunkPieces(chunk, extras[0]));
         });
         for (LgcTermCandStore.RowSplit r : rows) {
             List<LgcCandRules.Word> ws = LgcCandRules.candWords(LgcTermCandService.parseJson(r.splitJson()), expand);
@@ -118,13 +125,15 @@ public class LgcCandCollector {
         ColumnNameComposer composer = newComposer();
         List<String> drop = store.rejectedWords();
         Map<String, List<String>> splits = store.splitRules();
+        Map<String, ComposeOptions.ExtraWord> extras = manualWords();
         Map<String, LgcSplitResult> cache = new HashMap<>();
         int termWait = 0;
         int split = 0;
         List<LgcColWriter.EditTarget> targets = writer.editTargets(lgcColIds);
         for (LgcColWriter.EditTarget t : targets) {
             String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> LgcColMngService.compose(composer, t.cleanCmt(), t.columnName(), drop, splits));
+            LgcSplitResult r = cache.computeIfAbsent(key, k -> LgcColMngService.compose(composer, t.cleanCmt(), t.columnName(), drop, splits,
+                    extras));
             writer.applySplitToRow(t.lgcColId(), r, LgcTermCandService.toJson(r.json()));
             if (r.placeholder()) {
                 termWait++;
@@ -154,6 +163,35 @@ public class LgcCandCollector {
     /** 지금 용어 사전으로 분해기를 만든다(요청마다 새로 읽음, I26). */
     public ColumnNameComposer newComposer() {
         return new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
+    }
+
+    /** 분해 추가 낱말 — 사람이 넣은 열린 대상 낱말(약어 없음, {@link LgcTermCandStore#manualOpenWords}). 부를 때마다 새로 읽는다. */
+    public Map<String, ComposeOptions.ExtraWord> manualWords() {
+        return store.manualOpenWords();
+    }
+
+    /** 낱말 옮기기 결과 — 옮긴 행(다시 분해한 행), 옛 대상에 남은 연결 수. */
+    public record Moved(List<Long> rows, Resplit resplit, int oldLeft) {
+    }
+
+    /**
+     * 옛 대상의 걸린 행 중 다듬은 설명에 새 낱말이 든 행만 다시 분해한다(2026-12-21) — 낱말 바꾸기({@code candRename})와 긴 용어명 등록
+     * (「재」 → 재처리, {@code candRegister})이 같이 쓴다. 새 낱말은 부르기 전에 사전(등록) 또는 추가 낱말(사람이 넣은 열린 대상)에 있어야
+     * 최장 일치가 그 낱말을 잡는다. 다시 이을 때 옛 대상 연결은 그 행에서 빠지고, 새 낱말이 든 행만 옮겨진다. 나머지 행은 옛 대상에 남는다.
+     * 대소문자·빈칸은 무시하고 찾는다.
+     */
+    public Moved moveToWords(long oldCandId, List<String> newWords) {
+        List<String> keys = newWords.stream().map(LgcCandCollector::matchKey).filter(k -> !k.isEmpty()).toList();
+        List<Long> rows = store.linkedRows(oldCandId).stream()
+                .filter(r -> r.cleanCmt() != null && keys.stream().anyMatch(matchKey(r.cleanCmt())::contains))
+                .map(LgcTermCandStore.LinkedRow::lgcColId).toList();
+        Resplit r = resplit(rows);
+        return new Moved(rows, r, store.linkCount(oldCandId));
+    }
+
+    /** 찾기 열쇠 — 빈칸을 빼고 대문자. */
+    static String matchKey(String s) {
+        return s == null ? "" : s.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
     }
 
     /** 나눔 규칙 — 분해 입력에서 덩어리를 조각으로 바꾼다. */

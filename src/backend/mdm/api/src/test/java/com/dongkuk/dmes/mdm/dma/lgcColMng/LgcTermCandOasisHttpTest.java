@@ -562,6 +562,221 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         candIdOf("약품");
     }
 
+    @Test
+    void C13_낱말_바꾸기는_누를_누계량으로_바꿔_소모_누계량으로_다시_자르고_빈_옛_대상을_지운다() throws Exception {
+        insertTerm("소모", "CNSM");
+        insertTerm("계량", "MEA");
+        insertTerm("입고", "RCV");
+        load(row("A", "TB_A", "CNSM_QTY", "코일 소모누계량"), row("A", "TB_B", "RCV_QTY", "입고누계량 두께"));
+        long nu = candIdOf("누");
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, nu));
+
+        // 미리 보기(담당자) — 덩어리마다 지금 자름·바꾼 뒤 자름, 낱말 검사가 걸려도 막지 않고 problem
+        JsonNode dry = result(post("candRename", STEWARD, json.createObjectNode().put("candId", nu).put("dryRun", true)
+                .set("newWords", json.createArrayNode().add("누계량"))));
+        assertTrue(dry.path("problem").isNull(), dry.toString());
+        JsonNode somo = null;
+        for (JsonNode c : dry.path("chunks")) {
+            if ("소모누계량".equals(c.path("chunk").asText())) {
+                somo = c;
+            }
+        }
+        assertTrue(somo != null, dry.toString());
+        assertEquals("[\"소모\",\"누\",\"계량\"]", somo.path("before").toString());
+        assertEquals("[\"소모\",\"누계량\"]", somo.path("after").toString());
+        assertEquals(0, somo.path("afterUnknown").size());
+        JsonNode dryBad = result(post("candRename", STEWARD, json.createObjectNode().put("candId", nu).put("dryRun", true)
+                .set("newWords", json.createArrayNode().add("량"))));
+        assertTrue(dryBad.path("problem").asText().contains("겹치는"), dryBad.toString());
+
+        // 걸린 설명에 없는 말은 MDM021, 아무것도 바꾸지 않는다
+        JsonNode bad = post("candRename", STEWARD, json.createObjectNode().put("candId", nu)
+                .set("newWords", json.createArrayNode().add("누계율")));
+        assertFalse(bad.path("meta").path("success").asBoolean(true), bad.toString());
+        assertEquals("NEW", candStat(nu));
+
+        // 바꾸기(담당자) — 새 대상(사람이 넣음)·두 행 옮김·옛 대상 지움
+        JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", nu)
+                .set("newWords", json.createArrayNode().add("누계량"))));
+        assertEquals(1, r.path("created").asInt(), r.toString());
+        assertEquals(2, r.path("linked").asInt());
+        assertEquals(2, r.path("resplit").asInt());
+        assertTrue(r.path("oldRemoved").asBoolean(false));
+        assertEquals(0, r.path("oldLeft").asInt());
+        long acc = candIdOf("누계량");
+        assertEquals(acc, r.path("candIds").get(0).asLong());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '누'", Integer.class));
+        assertEquals("Y", jdbc.queryForObject("SELECT MANUAL_YN FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, acc));
+        String split = jdbc.queryForObject("SELECT SPLIT_JSON FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'CNSM_QTY'", String.class);
+        assertTrue(split.contains("\"누계량\"") && split.contains("CANDIDATE"), split);
+        assertEquals("TERM_WAIT", statOf("CNSM_QTY"), "등록 전 낱말(***) — 용어 대기로 남는다");
+
+        // 다시 분해(처음부터)·다시 모으기(처음부터) 뒤에도 소모|누계량, 누는 다시 생기지 않는다
+        result(post("split", STD_ADMIN, json.createObjectNode().put("restart", true)));
+        JsonNode col = result(post("candCollect", STD_ADMIN, json.createObjectNode().put("restart", true)));
+        assertTrue(col.path("done").asBoolean(false), col.toString());
+        assertEquals(0, col.path("stuck").asInt(), col.toString());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, acc));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '누'", Integer.class));
+
+        // 등록 끝 대상은 바꿀 수 없다
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET CAND_STAT = 'REGISTERED' WHERE CAND_ID = ?", acc);
+        assertFalse(post("candRename", STEWARD, json.createObjectNode().put("candId", acc)
+                .set("newWords", json.createArrayNode().add("소모누계량"))).path("meta").path("success").asBoolean(true));
+    }
+
+    @Test
+    void C13b_옛_대상은_남은_행이_있으면_그대로고_손댔으면_걸린_행이_없어도_남는다() throws Exception {
+        insertTerm("소모", "CNSM");
+        insertTerm("계량", "MEA");
+        insertTerm("적재", "LOAD");
+        load(row("A", "TB_A", "CNSM_QTY", "코일 소모누계량"), row("A", "TB_B", "NU_LOAD", "코일 누적재"));
+        long nu = candIdOf("누");
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, nu));
+
+        // 두 낱말(누계/량) — 소모누계량 행만 옮기고, 누적재 행은 「누」 에 남는다
+        JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", nu)
+                .set("newWords", json.createArrayNode().add("누계/량"))));
+        assertEquals(2, r.path("created").asInt(), r.toString());
+        assertEquals(1, r.path("resplit").asInt());
+        assertEquals(1, r.path("oldLeft").asInt());
+        assertFalse(r.path("oldRemoved").asBoolean(true));
+        String split = jdbc.queryForObject("SELECT SPLIT_JSON FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'CNSM_QTY'", String.class);
+        assertTrue(split.contains("\"누계\"") && split.contains("\"량\""), split);
+        assertEquals(lgcId("TB_B", "NU_LOAD"), jdbc.queryForObject("SELECT LGC_COL_ID FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?",
+                Long.class, nu));
+
+        // 힌트가 있는 옛 대상은 걸린 행이 없어져도 지우지 않는다
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET HINT = '누적' WHERE CAND_ID = ?", nu);
+        JsonNode r2 = result(post("candRename", STEWARD, json.createObjectNode().put("candId", nu)
+                .set("newWords", json.createArrayNode().add("누적"))));
+        assertEquals(0, r2.path("oldLeft").asInt(), r2.toString());
+        assertFalse(r2.path("oldRemoved").asBoolean(true), "힌트가 있는 대상은 남긴다");
+        assertEquals("NEW", candStat(nu));
+    }
+
+    @Test
+    void C14_긴_용어명_등록은_용어명이_든_행만_옮기고_낱말은_남은_행에_열린_대상으로_남는다() throws Exception {
+        insertTerm("처리", "PROC");
+        insertTerm("횟수", "FREQ");
+        insertTerm("포장", "PACK");
+        insertTerm("중량", "WGT");
+        load(row("A", "TB_A", "COIL_RPROC_CNT", "코일재처리횟수"), row("A", "TB_B", "PACK_WGT", "포장재중량"));
+        long jae = candIdOf("재");
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, jae));
+
+        JsonNode saved = result(post("candSave", STEWARD, saveParams(jae, fix("NEW_TERM").put("termName", "재처리").put("engAbbr", "RPROC")
+                .put("definition", "다시 처리함"))));
+        boolean warned = false;
+        for (JsonNode c : saved.path("checks")) {
+            if ("WORD_IN_TERM".equals(c.path("code").asText())) {
+                warned = "WARN".equals(c.path("level").asText()) && c.path("message").asText().contains("「재」 는 나머지 행에 남습니다");
+            }
+        }
+        assertTrue(warned, saved.path("checks").toString());
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", jae)));
+        assertTrue(view.path("checks").toString().contains("WORD_IN_TERM"), view.path("checks").toString());
+
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(jae))));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
+        JsonNode one = r.path("results").get(0);
+        assertEquals("NEW", one.path("stat").asText(), one.toString());
+        assertEquals(1, one.path("wordLeft").asInt());
+        assertTrue(one.path("message").asText().contains("「재」 는 남은 1행에 대상으로 남음"), one.toString());
+        assertTrue(one.path("warnings").toString().contains("재처리"), one.toString());
+        assertEquals(1, one.path("resplit").asInt());
+
+        long term = termId("재처리");
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, term);
+        assertTrue(aliases == null || !aliases.contains("\"재\""), "낱말을 별칭으로 넣지 않는다: " + aliases);
+        // 재처리 행은 분해 끝, 포장재 행은 「재」 에 남는다
+        assertEquals("SPLIT", statOf("COIL_RPROC_CNT"));
+        assertEquals("TERM_WAIT", statOf("PACK_WGT"));
+        assertEquals("NEW", candStat(jae));
+        assertNull(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, jae));
+        assertNull(jdbc.queryForObject("SELECT TERM_ID FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", Long.class, jae));
+        assertEquals(lgcId("TB_B", "PACK_WGT"), jdbc.queryForObject("SELECT LGC_COL_ID FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?",
+                Long.class, jae));
+    }
+
+    @Test
+    void C14b_긴_용어명이_걸린_행을_모두_덮으면_낱말은_등록_끝이다() throws Exception {
+        insertTerm("처리", "PROC");
+        insertTerm("횟수", "FREQ");
+        load(row("A", "TB_A", "COIL_RPROC_CNT", "코일재처리횟수"));
+        long jae = candIdOf("재");
+        result(post("candSave", STEWARD, saveParams(jae, fix("NEW_TERM").put("termName", "재처리").put("engAbbr", "RPROC")
+                .put("definition", "다시 처리함"))));
+        JsonNode one = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(jae)))).path("results").get(0);
+        assertEquals("REGISTERED", one.path("stat").asText(), one.toString());
+        assertEquals(0, one.path("wordLeft").asInt());
+        assertEquals("REGISTERED", candStat(jae));
+        assertEquals(termId("재처리"), jdbc.queryForObject("SELECT TERM_ID FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", Long.class, jae));
+        assertEquals("SPLIT", statOf("COIL_RPROC_CNT"));
+    }
+
+    @Test
+    void C15_낱말로_자르기는_사전에_없는_낱말을_사람이_넣은_대상으로_두고_모든_설명에서_자른다() throws Exception {
+        insertTerm("폭", "WTH");
+        insertTerm("복수", "MULT");
+        load(row("A", "TB_A", "ORD_QTY", "주문량"), row("A", "TB_A", "MULT_ORD", "복수주문"),
+                row("A", "TB_B", "ORD_CNV_WTH", "주문환산폭"), row("A", "TB_B", "ORD_CNV_THK", "주문환산두께"),
+                row("A", "TB_C", "COIL_THK", "코일 두께"));
+        assertEquals("TERM_WAIT", statOf("MULT_ORD"));
+
+        // 미리 보기(담당자) — 쓰지 않고 행 수·설명 미리 보기
+        JsonNode dry = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "주문").put("dryRun", true)));
+        assertFalse(dry.path("term").asBoolean(true), dry.toString());
+        assertEquals(4, dry.path("rows").asInt());
+        assertEquals(4, dry.path("sample").size());
+        JsonNode wth = null;
+        for (JsonNode m : dry.path("sample")) {
+            if ("주문환산폭".equals(m.path("cleanCmt").asText())) {
+                wth = m;
+            }
+        }
+        assertTrue(wth != null, dry.toString());
+        assertEquals("[\"주문환산\",\"폭\"]", wth.path("before").toString());
+        assertEquals("[\"주문\",\"환산\",\"폭\"]", wth.path("after").toString());
+        // 「주문」 은 복수주문의 덮지 못한 조각으로 이미 자동 대상이다 — 미리 보기는 사람이 넣음 표시를 하지 않는다
+        assertEquals(candIdOf("주문"), dry.path("candId").asLong());
+        assertEquals("N", jdbc.queryForObject("SELECT MANUAL_YN FROM TB_MDM_TERM_CAND WHERE WORD = '주문'", String.class));
+        candIdOf("주문량"); // 덮인 조각이 없던 덩어리 — 자르기 뒤 빈 대상으로 지워진다
+
+        // 자르기 — 사람이 넣은 대상, 네 행 모두 다시 분해, 남은 조각(량·환산)은 모르는 낱말로 모인다
+        JsonNode r = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "주문")));
+        assertEquals(4, r.path("resplit").asInt(), r.toString());
+        long ord = candIdOf("주문");
+        assertEquals(ord, r.path("candId").asLong());
+        assertEquals("Y", jdbc.queryForObject("SELECT MANUAL_YN FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, ord));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, ord));
+        candIdOf("환산");
+        candIdOf("량");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD IN ('주문량', '주문환산')", Integer.class),
+                "걸린 행이 없어진 옛 자동 대상은 지운다");
+        assertTrue(r.path("orphansRemoved").asInt() >= 2, r.toString());
+        assertEquals("***_***_WTH", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ORD_CNV_WTH'", String.class));
+        assertEquals("MULT_***", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'MULT_ORD'", String.class));
+        assertEquals("TERM_WAIT", statOf("ORD_QTY"), "등록 전 낱말(***) — 용어 대기");
+        assertEquals("SPLIT", statOf("COIL_THK"), "낱말이 없는 행은 그대로");
+
+        // 낱말이 든 행이 없으면 MDM021
+        assertFalse(post("wordCut", STEWARD, json.createObjectNode().put("word", "없는말")).path("meta").path("success").asBoolean(true));
+    }
+
+    @Test
+    void C15b_사전_용어로_자르기는_대상을_만들지_않고_낱말이_든_행만_다시_분해한다() throws Exception {
+        load(row("A", "TB_A", "SHIP_QTY", "출고수량"), row("A", "TB_A", "COIL_X", "코일 기타"));
+        JsonNode dry = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "출고").put("dryRun", true)));
+        assertTrue(dry.path("term").asBoolean(false), dry.toString());
+        assertEquals(1, dry.path("rows").asInt());
+        JsonNode r = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "출고")));
+        assertEquals(1, r.path("resplit").asInt(), r.toString());
+        assertTrue(r.path("candId").isNull());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '출고'", Integer.class));
+        assertEquals("SHIP_QTY", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'SHIP_QTY'", String.class));
+    }
+
     private void load(ObjectNode... rows) throws Exception {
         ObjectNode p = json.createObjectNode().put("fileName", "조회결과.xlsx").put("last", true);
         ArrayNode arr = p.putArray("rows");

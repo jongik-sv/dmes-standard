@@ -448,6 +448,7 @@ describe("lgcColMng 탭 ① 목록·탭 줄 단추", () => {
       "보류",
       "제외",
       "되돌리기",
+      "낱말로 자르기",
       "엑셀 내려받기",
     ]);
     expect(findButton(tabRow, "컬럼 등록 대상으로 0").disabled).toBe(true);

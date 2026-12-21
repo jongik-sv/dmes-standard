@@ -32,6 +32,10 @@ public class LgcCandRequest {
     private List<String> parts;
     /** 미리 보기만(쓰지 않음) — candSplit. 조각이 없으면 제안 조각으로 본다. */
     private Boolean dryRun;
+    /** 바꿀 낱말(보통 하나, 「누계/량」 처럼 둘도) — candRename. 걸린 행 다듬은 설명에 있어야 한다. */
+    private List<String> newWords;
+    /** 자를 낱말 — wordCut. 모든 다듬은 설명에서 이 낱말을 잘라 낸다. */
+    private String word;
 
     public Long getCandId() { return candId; }
     public List<Long> getCandIds() { return candIds; }
@@ -44,6 +48,8 @@ public class LgcCandRequest {
     public String getHint() { return hint; }
     public List<String> getParts() { return parts; }
     public Boolean getDryRun() { return dryRun; }
+    public List<String> getNewWords() { return newWords; }
+    public String getWord() { return word; }
 
     public void setCandId(Long v) { this.candId = v; }
     public void setCandIds(List<Long> v) { this.candIds = v; }
@@ -56,4 +62,6 @@ public class LgcCandRequest {
     public void setHint(String v) { this.hint = v; }
     public void setParts(List<String> v) { this.parts = v; }
     public void setDryRun(Boolean v) { this.dryRun = v; }
+    public void setNewWords(List<String> v) { this.newWords = v; }
+    public void setWord(String v) { this.word = v; }
 }

@@ -174,7 +174,7 @@ public final class ColumnNameComposer {
     }
 
     /** 덩어리 — 한글 음절·영숫자가 이어진 구간. 숫자 자리 {N} 은 글자처럼 덩어리 안에 둔다(그 밖의 글자는 구분자, 불변 규칙 I4). */
-    static List<String> chunks(String text) {
+    public static List<String> chunks(String text) {
         List<String> out = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
         int i = 0;
@@ -340,13 +340,19 @@ public final class ColumnNameComposer {
     private static final java.util.regex.Pattern LATIN_WORD = java.util.regex.Pattern.compile("[A-Za-z]+");
 
     /**
-     * 붙여 쓴 덩어리 한 조각 — 표기, 사전(또는 숫자 틀)으로 덮였는지, 숫자만인지.
+     * 붙여 쓴 덩어리 한 조각 — 표기, 사전(또는 숫자 틀·추가 낱말)으로 덮였는지, 숫자만인지, 추가 낱말로 덮였는지.
      *
      * @param surface 덩어리 안 원래 표기
-     * @param covered 사전 용어·숫자 틀로 맞춘 조각
+     * @param covered 사전 용어·숫자 틀·추가 낱말로 맞춘 조각
      * @param digits  사전에 없는 숫자만 조각(낱말이 아님)
+     * @param extra   추가 낱말(등록 전 용어 대상)로 맞춘 조각 — {@link #chunkPieces(String, ComposeOptions)} 만 채운다
      */
-    public record ChunkPiece(String surface, boolean covered, boolean digits) {
+    public record ChunkPiece(String surface, boolean covered, boolean digits, boolean extra) {
+
+        /** 추가 낱말 없이 자른 조각. */
+        public ChunkPiece(String surface, boolean covered, boolean digits) {
+            this(surface, covered, digits, false);
+        }
     }
 
     /**
@@ -355,18 +361,29 @@ public final class ColumnNameComposer {
      * 분해 결과는 바꾸지 않는다 — 용어 대상 모으기·나누기 제안만 쓴다.
      */
     public List<ChunkPiece> chunkPieces(String chunk) {
+        return chunkPieces(chunk, ComposeOptions.NONE);
+    }
+
+    /**
+     * {@link #chunkPieces(String)} 에 추가 낱말을 더한 것(2026-12-21, 용어 대상 낱말 바꾸기). 추가 낱말도 사전처럼 최장 일치에 넣는다 —
+     * 「소모누계량」 은 사전 {소모, 계량} 에 추가 낱말 누계량이 있으면 소모|누계량 이다(누계량 3글자가 같은 자리 미등록 「누」 보다 길다).
+     * 추가 낱말로 맞춘 조각은 {@code covered}·{@code extra} 가 모두 참이다. 큰 덩어리 먼저 선택은 보지 않는다.
+     */
+    public List<ChunkPiece> chunkPieces(String chunk, ComposeOptions options) {
         if (chunk == null || chunk.isBlank()) {
             return List.of();
         }
+        ComposeOptions opts = options == null ? ComposeOptions.NONE : options;
         String c = chunk.trim();
         String key = c.toUpperCase(Locale.ROOT);
         if (LATIN_WORD.matcher(c).matches()) {
-            return List.of(new ChunkPiece(c, dict.hasKey(key) || dict.byLatinWord(c) != null, false));
+            boolean extra = !dict.hasKey(key) && dict.byLatinWord(c) == null && opts.extraWords().containsKey(key);
+            return List.of(new ChunkPiece(c, extra || dict.hasKey(key) || dict.byLatinWord(c) != null, false, extra));
         }
-        Lookup plain = new Lookup(Map.of(), dict.maxSurfaceLength(), false, false);
+        Lookup lookup = new Lookup(opts.extraWords(), Math.max(dict.maxSurfaceLength(), opts.maxExtraLength()), false, false);
         List<ChunkPiece> out = new ArrayList<>();
-        for (int[] p : mergeSingleCharUnknown(segment(key, plain))) {
-            out.add(new ChunkPiece(c.substring(p[0], p[1]), p[2] != 0, p[2] == 0 && digitsOnly(key, p[0], p[1])));
+        for (int[] p : mergeSingleCharUnknown(segment(key, lookup))) {
+            out.add(new ChunkPiece(c.substring(p[0], p[1]), p[2] != 0, p[2] == 0 && digitsOnly(key, p[0], p[1]), p[2] == 3));
         }
         return out;
     }

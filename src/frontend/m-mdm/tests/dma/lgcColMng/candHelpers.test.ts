@@ -29,6 +29,8 @@ import {
   registeredPercent,
   registerLines,
   registerTargets,
+  renameWordsCheck,
+  renameWordsOf,
   repTermOptions,
   rowChecksText,
   srcKindText,
@@ -37,7 +39,9 @@ import {
   sysUseText,
   toCompoundRow,
   toListRow,
+  wordCutMessage,
 } from "../../../pages/dma/lgcColMng/CandHelpers";
+import { wordCutDefault, wordCutWordOf } from "../../../pages/dma/lgcColMng/WordCutModal";
 import type { CandRow } from "../../../pages/dma/lgcColMng/CandTypes";
 
 const ROW: CandRow = {
@@ -363,5 +367,29 @@ describe("모르는 낱말 모으기", () => {
     const stopped = await collectUntilDone(async () => ({ processed: 1 }), () => {}, () => true);
     expect(stopped.stopped).toBe(true);
     await expect(collectUntilDone(async () => ({}), () => {}, () => false, 2)).rejects.toThrow("2번 안에");
+  });
+});
+
+describe("낱말 바꾸기·낱말로 자르기 도우미", () => {
+  it("바꿀 낱말 — 「/」 로 나누고 빈칸을 떼고 대소문자만 다른 말은 하나", () => {
+    expect(renameWordsOf(" 누계량 ")).toEqual(["누계량"]);
+    expect(renameWordsOf("누계 / 량")).toEqual(["누계", "량"]);
+    expect(renameWordsOf("abc/ABC/")).toEqual(["abc"]);
+    expect(renameWordsCheck("누", [])).toContain("적으세요");
+    expect(renameWordsCheck("누", ["누"])).toContain("말고");
+    expect(renameWordsCheck("누", ["누계량"])).toBeNull();
+  });
+
+  it("낱말로 자르기 — 처음 값은 한글이 든 검색어, 알림 글", () => {
+    expect(wordCutDefault(" 주 문 ")).toBe("주문");
+    expect(wordCutDefault("ABS_")).toBe("");
+    expect(wordCutDefault(null)).toBe("");
+    expect(wordCutWordOf("주 문")).toBe("주문");
+    expect(wordCutMessage({ word: "주문", term: false, resplit: 1234, newCands: 2 })).toBe("「주문」(용어 대상)로 1,234행을 다시 잘랐습니다. 새 용어 대상 2개.");
+  });
+
+  it("등록 결과 — 긴 용어명이면 낱말이 남는다는 안내를 붙인다", () => {
+    const lines = registerLines([{ candId: 6, ok: true, message: "재처리 등록 — 「재」 는 남은 4행에 대상으로 남음", wordInTerm: "낱말 「재」 와 용어명 「재처리」 가 다릅니다." }], new Map([[6, "재"]]));
+    expect(lines[0].message).toBe("재처리 등록 — 「재」 는 남은 4행에 대상으로 남음 · 낱말 「재」 와 용어명 「재처리」 가 다릅니다.");
   });
 });

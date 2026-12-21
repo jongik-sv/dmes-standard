@@ -519,9 +519,10 @@ public class LgcColMngService {
             ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
             List<String> drop = candCollector.rejectedWords();
             Map<String, List<String>> splits = candCollector.splitRules();
+            Map<String, ComposeOptions.ExtraWord> extras = candCollector.manualWords();
             List<LgcColWriter.SplitApplied> applied = new ArrayList<>(units.size());
             for (LgcColWriter.SplitUnit u : units) {
-                LgcSplitResult r = compose(composer, u.cleanCmt(), u.columnName(), drop, splits);
+                LgcSplitResult r = compose(composer, u.cleanCmt(), u.columnName(), drop, splits, extras);
                 applied.add(new LgcColWriter.SplitApplied(u, r, toJson(r.json())));
             }
             int[] counts = writer.applySplit(applied);
@@ -572,9 +573,18 @@ public class LgcColMngService {
      */
     static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName, List<String> drop,
                                   java.util.Map<String, List<String>> splits) {
+        return compose(composer, cleanCmt, columnName, drop, splits, java.util.Map.of());
+    }
+
+    /**
+     * 추가 낱말을 더한 분해(2026-12-21, 낱말 바꾸기) — 사람이 넣은 열린 용어 대상({@link LgcCandCollector#manualWords})을 사전처럼 최장 일치에
+     * 넣는다. 그 낱말 토큰은 {@code CANDIDATE}·약어 {@code ***} 라 행은 용어 대기로 남는다. 자동으로 모은 대상은 넣지 않는다.
+     */
+    static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName, List<String> drop,
+                                  java.util.Map<String, List<String>> splits, java.util.Map<String, ComposeOptions.ExtraWord> extras) {
         String input = LgcCandRules.dropWords(LgcCandRules.applySplits(cleanCmt, splits), drop);
         if (input != null && !input.isBlank()) {
-            NameComposition c = composer.forward(input, ComposeOptions.migration(java.util.Map.of()));
+            NameComposition c = composer.forward(input, ComposeOptions.migration(extras == null ? java.util.Map.of() : extras));
             if (!c.tokens().isEmpty()) {
                 return LgcSplitResult.of(c);
             }
@@ -612,12 +622,13 @@ public class LgcColMngService {
         ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
         List<String> drop = candCollector.rejectedWords();
         Map<String, List<String>> splits = candCollector.splitRules();
+        Map<String, ComposeOptions.ExtraWord> extras = candCollector.manualWords();
         Map<String, LgcSplitResult> cache = new HashMap<>();
         int termWaitRows = 0;
         int splitRows = 0;
         for (LgcColWriter.EditTarget t : writer.editTargets(ids)) {
             String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName(), drop, splits));
+            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName(), drop, splits, extras));
             writer.applySplitToRow(t.lgcColId(), r, toJson(r.json()));
             if (r.placeholder()) {
                 termWaitRows++;

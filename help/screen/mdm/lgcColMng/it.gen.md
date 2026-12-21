@@ -11,7 +11,7 @@
 ## OASIS 서비스
 
 - `/api/mdm/oasis/columnMng` — `view`
-- `/api/mdm/oasis/lgcColMng` — `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `editClean`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `refUpload`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`
+- `/api/mdm/oasis/lgcColMng` — `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candRename`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `editClean`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `refUpload`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`, `wordCut`
 
 ## BPMN
 
@@ -37,4 +37,4 @@
 
 ## 허용 동작
 
-- 단추: `boundaryStart`, `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `release`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`
+- 단추: `boundaryStart`, `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candRename`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `release`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`, `wordCut`

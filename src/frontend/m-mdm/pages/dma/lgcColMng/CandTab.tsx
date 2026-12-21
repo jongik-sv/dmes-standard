@@ -23,6 +23,7 @@ import { importExcel } from "@dk-oasis/shared/utils";
 import { uiCols } from "@/ui-meta";
 
 import { splitBatch } from "./api";
+import { WordCutModal, wordCutDefault } from "./WordCutModal";
 import { BATCH_SIZE, JOB_POLL_MS, PAGE_SIZE, UPLOAD_CHUNK, percent, runUntilDone, sendInChunks } from "./helpers";
 import {
   candAdd,
@@ -36,6 +37,8 @@ import {
   candRelease,
   candSave,
   candSearch,
+  candRename,
+  candRenamePreview,
   candSplit,
   candSplitPreview,
   candView,
@@ -65,9 +68,11 @@ import {
   statusTabItems,
   toCompoundRow,
   toListRow,
+  wordCutMessage,
 } from "./CandHelpers";
 import {
   CandHoldModal,
+  CandRenameModal,
   CandSplitModal,
   CompoundAddModal,
   InferHintModal,
@@ -92,6 +97,7 @@ import {
   type CandView,
   type CompoundSuggest,
   type InferStatus,
+  type WordCutResult,
 } from "./CandTypes";
 
 const SCREEN_ID = "lgcColMng";
@@ -200,6 +206,8 @@ export const CandTab = memo(
         save: c("candSave"),
         hint: c("candHint"),
         chunkSplit: c("candSplit"),
+        rename: c("candRename"),
+        wordCut: c("wordCut"),
         hold: c("candHold"),
         reject: c("candReject"),
         release: c("candRelease"),
@@ -435,6 +443,8 @@ export const CandTab = memo(
     /** [선택 유추 실행] — 힌트 창을 연다. [실행] 에서 고른 낱말 모두에 같은 힌트(넣었으면)를 저장하고 유추한다. */
     const [hintModalOpen, setHintModalOpen] = useState(false);
     const [splitOpen, setSplitOpen] = useState(false);
+    const [renameOpen, setRenameOpen] = useState(false);
+    const [wordCutOpen, setWordCutOpen] = useState(false);
     const inferChecked = useCallback(() => {
       if (checked.length === 0) {
         showMessage({ message: "유추할 낱말을 목록에서 체크하세요.", alertType: "warning" });
@@ -660,6 +670,46 @@ export const CandTab = memo(
       [act, candId, word],
     );
 
+    /** [낱말 바꾸기] 창 — 덩어리별 자름 미리 보기(쓰지 않음)와 바꾸기. 바꾼 뒤 새 낱말 대상을 고른다(옛 대상은 지워질 수 있다). */
+    const onRenamePreview = useCallback(
+      (words: string[]) => (candId == null ? Promise.resolve({ problem: null, newWords: [], chunks: [] }) : candRenamePreview(candId, words)),
+      [candId],
+    );
+    const onRenameSubmit = useCallback(
+      (words: string[]) => {
+        if (candId == null) return;
+        setRenameOpen(false);
+        void run("rename", async () => {
+          try {
+            const r = await candRename(candId, words);
+            if (!aliveRef.current) return;
+            const next = r.candIds?.[0];
+            if (next != null) selectedRef.current = next;
+            const left = r.oldRemoved ? "옛 낱말은 지웠습니다." : (r.oldLeft ?? 0) > 0 ? `「${word}」 는 남은 ${(r.oldLeft ?? 0).toLocaleString()}행에 남습니다.` : "";
+            showMessage({
+              message: `「${word}」 을 ${words.join(" / ")} 로 바꿨습니다. 다시 자른 행 ${(r.resplit ?? 0).toLocaleString()}개. ${left}`.trim(),
+              alertType: "success",
+              toast: true,
+            });
+            await refreshRef.current();
+          } catch (e) {
+            fail(e);
+          }
+        });
+      },
+      [candId, fail, run, showMessage, word],
+    );
+
+    /** [낱말로 자르기] 끝 — 결과를 알리고 목록·상세를 다시 읽는다. */
+    const onWordCutDone = useCallback(
+      (r: WordCutResult) => {
+        setWordCutOpen(false);
+        showMessage({ message: wordCutMessage(r), alertType: "success", toast: true });
+        void refreshRef.current();
+      },
+      [showMessage],
+    );
+
     const onHoldSubmit = useCallback(
       (memo: string) => {
         if (candId == null) return;
@@ -705,12 +755,13 @@ export const CandTab = memo(
         save: can.save,
         hint: can.hint,
         split: can.chunkSplit,
+        rename: can.rename,
         infer: can.infer && llmOn && !running,
         hold: can.hold,
         reject: can.reject,
         release: can.release,
       }),
-      [can.chunkSplit, can.hint, can.hold, can.infer, can.reject, can.release, can.save, llmOn, running],
+      [can.chunkSplit, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
     );
 
     // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
@@ -842,6 +893,9 @@ export const CandTab = memo(
                 </Button>
                 <Button size="sm" aiPress="confirm" disabled={busy || !can.split} onClick={() => void runSplit()}>
                   다시 분해(전체)
+                </Button>
+                <Button size="sm" disabled={busy || !can.wordCut} onClick={() => setWordCutOpen(true)}>
+                  낱말로 자르기
                 </Button>
                 <Button size="sm" aiPress="never" disabled={busy || !can.refUpload} onClick={() => setRefOpen(true)}>
                   참고 사전 올리기
@@ -998,6 +1052,7 @@ export const CandTab = memo(
                 onSaveHint={onSaveHint}
                 onHintReinfer={onHintReinfer}
                 onSplit={() => setSplitOpen(true)}
+                onRename={() => setRenameOpen(true)}
               />
             </ContentPanel>
           </ContentBody>
@@ -1046,6 +1101,22 @@ export const CandTab = memo(
           onClose={() => setSplitOpen(false)}
           onPreview={onSplitPreview}
           onSubmit={onSplitSubmit}
+        />
+        <WordCutModal
+          open={wordCutOpen}
+          initialWord={wordCutDefault(keyword)}
+          canRun={can.wordCut}
+          onClose={() => setWordCutOpen(false)}
+          onDone={onWordCutDone}
+          onError={fail}
+        />
+        <CandRenameModal
+          open={renameOpen}
+          word={word}
+          busy={busy}
+          onClose={() => setRenameOpen(false)}
+          onPreview={onRenamePreview}
+          onSubmit={onRenameSubmit}
         />
         <InferHintModal open={hintModalOpen} count={checked.length} busy={busy} onClose={() => setHintModalOpen(false)} onSubmit={onInferHintSubmit} />
         <CandHoldModal open={holdOpen} word={word} busy={busy} onClose={() => setHoldOpen(false)} onSubmit={onHoldSubmit} />

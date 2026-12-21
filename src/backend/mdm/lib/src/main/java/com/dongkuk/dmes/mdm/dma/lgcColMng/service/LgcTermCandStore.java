@@ -36,12 +36,15 @@ public class LgcTermCandStore {
     private static final String OPEN_IN = "('NEW','INFERRED','CONFIRMED','HOLD')";
     /** 대상 열린 상태 조건(C 별칭). */
     private static final String OPEN_CAND = "C.CAND_STAT IN " + OPEN_IN;
-    /** 용어 대상을 모으지 않은 분해 행 — 정방향 분해에 숫자 아닌 모르는 낱말이 있고 걸린 대상이 하나도 없다({@code candCollect}). */
+    /**
+     * 용어 대상을 모으지 않은 분해 행 — 정방향 분해에 숫자 아닌 모르는 낱말(또는 추가 낱말로 찾은 등록 전 낱말 {@code CANDIDATE})이 있고 걸린
+     * 대상이 하나도 없다({@code candCollect}).
+     */
     static final String COLLECT_PENDING = """
             A.SPLIT_JSON IS NOT NULL
             AND    A.SPLIT_DONE_YN = 'Y'
             AND    JSON_VALUE(A.SPLIT_JSON, '$.mode') = 'FORWARD'
-            AND    JSON_EXISTS(A.SPLIT_JSON, '$.tokens[*]?(@.status == "UNKNOWN" && !(@.numeric == true))')
+            AND    JSON_EXISTS(A.SPLIT_JSON, '$.tokens[*]?((@.status == "UNKNOWN" || @.status == "CANDIDATE") && !(@.numeric == true))')
             AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.LGC_COL_ID = A.LGC_COL_ID)""";
     /** 대상마다 걸린 행·COLUMN_NAME·설명 수(제외 행 뺌). */
     private static final String SRC_COUNTS = """
@@ -632,6 +635,104 @@ public class LgcTermCandStore {
                 AND    C.INFER_ERR IS NULL
                 AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""",
                 new MapSqlParameterSource());
+    }
+
+    /**
+     * 분해 추가 낱말(2026-12-21, 낱말 바꾸기) — 사람이 넣은 열린 대상({@code MANUAL_YN = 'Y'}, 유추 전·유추됨·확인함·보류)의 낱말 → 대상 ID.
+     * 약어는 넣지 않는다 — 분해에서 {@code ***} 자리로 남아 등록 전 행이 「분해 끝」이 되지 않는다. 자동으로 모은 대상은 넣지 않는다.
+     */
+    public Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> manualOpenWords() {
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> out = new LinkedHashMap<>();
+        jdbc.query("""
+                SELECT C.CAND_ID, C.WORD
+                FROM   TB_MDM_TERM_CAND C
+                WHERE  C.MANUAL_YN = 'Y'
+                AND    %s
+                ORDER BY C.CAND_ID""".formatted(OPEN_CAND), new MapSqlParameterSource(), rs -> {
+            out.putIfAbsent(rs.getString("WORD"), new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord(rs.getLong("CAND_ID"), null));
+        });
+        return out;
+    }
+
+    /** 낱말로 자르기 대상 행 조건 — 다듬은 설명에 낱말이 들고(대소문자 무시) 분해 상태를 바꿀 수 있는 행(미처리·용어 대기·분해 끝, 보류·제외·확정 뺌). */
+    private static final String WORD_CUT_ROWS = """
+            A.CLEAN_CMT IS NOT NULL
+            AND    INSTR(UPPER(A.CLEAN_CMT), UPPER(:w)) > 0
+            AND    A.PROC_STAT IN ('NEW','TERM_WAIT','SPLIT')""";
+
+    /** 낱말로 자르기(2026-12-21, {@code wordCut}) — 다듬은 설명에 낱말이 든 행 ID(행 ID 순). */
+    public List<Long> wordCutRowIds(String word) {
+        return jdbc.queryForList("SELECT A.LGC_COL_ID FROM TB_MDM_LGC_COL A WHERE " + WORD_CUT_ROWS + " ORDER BY A.LGC_COL_ID",
+                new MapSqlParameterSource("w", word), Long.class);
+    }
+
+    /** 낱말로 자르기 미리 보기 — 낱말이 든 다듬은 설명(행 많은 순, 같으면 글자 순) {@code limit} 개. */
+    public List<String> wordCutSample(String word, int limit) {
+        return jdbc.queryForList("""
+                SELECT A.CLEAN_CMT
+                FROM   TB_MDM_LGC_COL A
+                WHERE  %s
+                GROUP BY A.CLEAN_CMT
+                ORDER BY COUNT(*) DESC, A.CLEAN_CMT
+                FETCH FIRST :lim ROWS ONLY""".formatted(WORD_CUT_ROWS), new MapSqlParameterSource("w", word).addValue("lim", limit),
+                String.class);
+    }
+
+    /** 대상에 걸린 기존 컬럼 한 행 — ID·다듬은 설명. */
+    public record LinkedRow(long lgcColId, String cleanCmt) {
+    }
+
+    /** 대상에 걸린 기존 컬럼(행 ID 순) — 낱말 바꾸기가 다듬은 설명에서 새 낱말을 찾는다. */
+    public List<LinkedRow> linkedRows(long candId) {
+        return jdbc.query("""
+                SELECT L.LGC_COL_ID, L.CLEAN_CMT
+                FROM   TB_MDM_TERM_CAND_SRC S
+                JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                WHERE  S.CAND_ID = :id
+                ORDER BY L.LGC_COL_ID""", new MapSqlParameterSource("id", candId),
+                (rs, i) -> new LinkedRow(rs.getLong(1), rs.getString(2)));
+    }
+
+    /**
+     * 긴 용어명 등록 뒤 남은 낱말 대상을 유추 전으로 되돌린다(2026-12-21, 「재」 → 재처리) — 확정 값·유추 값·힌트·유추 실패·용어 ID 를 지우고
+     * 바뀌기 전 상태를 둔다. 남은 행(다른 뜻)을 다시 정하게 한다. 바뀐 수.
+     */
+    public int resetToNew(long candId) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.PREV_STAT = A.CAND_STAT
+                     , A.CAND_STAT = 'NEW'
+                     , A.FIX_JSON = NULL
+                     , A.AI_JSON = NULL
+                     , A.HINT = NULL
+                     , A.INFER_ERR = NULL
+                     , A.TERM_ID = NULL
+                     , %s
+                WHERE  A.CAND_ID = :id""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("id", candId)));
+    }
+
+    /** 대상에 걸린 행 수. */
+    public int linkCount(long candId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = :id",
+                new MapSqlParameterSource("id", candId), Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * 낱말을 바꾼 옛 대상 지우기 — 걸린 행이 없고, 열린 상태이고, 사람이 손대지 않은(확정 값·힌트·메모 없음, {@code MANUAL_YN = 'N'}) 대상
+     * 하나만 지운다. 유추 값은 보지 않는다(잘못 자른 낱말의 유추다). 지운 수(0 또는 1).
+     */
+    public int deleteIfUntouched(long candId) {
+        return jdbc.update("""
+                DELETE FROM TB_MDM_TERM_CAND C
+                WHERE  C.CAND_ID = :id
+                AND    %s
+                AND    C.MANUAL_YN = 'N'
+                AND    C.FIX_JSON IS NULL
+                AND    C.HINT IS NULL
+                AND    C.MEMO IS NULL
+                AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""".formatted(OPEN_CAND),
+                new MapSqlParameterSource("id", candId));
     }
 
     /** 나눔 규칙 — 대문자 낱말 → 조각(확정 값 {@code parts}). 나눔 상태 대상만. */

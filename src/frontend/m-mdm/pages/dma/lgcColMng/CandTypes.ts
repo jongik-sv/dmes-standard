@@ -252,6 +252,56 @@ export interface SplitPartPreview {
   candStat?: string | null;
 }
 
+/** `candRename` 미리 보기 덩어리 한 개 — 지금 자름·바꾼 뒤 자름. */
+export interface RenameChunkPreview {
+  chunk: string;
+  /** 이 덩어리가 든 걸린 행 수. */
+  rows: number;
+  before: string[];
+  after: string[];
+  /** 바꾼 뒤에도 사전·용어 대상으로 덮지 못한 조각(숫자 뺌). */
+  afterUnknown: string[];
+}
+
+/** `candRename` 미리 보기(dryRun) — 낱말 검사가 걸리면 `problem`. */
+export interface RenamePreview {
+  problem: string | null;
+  newWords: string[];
+  chunks: RenameChunkPreview[];
+}
+
+/** `candRename` 결과. */
+export interface RenameResult {
+  created?: number;
+  linked?: number;
+  resplit?: number;
+  oldRemoved?: boolean;
+  oldLeft?: number;
+  /** 새 낱말 대상 ID(사전에 있는 말은 빠짐). */
+  candIds?: number[];
+}
+
+/** `wordCut` 미리 보기 설명 한 줄 — 지금 분해·자른 뒤 분해(토큰 표기). */
+export interface WordCutSample {
+  cleanCmt: string;
+  before: string[];
+  after: string[];
+  afterPhys?: string | null;
+}
+
+/** `wordCut` 결과(dryRun 이면 rows·sample 만 뜻이 있다). */
+export interface WordCutResult {
+  word: string;
+  /** 이미 사전 용어 — 대상을 만들지 않는다. */
+  term: boolean;
+  candId?: number | null;
+  rows: number;
+  resplit: number;
+  newCands: number;
+  orphansRemoved?: number;
+  sample: WordCutSample[];
+}
+
 /** 나누기 창 조각 구분자 — 「수지/구분/전면/1」. */
 export const SPLIT_SEPARATOR = "/";
 /** 조각 미리 보기 다시 부르는 간격(입력 멈춘 뒤, ms). */
@@ -333,6 +383,9 @@ export interface CandRegisterItem {
   /** 이번 등록으로 넣은 별칭·동의어(낱말 포함). */
   aliases?: string[] | null;
   synonyms?: string[] | null;
+  /** 용어명이 낱말을 품은 더 긴 말일 때(「재」 → 재처리) — 낱말에 남은 행 수와 안내. */
+  wordLeft?: number | null;
+  wordInTerm?: string | null;
 }
 
 export interface CandRegisterResult {

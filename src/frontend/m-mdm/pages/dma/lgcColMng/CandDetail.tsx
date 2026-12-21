@@ -128,6 +128,8 @@ export interface CandDetailPerms {
   hint: boolean;
   /** 덩어리 나누기(`candSplit`). */
   split: boolean;
+  /** 낱말 바꾸기(`candRename`). */
+  rename: boolean;
   infer: boolean;
   hold: boolean;
   reject: boolean;
@@ -155,6 +157,8 @@ export interface CandDetailProps {
   onHintReinfer: (hint: string) => void;
   /** [나누기] — 붙여 쓴 덩어리를 조각으로 나누는 창을 연다. */
   onSplit: () => void;
+  /** [낱말 바꾸기] — 잘못 자른 낱말을 바른 낱말로 바꾸는 창을 연다. */
+  onRename: () => void;
 }
 
 function refLine(r: CandRef): string {
@@ -178,6 +182,7 @@ export const CandDetail = memo(function CandDetail({
   onSaveHint,
   onHintReinfer,
   onSplit,
+  onRename,
 }: CandDetailProps) {
   const cand = view?.cand ?? null;
   const ai = view?.ai ?? null;
@@ -380,6 +385,9 @@ export const CandDetail = memo(function CandDetail({
             </Button>
             <Button disabled={locked || !splittable || !perms.split} onClick={onSplit}>
               나누기
+            </Button>
+            <Button disabled={locked || !splittable || !perms.rename} onClick={onRename}>
+              낱말 바꾸기
             </Button>
             <span style={{ flex: 1 }} />
             <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={settle(() => onSave(draftToFix(initialDraft(ai, null)), true))}>

@@ -82,7 +82,8 @@ public final class LgcCandRules {
 
     /**
      * {@link #candWords(Object)} 에 덩어리 나누기를 더한 것(2026-12-21) — 모르는 덩어리마다 {@code expand} 가 돌려준 낱말(덮지 못한 조각,
-     * 없으면 덩어리 그대로)을 같은 순번으로 넣는다.
+     * 없으면 덩어리 그대로)을 같은 순번으로 넣는다. 추가 낱말(사람이 넣은 열린 대상, {@code CANDIDATE})로 찾은 토큰도 그 낱말 그대로 넣는다
+     * (2026-12-21, 낱말 바꾸기) — 다시 이을 때 그 대상의 연결이 지워진 채로 남지 않게 한다.
      */
     public static List<Word> candWords(Object split, java.util.function.Function<String, List<String>> expand) {
         if (!(split instanceof Map<?, ?> m) || !"FORWARD".equals(m.get("mode")) || !(m.get("tokens") instanceof List<?> tokens)) {
@@ -92,8 +93,12 @@ public final class LgcCandRules {
         int i = 0;
         for (Object o : tokens) {
             i++;
-            if (!(o instanceof Map<?, ?> t) || Boolean.TRUE.equals(t.get("numeric"))
-                    || !TokenStatus.UNKNOWN.name().equals(String.valueOf(t.get("status")))) {
+            if (!(o instanceof Map<?, ?> t) || Boolean.TRUE.equals(t.get("numeric"))) {
+                continue;
+            }
+            String status = String.valueOf(t.get("status"));
+            boolean candidate = TokenStatus.CANDIDATE.name().equals(status);
+            if (!candidate && !TokenStatus.UNKNOWN.name().equals(status)) {
                 continue;
             }
             String surface = wordOf(t.get("surface") == null ? null : t.get("surface").toString());
@@ -101,7 +106,7 @@ public final class LgcCandRules {
                 continue;
             }
             int seq = t.get("seq") instanceof Number n ? n.intValue() : i;
-            List<String> words = expand.apply(surface);
+            List<String> words = candidate ? List.of(surface) : expand.apply(surface);
             for (String w : words == null ? List.of(surface) : words) { // 빈 목록 = 다 덮임(숫자만 남음), 모을 낱말 없음
                 String v = wordOf(w);
                 if (v != null) {
@@ -121,15 +126,15 @@ public final class LgcCandRules {
 
     /**
      * 사전 조각 → 용어 대상으로 모을 낱말. 덮인 조각이 하나도 없으면(숫자 빼고) 덩어리 그대로 하나다. 덮인 조각이 있으면 덮지 못한 숫자 아닌
-     * 조각만이다. 그런 조각이 없으면 덩어리 그대로다 — 모르는 덩어리가 있는 행은 대상 하나 이상에 걸려야 모으기가 멈추지 않는다.
+     * 조각과 추가 낱말(사람이 넣은 열린 대상)로 덮인 조각이다 — 추가 낱말 조각은 그 대상에 잇는다(2026-12-21, 낱말 바꾸기).
+     * 사전 조각만 덮였으면(숫자만 남음) 모을 낱말이 없다.
      */
     public static List<String> uncoveredWords(String chunk, List<com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece> pieces) {
         if (pieces == null || pieces.stream().noneMatch(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::covered)) {
             return List.of(stripEdgeDigits(chunk));
         }
-        List<String> out = pieces.stream().filter(p -> !p.covered() && !p.digits()).map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface)
-                .map(LgcCandRules::stripEdgeDigits).distinct().toList();
-        return out; // 다 덮였으면(숫자만 남음) 모을 낱말이 없다
+        return pieces.stream().filter(p -> p.extra() || (!p.covered() && !p.digits()))
+                .map(p -> p.extra() ? p.surface() : stripEdgeDigits(p.surface())).distinct().toList();
     }
 
     private static final java.util.regex.Pattern TRAIL_DIGITS = java.util.regex.Pattern.compile("^(.*?)\\d+$");
@@ -171,6 +176,70 @@ public final class LgcCandRules {
             throw invalid("조각을 이은 글자가 낱말과 다릅니다: " + String.join("/", parts) + " ≠ " + word);
         }
         return parts;
+    }
+
+    /**
+     * 낱말 바꾸기(2026-12-21, {@code candRename}) 새 낱말 다듬기·검사 — 「/」 로 나눈 말도 받고, 빈칸을 빼고, 대소문자만 다른 말은 하나로 본다.
+     * 막는 경우(MDM021): 낱말이 없음, 지금 낱말과 같은 말, 숫자만인 말·숫자 자리({N}), {@value #WORD_MAX}자 넘음, 걸린 행 다듬은 설명에 없는 말,
+     * 어느 말도 지금 낱말을 품거나 설명 안에서 지금 낱말과 겹치지 않음(「누」 → 누계량·누계 는 되고, 량 하나만은 안 됨).
+     *
+     * @param cleanCmts 걸린 행의 다듬은 설명
+     */
+    public static List<String> renameWords(String word, List<String> raw, Collection<String> cleanCmts) {
+        Map<String, String> uniq = new LinkedHashMap<>();
+        if (raw != null) {
+            for (String r : raw) {
+                for (String x : r == null ? new String[0] : r.split("/")) {
+                    String w = x.replaceAll("\\s+", "");
+                    if (!w.isEmpty()) {
+                        uniq.putIfAbsent(w.toUpperCase(Locale.ROOT), w);
+                    }
+                }
+            }
+        }
+        if (uniq.isEmpty()) {
+            throw invalid("바꿀 낱말을 주세요");
+        }
+        String oldKey = word == null ? "" : word.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        List<String> texts = cleanCmts == null ? List.of() : cleanCmts.stream().filter(Objects::nonNull)
+                .map(c -> c.replaceAll("\\s+", "").toUpperCase(Locale.ROOT)).toList();
+        boolean overlaps = false;
+        for (Map.Entry<String, String> e : uniq.entrySet()) {
+            String k = e.getKey();
+            if (k.equals(oldKey)) {
+                throw invalid("지금 낱말과 같은 말입니다. 바꿀 낱말을 적으세요: " + e.getValue());
+            }
+            if (digitsOnly(k) || com.dongkuk.dmes.mdm.common.naming.NamingRules.hasSlot(k)) {
+                throw invalid("숫자만인 말·숫자 자리({N})는 낱말로 쓸 수 없습니다: " + e.getValue());
+            }
+            if (k.length() > WORD_MAX) {
+                throw invalid("낱말은 " + WORD_MAX + "자까지입니다: " + e.getValue());
+            }
+            if (texts.stream().noneMatch(t -> t.contains(k))) {
+                throw invalid("걸린 컬럼 설명에 없는 말입니다: " + e.getValue());
+            }
+            overlaps |= k.contains(oldKey) || texts.stream().anyMatch(t -> overlapsIn(t, k, oldKey));
+        }
+        if (!overlaps) {
+            throw invalid("「" + word + "」 를 품거나 설명 안에서 「" + word + "」 와 겹치는 말이 하나는 있어야 합니다: "
+                    + String.join("/", uniq.values()));
+        }
+        return List.copyOf(uniq.values());
+    }
+
+    /** {@code text} 안에서 {@code a} 가 나온 자리와 {@code b} 가 나온 자리가 한 글자라도 겹치는지. */
+    static boolean overlapsIn(String text, String a, String b) {
+        if (a.isEmpty() || b.isEmpty()) {
+            return false;
+        }
+        for (int i = text.indexOf(a); i >= 0; i = text.indexOf(a, i + 1)) {
+            for (int j = text.indexOf(b); j >= 0; j = text.indexOf(b, j + 1)) {
+                if (i < j + b.length() && j < i + a.length()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -539,6 +608,39 @@ public final class LgcCandRules {
             clashCheck(out, "SYNONYM_CLASH", "동의어", v.get("synonyms"), dict, rep, ownTermId);
         }
         return out;
+    }
+
+    /**
+     * {@link #checks(Map, TermDictionary, Map, Long, Long)} 에 낱말·용어명 검사({@code WORD_IN_TERM}, 경고)를 더한 것(2026-12-21) — 새 용어·
+     * 합성어의 용어명이 낱말을 품은 더 긴 말이면(「재」 → 재처리) 등록이 낱말 바꾸기처럼 된다는 것을 알린다.
+     */
+    public static List<Map<String, Object>> checks(String word, Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs,
+                                                   Long selfId, Long ownTermId) {
+        List<Map<String, Object>> out = checks(v, dict, candAbbrs, selfId, ownTermId);
+        String action = v == null ? null : (String) v.get("action");
+        String termName = v == null ? null : (String) v.get("termName");
+        if ((NEW_TERM.equals(action) || COMPOUND.equals(action)) && wordInLongerTerm(word, termName)) {
+            out.add(check(WORD_IN_TERM, false, "WARN", wordInTermMessage(word, termName)));
+        }
+        return out;
+    }
+
+    /** 낱말·용어명 검사 코드 — 용어명이 낱말을 품은 더 긴 말. */
+    public static final String WORD_IN_TERM = "WORD_IN_TERM";
+
+    /**
+     * 용어명이 낱말을 품은 더 긴 말인지(빈칸·대소문자 무시) — 「재」 와 「재처리」. 그런 등록은 낱말을 별칭으로 넣지 않고 용어명이 든 행만 옮긴다
+     * ({@code candRegister}).
+     */
+    public static boolean wordInLongerTerm(String word, String termName) {
+        String w = word == null ? "" : word.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        String t = termName == null ? "" : termName.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        return !w.isEmpty() && t.length() > w.length() && t.contains(w);
+    }
+
+    static String wordInTermMessage(String word, String termName) {
+        return "낱말 「" + word + "」 와 용어명 「" + termName + "」 가 다릅니다. 등록하면 「" + termName + "」 가 든 행만 바뀌고, 「" + word
+                + "」 는 나머지 행에 남습니다.";
     }
 
     private static void clashCheck(List<Map<String, Object>> out, String code, String label, Object words, TermDictionary dict, Long rep,

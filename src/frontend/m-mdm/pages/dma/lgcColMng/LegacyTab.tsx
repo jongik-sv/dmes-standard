@@ -78,7 +78,10 @@ import {
   uploadDoneMessage,
   type SplitTally,
 } from "./helpers";
+import { wordCutMessage } from "./CandHelpers";
+import type { WordCutResult } from "./CandTypes";
 import { LegacyDetail } from "./LegacyDetail";
+import { WordCutModal, wordCutDefault } from "./WordCutModal";
 import { listDescParts, listMapCell, listMapTip, markWords, regTargetCell, rowUnknownWords, targetMessage, type JudgeAction } from "./LegacyJudge";
 import { LegacyMapPart, type LegacyMapPartHandle, type MapCancelPlan, type MapSavePlan } from "./LegacyMapPart";
 import { MarkedText } from "./LegacyMarks";
@@ -315,6 +318,8 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const canHold = canDoButton(rbac, "lgcColMng", "hold");
   const canExclude = canDoButton(rbac, "lgcColMng", "exclude");
   const canRelease = canDoButton(rbac, "lgcColMng", "release");
+  const canWordCut = canDoButton(rbac, "lgcColMng", "wordCut");
+  const [wordCutOpen, setWordCutOpen] = useState(false);
 
   // ── 조회조건·목록 ─────────────────────────────────────────────────────
   const [filter, setFilter] = useState<LegacyFilter>(EMPTY_FILTER);
@@ -414,6 +419,16 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const handleSearch = useCallback(() => void doSearch(0, filter), [doSearch, filter]);
   /** 처리 뒤 다시 조회 — 지금 쪽·마지막 조건. */
   const refreshList = useCallback(() => doSearch(page, appliedRef.current), [doSearch, page]);
+
+  /** [낱말로 자르기] 끝 — 알리고 목록을 다시 읽는다. */
+  const onWordCutDone = useCallback(
+    (r: WordCutResult) => {
+      setWordCutOpen(false);
+      showMessage({ message: wordCutMessage(r), alertType: "success", toast: true });
+      void refreshList();
+    },
+    [refreshList, showMessage],
+  );
 
   const openDetail = useCallback(
     async (columnName: string, tf: TableFilter) => {
@@ -928,6 +943,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           <Button size="sm" disabled={busy || noTblCheck || !canRelease} title="관련 테이블에서 체크한 행" onClick={() => openStatModal("release")}>
             되돌리기
           </Button>
+          <Button size="sm" disabled={busy || !canWordCut} title="모든 설명에서 낱말 하나를 한 번에 잘라 냄" onClick={() => setWordCutOpen(true)}>
+            낱말로 자르기
+          </Button>
           <Button size="sm" disabled={busy} onClick={() => void exportList()}>
             엑셀 내려받기
           </Button>
@@ -1102,6 +1120,15 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           placeholder={statModal === "release" ? "사유(선택)" : "사유(필수)"}
         />
       </Modal>
+
+      <WordCutModal
+        open={wordCutOpen}
+        initialWord={wordCutDefault(filter.keyword)}
+        canRun={canWordCut}
+        onClose={() => setWordCutOpen(false)}
+        onDone={onWordCutDone}
+        onError={fail}
+      />
     </>
   );
 });

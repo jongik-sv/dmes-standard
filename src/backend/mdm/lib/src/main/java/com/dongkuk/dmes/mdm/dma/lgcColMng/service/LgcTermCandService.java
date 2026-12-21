@@ -209,7 +209,7 @@ public class LgcTermCandService {
             m.put("memo", r.get("memo"));
             m.put("hint", r.get("hint"));
             m.put("hasHint", r.get("hint") != null);
-            m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes(effective(fix, ai), dict, candAbbrs, candId)
+            m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes((String) r.get("word"), effective(fix, ai), dict, candAbbrs, candId)
                     : List.of());
             rows.add(m);
         }
@@ -264,7 +264,8 @@ public class LgcTermCandService {
         out.put("refs", store.refsMatching(cand.word()));
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
         boolean split = LgcCandRules.SPLIT.equals(cand.stat());
-        out.put("checks", split ? List.of() : LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
+        out.put("checks", split ? List.of()
+                : LgcCandRules.checks(cand.word(), effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
         out.put("suggestParts", split && fix != null && fix.get("parts") instanceof List<?> l ? l.stream().map(String::valueOf).toList()
                 : suggestParts(cand.word(), dict));
         return out;
@@ -324,6 +325,225 @@ public class LgcTermCandService {
         out.put("linked", linked);
         out.put("resplit", r.rows());
         return out;
+    }
+
+    // ── action: candRename(2026-12-21) ─────────────────────────────────
+
+    /** 낱말 바꾸기 미리 보기 덩어리 최대 수. */
+    static final int RENAME_PREVIEW_LIMIT = 30;
+
+    /**
+     * 용어 대상 낱말 바꾸기 — 잘못 자른 낱말(「누」)을 바른 낱말(「누계량」, 둘이면 「누계/량」)로 바꾸고 붙여 쓴 덩어리를 다시 자른다.
+     * <ul>
+     *   <li>새 낱말은 걸린 행 다듬은 설명에 있어야 하고, 하나는 지금 낱말을 품거나 설명 안에서 겹쳐야 한다({@link LgcCandRules#renameWords}, MDM021).</li>
+     *   <li>사전에 있는 말은 그대로 둔다. 나머지는 용어 대상으로 만들고(있으면 그대로) 사람이 넣은 대상({@code MANUAL_YN = 'Y'})으로 둔다 —
+     *       이관 분해가 이 낱말을 추가 낱말로 최장 일치에 넣는다(약어 {@code ***}, 용어 대기 유지). 반려·나눔·등록 끝 대상인 말은 막는다.</li>
+     *   <li>걸린 행 중 다듬은 설명에 새 낱말이 든 행만 다시 분해하고 다시 잇는다({@link LgcCandCollector#moveToWords}). 옛 대상은 그 행에서 빠진다.</li>
+     *   <li>옛 대상에 남은 행이 없고 사람이 손대지 않았으면(확정 값·힌트·메모 없음, 사람이 넣지 않음) 지운다. 아니면 남긴다.</li>
+     * </ul>
+     * {@code dryRun} 이면 쓰지 않고 덩어리마다 지금 자름·바꾼 뒤 자름({@code chunks[{chunk, rows, before, after, afterUnknown}]})을 돌려준다.
+     * 낱말 검사가 걸리면 막지 않고 {@code problem} 에 적는다. 권한은 확인 저장과 같다(담당자도).
+     */
+    public Map<String, Object> candRename(LgcCandRequest request) {
+        LgcCandRequest req = request == null ? new LgcCandRequest() : request;
+        LgcTermCandStore.Cand cand = requireCand(req.getCandId());
+        boolean dry = Boolean.TRUE.equals(req.getDryRun());
+        if (!dry && !EDITABLE.contains(cand.stat())) {
+            throw invalid("등록 끝·반려·나눔 대상은 낱말을 바꿀 수 없습니다. 먼저 되돌리세요: " + cand.word());
+        }
+        List<LgcTermCandStore.LinkedRow> linked = store.linkedRows(cand.candId());
+        List<String> cmts = linked.stream().map(LgcTermCandStore.LinkedRow::cleanCmt).filter(Objects::nonNull).toList();
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        List<String> words;
+        String problem = null;
+        try {
+            words = LgcCandRules.renameWords(cand.word(), req.getNewWords(), cmts);
+        } catch (RuntimeException e) {
+            if (!dry) {
+                throw e;
+            }
+            words = List.of();
+            problem = e.getMessage();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("candId", cand.candId());
+        out.put("word", cand.word());
+        out.put("newWords", words);
+        if (dry) {
+            out.put("problem", problem);
+            out.put("parts", partPreview(words, dict));
+            out.put("chunks", renamePreview(cand.word(), words, cmts, dict));
+            return out;
+        }
+        List<String> want = new ArrayList<>();
+        for (String w : words) {
+            if (!dict.candidates(w).isEmpty()) {
+                continue; // 사전에 있는 말 — 분해가 이미 찾는다
+            }
+            java.util.Optional<LgcTermCandStore.Cand> c = store.findByWord(w);
+            if (c.isPresent() && !EDITABLE.contains(c.get().stat())) {
+                throw invalid("「" + w + "」 는 " + c.get().stat() + " 상태인 용어 대상입니다. 먼저 되돌리세요");
+            }
+            want.add(w);
+        }
+        LgcTermCandStore.Ensured e = want.isEmpty() ? new LgcTermCandStore.Ensured(Map.of(), 0) : store.ensureCands(want);
+        List<Long> newIds = want.stream().map(w -> e.ids().get(w.toUpperCase(java.util.Locale.ROOT))).filter(Objects::nonNull).toList();
+        store.markManual(newIds); // 사람이 정한 낱말 — 이관 분해의 추가 낱말이 되고 빈 대상 정리가 지우지 않는다
+        LgcCandCollector.Moved m = collector.moveToWords(cand.candId(), words);
+        Set<Long> moved = Set.copyOf(m.rows());
+        int linkedRows = newIds.isEmpty() ? 0 : (int) store.linkedRowIds(newIds).stream().filter(moved::contains).count();
+        boolean removed = m.oldLeft() == 0 && store.deleteIfUntouched(cand.candId()) > 0;
+        log.info("[lgcColMng] candRename — cand={} {} -> {} created={} linked={} resplit={} oldRemoved={} oldLeft={}", cand.candId(),
+                cand.word(), words, e.created(), linkedRows, m.resplit().rows(), removed, m.oldLeft());
+        out.put("created", e.created());
+        out.put("linked", linkedRows);
+        out.put("resplit", m.resplit().rows());
+        out.put("oldRemoved", removed);
+        out.put("oldLeft", m.oldLeft());
+        out.put("candIds", newIds);
+        return out;
+    }
+
+    /**
+     * 낱말 바꾸기 미리 보기 — 걸린 설명에서 지금 낱말이 든 덩어리(행 많은 순 최대 {@value #RENAME_PREVIEW_LIMIT})마다 지금 자름(사전 + 사람이 넣은
+     * 열린 대상)과 바꾼 뒤 자름(새 낱말을 더함). {@code afterUnknown} = 바꾼 뒤에도 사전·대상으로 덮지 못한 조각(숫자 뺌).
+     */
+    private List<Map<String, Object>> renamePreview(String word, List<String> words, List<String> cmts, TermDictionary dict) {
+        String oldKey = word.replaceAll("\\s+", "").toUpperCase(java.util.Locale.ROOT);
+        Map<String, String> surfaces = new LinkedHashMap<>();
+        Map<String, Integer> rows = new LinkedHashMap<>();
+        for (String cmt : cmts) {
+            Set<String> seen = new java.util.HashSet<>();
+            for (String chunk : com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.chunks(cmt)) {
+                String k = chunk.toUpperCase(java.util.Locale.ROOT);
+                if (k.contains(oldKey) && seen.add(k)) {
+                    surfaces.putIfAbsent(k, chunk);
+                    rows.merge(k, 1, Integer::sum);
+                }
+            }
+        }
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> current = collector.manualWords();
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> next = new LinkedHashMap<>(current);
+        words.stream().filter(w -> dict.candidates(w).isEmpty())
+                .forEach(w -> next.putIfAbsent(w, new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord(null, null)));
+        var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict);
+        var before = new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions(false, current);
+        var after = new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions(false, next);
+        List<Map<String, Object>> out = new ArrayList<>();
+        rows.entrySet().stream().sorted((a, b) -> Integer.compare(b.getValue(), a.getValue())).limit(RENAME_PREVIEW_LIMIT).forEach(en -> {
+            String chunk = surfaces.get(en.getKey());
+            var a = composer.chunkPieces(chunk, after);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("chunk", chunk);
+            m.put("rows", en.getValue());
+            m.put("before", composer.chunkPieces(chunk, before).stream().map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface).toList());
+            m.put("after", a.stream().map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface).toList());
+            m.put("afterUnknown", a.stream().filter(p -> !p.covered() && !p.digits())
+                    .map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface).toList());
+            out.add(m);
+        });
+        return out;
+    }
+
+    // ── action: wordCut(2026-12-21) ────────────────────────────────────
+
+    /** 낱말로 자르기 미리 보기 설명 최대 수. */
+    static final int WORD_CUT_SAMPLE = 20;
+
+    /**
+     * 낱말로 한 번에 자르기 — 모든 다듬은 설명에서 낱말(「주문」)을 잘라 낸다(주문량 → 주문|량, 주문환산폭 → 주문|환산|폭).
+     * <ul>
+     *   <li>사전 용어(용어명·별칭·동의어, 영문자만이면 약어·영문명)면 대상을 만들지 않는다 — 이관 분해가 이미 그 자리에서 자른다.</li>
+     *   <li>사전에 없으면 사람이 넣은 용어 대상({@code MANUAL_YN = 'Y'})으로 만든다(있으면 표시만) — 이관 분해의 추가 낱말이 되어 그 자리에서
+     *       자른다(약어 {@code ***}, 용어 대기 유지). 반려·나눔·등록 끝 대상인 말은 막는다(MDM021).</li>
+     *   <li>다듬은 설명에 낱말이 든 모든 행(미처리·용어 대기·분해 끝, 보류·제외·확정 뺌)을 다시 분해하고 다시 잇는다. 남은 조각(량·환산)은
+     *       모르는 낱말로 모인다. 그 뒤 걸린 행이 없어진 손대지 않은 자동 대상(옛 덩어리 「주문량」)을 지운다({@code orphansRemoved}).</li>
+     * </ul>
+     * {@code dryRun} 이면 쓰지 않고 행 수와 설명 미리 보기(최대 {@value #WORD_CUT_SAMPLE}, {@code before}·{@code after} 토큰)만 돌려준다.
+     * 권한은 낱말 바꾸기와 같다(확인 저장, 담당자도).
+     */
+    public Map<String, Object> wordCut(LgcCandRequest request) {
+        LgcCandRequest req = request == null ? new LgcCandRequest() : request;
+        String word = req.getWord() == null ? "" : req.getWord().replaceAll("\\s+", "");
+        if (word.isEmpty()) {
+            throw invalid("자를 낱말을 주세요");
+        }
+        if (LgcCandRules.digitsOnly(word) || com.dongkuk.dmes.mdm.common.naming.NamingRules.hasSlot(word)) {
+            throw invalid("숫자만인 말·숫자 자리({N})는 자를 낱말로 쓸 수 없습니다: " + word);
+        }
+        if (word.length() > LgcCandRules.WORD_MAX) {
+            throw invalid("낱말은 " + LgcCandRules.WORD_MAX + "자까지입니다: " + word);
+        }
+        boolean dry = Boolean.TRUE.equals(req.getDryRun());
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        boolean term = !dict.candidates(word).isEmpty() || (word.matches("[A-Za-z]+") && dict.byLatinWord(word) != null);
+        java.util.Optional<LgcTermCandStore.Cand> existing = term ? java.util.Optional.empty() : store.findByWord(word);
+        List<Long> rows = store.wordCutRowIds(word);
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> current = collector.manualWords();
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> next = new LinkedHashMap<>(current);
+        if (!term) {
+            next.putIfAbsent(word, new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord(existing.map(LgcTermCandStore.Cand::candId)
+                    .orElse(null), null));
+        }
+        var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict);
+        List<String> drop = store.rejectedWords();
+        Map<String, List<String>> splits = store.splitRules();
+        List<Map<String, Object>> sample = new ArrayList<>();
+        for (String cmt : store.wordCutSample(word, WORD_CUT_SAMPLE)) {
+            LgcSplitResult before = LgcColMngService.compose(composer, cmt, null, drop, splits, current);
+            LgcSplitResult after = LgcColMngService.compose(composer, cmt, null, drop, splits, next);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("cleanCmt", cmt);
+            m.put("before", surfacesOf(before));
+            m.put("after", surfacesOf(after));
+            m.put("afterPhys", after.phys());
+            sample.add(m);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("word", word);
+        out.put("term", term);
+        out.put("candId", existing.map(LgcTermCandStore.Cand::candId).orElse(null));
+        out.put("rows", rows.size());
+        out.put("sample", sample);
+        if (dry) {
+            out.put("resplit", 0);
+            out.put("newCands", 0);
+            return out;
+        }
+        if (rows.isEmpty()) {
+            throw invalid("다듬은 설명에 「" + word + "」 가 든 행이 없습니다(보류·제외·이름 확정 행 뺌)");
+        }
+        if (existing.isPresent() && !EDITABLE.contains(existing.get().stat())) {
+            throw invalid("「" + word + "」 는 " + existing.get().stat() + " 상태인 용어 대상입니다. 먼저 되돌리세요");
+        }
+        Long candId = null;
+        int created = 0;
+        if (!term) {
+            LgcTermCandStore.Ensured e = store.ensureCands(List.of(word));
+            candId = e.ids().get(word.toUpperCase(java.util.Locale.ROOT));
+            created = e.created();
+            store.markManual(List.of(candId)); // 이관 분해의 추가 낱말 — 모든 설명에서 이 자리를 자른다
+        }
+        LgcCandCollector.Resplit r = collector.resplit(rows);
+        int orphans = collector.deleteOrphans(); // 옛 덩어리 자동 대상(주문량) — 걸린 행이 없고 손대지 않았으면 지운다
+        log.info("[lgcColMng] wordCut — word={} term={} cand={} rows={} resplit={} newCands={} orphansRemoved={}", word, term, candId,
+                rows.size(), r.rows(), r.newCands(), orphans);
+        out.put("orphansRemoved", orphans);
+        out.put("candId", candId);
+        out.put("created", created);
+        out.put("resplit", r.rows());
+        out.put("newCands", r.newCands());
+        return out;
+    }
+
+    /** 분해 결과 토큰 표기(화면 미리 보기). */
+    @SuppressWarnings("unchecked")
+    private static List<String> surfacesOf(LgcSplitResult r) {
+        Object tokens = r.json().get("tokens");
+        if (!(tokens instanceof List<?> l)) {
+            return List.of();
+        }
+        return l.stream().filter(Map.class::isInstance).map(t -> String.valueOf(((Map<String, Object>) t).get("surface"))).toList();
     }
 
     /** 제안 조각 — 사전 최장 일치로 자른 조각(숫자 조각 포함). 자를 수 없으면 낱말 하나. */
@@ -443,7 +663,7 @@ public class LgcTermCandService {
         out.put("candId", cand.candId());
         out.put("stat", LgcCandRules.CONFIRMED);
         out.put("fix", fix);
-        out.put("checks", LgcCandRules.checks(fix, dict, store.openCandAbbrs(), cand.candId()));
+        out.put("checks", LgcCandRules.checks(cand.word(), fix, dict, store.openCandAbbrs(), cand.candId(), null));
         return out;
     }
 
@@ -547,6 +767,9 @@ public class LgcTermCandService {
      * <ul>
      *   <li>새 용어: 의미 번호는 확정 값 {@code senseNo}, 없으면 1. 확정 값 별칭·동의어를 같이 넣는다. 낱말이 용어명과 다르면 낱말도 넣는다 —
      *       한글이 든 낱말은 별칭, 아니면(영문·옛 시스템 말) 동의어(다시 분해가 그 낱말을 찾게, {@link LgcCandRules#registerLists}).</li>
+     *   <li>새 용어·합성어의 용어명이 낱말을 품은 더 긴 말이면(「재」 → 재처리, 2026-12-21) 낱말 바꾸기처럼 한다 — 낱말을 별칭·동의어로 넣지 않고,
+     *       걸린 행 중 다듬은 설명에 용어명(또는 확정 값 별칭·동의어)이 든 행만 다시 분해한다({@link LgcCandCollector#moveToWords}). 낱말에 남은 행이
+     *       있으면(다른 뜻, 포장재의 재) 낱말 대상은 유추 전으로 되돌린다(확정 값·유추 값·힌트를 지움). 남은 행이 없으면 등록 끝이다.</li>
      *   <li>합성어: 구성 용어는 구성 약어로 사전에서 찾는다. 정의가 비면 「구성 용어: 시트 + 수」. 별칭·동의어는 새 용어와 같다.</li>
      *   <li>별칭·동의어: 낱말을 대표 용어에 더한 뒤, 확정 값의 다른 별칭·동의어도 하나씩 {@code aliasOf}·{@code synonymOf} 로 더한다. 낱말·대표
      *       용어명과 같은 말은 건너뛴다.</li>
@@ -611,6 +834,10 @@ public class LgcTermCandService {
         List<String> extraWarnings = new ArrayList<>();
         LgcCandRules.SurfaceLists added;
         TermSaveResult saved;
+        // 용어명이 낱말을 품은 더 긴 말(「재」 → 재처리)이면 낱말 바꾸기처럼 — 낱말을 별칭·동의어로 넣지 않고 용어명이 든 행만 옮긴다
+        boolean longer = (LgcCandRules.NEW_TERM.equals(action) || LgcCandRules.COMPOUND.equals(action))
+                && LgcCandRules.wordInLongerTerm(cand.word(), (String) fix.get("termName"));
+        String listWord = longer ? null : cand.word();
         switch (action) {
             case LgcCandRules.ALIAS, LgcCandRules.SYNONYM -> {
                 Long rep = (Long) fix.get("repTermId");
@@ -621,11 +848,11 @@ public class LgcTermCandService {
                         : new LgcCandRules.SurfaceLists(added.aliases(), prepend(cand.word(), added.synonyms()));
             }
             case LgcCandRules.NEW_TERM -> {
-                added = LgcCandRules.registerLists(cand.word(), (String) fix.get("termName"), fixAliases, fixSynonyms);
+                added = LgcCandRules.registerLists(listWord, (String) fix.get("termName"), fixAliases, fixSynonyms);
                 saved = termMngService.save(newTermRequest(fix, added));
             }
             default -> {
-                added = LgcCandRules.registerLists(cand.word(), (String) fix.get("termName"), fixAliases, fixSynonyms);
+                added = LgcCandRules.registerLists(listWord, (String) fix.get("termName"), fixAliases, fixSynonyms);
                 saved = termMngService.save(compoundRequest((String) fix.get("termName"), partIds(castList(fix.get("partAbbrs")), dict),
                         (String) fix.get("definition"), (Integer) fix.get("senseNo"), added));
             }
@@ -633,8 +860,33 @@ public class LgcTermCandService {
         if (!saved.isSaved() || saved.getTermId() == null) {
             throw invalid("용어를 저장하지 못했습니다(영향 확인 필요): " + cand.word());
         }
-        store.register(candId, saved.getTermId(), null);
-        LgcCandCollector.Resplit r = collector.resplit(store.linkedRowIds(List.of(candId)));
+        int resplit;
+        String leftText = null;
+        if (longer) {
+            String termName = (String) fix.get("termName");
+            List<String> moveWords = new ArrayList<>();
+            moveWords.add(termName);
+            moveWords.addAll(added.aliases());
+            moveWords.addAll(added.synonyms());
+            LgcCandCollector.Moved m = collector.moveToWords(candId, moveWords);
+            resplit = m.resplit().rows();
+            if (m.oldLeft() > 0) {
+                // 다른 뜻으로 쓰인 행이 남았다 — 낱말은 열린 대상(유추 전)으로 남겨 다시 정하게 한다
+                store.resetToNew(candId);
+                leftText = termName + " 등록 — 「" + cand.word() + "」 는 남은 " + m.oldLeft() + "행에 대상으로 남음";
+                out.put("stat", LgcCandRules.NEW);
+            } else {
+                store.register(candId, saved.getTermId(), null);
+                out.put("stat", LgcCandRules.REGISTERED);
+            }
+            out.put("wordLeft", m.oldLeft());
+            out.put("wordInTerm", LgcCandRules.wordInTermMessage(cand.word(), termName));
+            extraWarnings.add(0, LgcCandRules.wordInTermMessage(cand.word(), termName));
+        } else {
+            store.register(candId, saved.getTermId(), null);
+            resplit = collector.resplit(store.linkedRowIds(List.of(candId))).rows();
+            out.put("stat", LgcCandRules.REGISTERED);
+        }
         out.put("termId", saved.getTermId());
         List<String> warnings = new ArrayList<>(saved.getWarnings() == null ? List.of() : saved.getWarnings());
         extraWarnings.forEach(w -> {
@@ -643,11 +895,11 @@ public class LgcTermCandService {
             }
         });
         String text = warningText(saved);
-        out.put("message", text);
+        out.put("message", leftText == null ? text : text == null ? leftText : leftText + " " + text);
         out.put("warnings", warnings);
         out.put("aliases", added.aliases());
         out.put("synonyms", added.synonyms());
-        out.put("resplit", r.rows());
+        out.put("resplit", resplit);
         return out;
     }
 
@@ -992,11 +1244,11 @@ public class LgcTermCandService {
         }
     }
 
-    private static List<String> failedCodes(Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, long candId) {
+    private static List<String> failedCodes(String word, Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, long candId) {
         if (v == null || dict == null) {
             return List.of();
         }
-        return LgcCandRules.checks(v, dict, candAbbrs, candId).stream().filter(c -> !Boolean.TRUE.equals(c.get("ok")))
+        return LgcCandRules.checks(word, v, dict, candAbbrs, candId, null).stream().filter(c -> !Boolean.TRUE.equals(c.get("ok")))
                 .map(c -> (String) c.get("code")).toList();
     }
 

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 탭 ② 의 작은 창 — 선택 유추 힌트, 덩어리 나누기, 보류 사유, 합성어 직접 추가, 참고 사전 올리기, 일괄 등록 결과.
+ * 탭 ② 의 작은 창 — 선택 유추 힌트, 덩어리 나누기, 낱말 바꾸기, 보류 사유, 합성어 직접 추가, 참고 사전 올리기, 일괄 등록 결과.
  * 입력 값은 창 안에 두고 [실행] 때만 탭에 넘긴다.
  */
 import { memo, useEffect, useRef, useState } from "react";
@@ -11,13 +11,14 @@ import { Badge, Button, Input, NoticeBox, Textarea } from "@dk-oasis/shared/form
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { MutedText } from "@dk-oasis/shared/card";
 
-import { isAbbrGroup, splitPartsCheck, splitPartsOf } from "./CandHelpers";
+import { isAbbrGroup, renameWordsCheck, renameWordsOf, splitPartsCheck, splitPartsOf } from "./CandHelpers";
 import {
   CAND_HINT_MAX,
   CAND_HINT_PLACEHOLDER,
   DEFAULT_REF_SRC,
   SPLIT_PREVIEW_DEBOUNCE_MS,
   SPLIT_SEPARATOR,
+  type RenamePreview,
   type SplitPartPreview,
 } from "./CandTypes";
 
@@ -137,6 +138,145 @@ export const CandSplitModal = memo(function CandSplitModal({
           </tbody>
         </table>
       ) : null}
+    </Modal>
+  );
+});
+
+// ── 낱말 바꾸기 ──────────────────────────────────────────────────────────
+
+const RENAME_TABLE = { ...DETAIL_TABLE_STYLE, width: "100%" } as const;
+
+/**
+ * [낱말 바꾸기] 창 — 잘못 자른 낱말(「누」)을 바른 낱말(「누계량」, 둘이면 「누계/량」)로 바꾼다. 처음 값은 지금 낱말이다.
+ * 걸린 설명에서 이 낱말이 든 덩어리마다 지금 자름과 바꾼 뒤 자름을 미리 본다(`candRename` dryRun, 입력이 멈춘 뒤).
+ * 서버 검사(걸린 설명에 있는 말, 지금 낱말과 겹치는 말)가 걸리면 [바꾸기]를 막는다.
+ */
+export const CandRenameModal = memo(function CandRenameModal({
+  open,
+  word,
+  busy,
+  onClose,
+  onPreview,
+  onSubmit,
+}: {
+  open: boolean;
+  word: string;
+  busy: boolean;
+  onClose: () => void;
+  onPreview: (words: string[]) => Promise<RenamePreview>;
+  onSubmit: (words: string[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<RenamePreview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const seq = useRef(0);
+  useEffect(() => {
+    if (open) {
+      setText(word);
+      setPreview(null);
+    }
+  }, [open, word]);
+  const words = renameWordsOf(text);
+  const localProblem = renameWordsCheck(word, words);
+  const key = words.join("\u0000");
+  useEffect(() => {
+    if (!open) return;
+    const my = ++seq.current;
+    setLoading(true);
+    const t = setTimeout(() => {
+      onPreview(key === "" ? [] : key.split("\u0000"))
+        .then((p) => {
+          if (seq.current === my) setPreview(p);
+        })
+        .catch(() => {
+          if (seq.current === my) setPreview(null);
+        })
+        .finally(() => {
+          if (seq.current === my) setLoading(false);
+        });
+    }, SPLIT_PREVIEW_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [open, key, onPreview]);
+  const problem = localProblem ?? preview?.problem ?? null;
+  const ready = !busy && !loading && problem == null && preview != null;
+  const submit = () => {
+    if (!ready) return;
+    onSubmit(words);
+  };
+  const chunks = preview?.chunks ?? [];
+  return (
+    <Modal
+      open={open}
+      title={`낱말 바꾸기 「${word}」`}
+      size="lg"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>취소</Button>
+          <Button variant="primary" disabled={!ready} onClick={submit}>
+            바꾸기
+          </Button>
+        </>
+      }
+    >
+      <table style={DETAIL_TABLE_STYLE}>
+        <tbody>
+          <tr>
+            <th style={DETAIL_LABEL_CELL}>바꿀 낱말</th>
+            <td style={DETAIL_VALUE_CELL}>
+              <Input
+                value={text}
+                onChange={setText}
+                placeholder="누계량"
+                aria-label="바꿀 낱말"
+                error={problem ?? undefined}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <MutedText>
+        붙여 쓴 덩어리에서 이 낱말이 들어간 바른 낱말을 적습니다. 예: 누 → 누계량. 두 낱말이면 「{SPLIT_SEPARATOR}」 로 나눕니다(누계{SPLIT_SEPARATOR}량). 바꾼 낱말은
+        용어 대상이 되고, 그 낱말이 든 걸린 컬럼을 다시 자릅니다.
+      </MutedText>
+      {chunks.length > 0 ? (
+        <table style={RENAME_TABLE} data-testid="lgc-cand-rename-preview">
+          <thead>
+            <tr>
+              <th scope="col" style={DETAIL_LABEL_CELL}>덩어리</th>
+              <th scope="col" style={DETAIL_LABEL_CELL}>행</th>
+              <th scope="col" style={DETAIL_LABEL_CELL}>지금</th>
+              <th scope="col" style={DETAIL_LABEL_CELL}>바꾼 뒤</th>
+            </tr>
+          </thead>
+          <tbody>
+            {chunks.map((c) => (
+              <tr key={c.chunk}>
+                <td style={DETAIL_VALUE_CELL}>{c.chunk}</td>
+                <td style={DETAIL_VALUE_CELL}>{c.rows.toLocaleString()}</td>
+                <td style={DETAIL_VALUE_CELL}>{c.before.join(" / ")}</td>
+                <td style={DETAIL_VALUE_CELL}>
+                  {c.after.join(" / ")}
+                  {c.afterUnknown.length > 0 ? (
+                    <>
+                      {" "}
+                      <Badge label={`모름 ${c.afterUnknown.join(", ")}`} tone="warning" />
+                    </>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <MutedText>{loading ? "미리 보는 중…" : "이 낱말이 든 걸린 덩어리가 없습니다."}</MutedText>
+      )}
     </Modal>
   );
 });

@@ -26,6 +26,7 @@ import {
   type InferStatus,
   type KureRow,
   type TermLookupRow,
+  type WordCutResult,
 } from "./CandTypes";
 
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v.toLocaleString() : "—");
@@ -441,7 +442,7 @@ export function registerLines(items: readonly CandRegisterItem[], words: Readonl
       candId: it.candId,
       word: it.word ?? words.get(it.candId) ?? `#${it.candId}`,
       ok: it.ok === true,
-      message: added.length > 0 ? `${base} · ${added.join(" · ")}` : base,
+      message: [added.length > 0 ? `${base} · ${added.join(" · ")}` : base, it.ok && it.wordInTerm ? it.wordInTerm : null].filter(Boolean).join(" · "),
     };
   });
 }
@@ -571,4 +572,33 @@ export function splitPartsCheck(word: string, parts: readonly string[]): string 
   const joined = parts.join("").toUpperCase();
   const w = word.replace(/\s+/g, "").toUpperCase();
   return joined === w ? null : `조각을 이은 글자가 낱말 「${word}」과 다릅니다.`;
+}
+
+/**
+ * 낱말 바꾸기 창 글 → 새 낱말(「/」 로 나누고 빈칸을 뗀다, 빈 말·대소문자만 다른 말 뺌). 「누계량」 → [누계량], 「누계/량」 → [누계, 량].
+ */
+export function renameWordsOf(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of splitPartsOf(text)) {
+    const k = p.toUpperCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/** 낱말 바꾸기 화면 검사 — 비었거나 지금 낱말 그대로면 안내(서버 검사는 미리 보기 `problem`). 문제가 없으면 null. */
+export function renameWordsCheck(word: string, words: readonly string[]): string | null {
+  if (words.length === 0) return "바꿀 낱말을 적으세요.";
+  const w = word.replace(/\s+/g, "").toUpperCase();
+  return words.some((x) => x.toUpperCase() === w) ? `지금 낱말 「${word}」 말고 바꿀 낱말을 적으세요.` : null;
+}
+
+/** 낱말로 자르기 끝 알림 — 다시 자른 행·새 용어 대상 수, 사전 용어인지. */
+export function wordCutMessage(r: Pick<WordCutResult, "word" | "term" | "resplit" | "newCands">): string {
+  const kind = r.term ? "사전 용어" : "용어 대상";
+  return `「${r.word}」(${kind})로 ${r.resplit.toLocaleString()}행을 다시 잘랐습니다. 새 용어 대상 ${r.newCands.toLocaleString()}개.`;
 }

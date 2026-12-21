@@ -408,6 +408,7 @@
       "candRegister",
       "candReject",
       "candRelease",
+      "candRename",
       "candSave",
       "candSearch",
       "candSplit",
@@ -442,7 +443,8 @@
       "tokenSim",
       "upload",
       "uploadType",
-      "view"
+      "view",
+      "wordCut"
     ],
     "popup": []
   },

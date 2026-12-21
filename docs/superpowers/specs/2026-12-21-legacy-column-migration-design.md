@@ -22,7 +22,7 @@
 | 맵핑 ≠ 컬럼 사전 | 맵핑 테이블 = 기존 시스템 데이터 이관용. 컬럼 사전(`TB_MDM_COLUMN`) = 새 시스템 컬럼 생성용(12-21 사용자). 컬럼 사전에는 기존 컬럼 정보(옛 이름·원천 테이블·원천 시스템)를 넣지 않는다. 기존 → 사전 연결은 맵핑 테이블만 갖는다 |
 | DMES 가 기준 | 용어 사전(`TB_MDM_TERM`)이 기준. 제미나이 사전은 참고 자료 — 화면 「참고사항」으로만 보이고 등록·분해·약어 판단에 쓰지 않는다 |
 | LLM 은 제안, 사람이 확정 | LLM 값과 사람 확정 값을 따로 저장. 다시 유추해도 사람 값은 덮지 않는다. 자동 등록·자동 대체 없음 |
-| 기존 화면 동작 유지 | 분해 엔진 변경(큰 덩어리 먼저)은 이관 분해에서만 켠다. 컬럼 관리·용어 관리 화면 동작은 바꾸지 않는다 |
+| 기존 화면 동작 유지 | 분해 엔진 변경(덩어리 조각 자르기·사람이 넣은 대상 낱말)은 이관 분해에서만 켠다. 컬럼 관리·용어 관리 화면 동작은 바꾸지 않는다 |
 | 기존 API 재사용 | 용어 저장·별칭 등록 = `termMng/save`(`aliasOf`), KURE = 용어 추천 캐시, 사전 저장 = `ColumnMngService.save` |
 
 ## 3. 범위와 단계
@@ -191,8 +191,8 @@
 ### 7.2 분해(용어 대조)
 
 - `ColumnNameComposer.forward` 를 그대로 쓰고, 이관 분해에서만 켜는 옵션 두 가지를 더한다.
-  - **큰 덩어리 먼저**: 띄어 쓴 덩어리 전체를 사전·용어 대상에서 먼저 찾는다. 사전 용어로 덩어리를 다 덮지 못하면 쪼개지 않고 덩어리 전체를 낱말 하나로 용어 대상에 올린다.
-  - **용어 대상도 최장 일치에 포함**: 등록 전 대상(유추·확인 값의 용어명·약어)도 사전처럼 찾는다. 가안 물리명에 대상 약어를 쓴다.
+  - ~~**큰 덩어리 먼저**~~(2026-12-21 바꿈): 처음에는 사전 용어로 덩어리를 다 덮지 못하면 덩어리 전체를 낱말 하나로 올렸다. 지금은 **덩어리 조각 자르기**다 — 일부만 덮는 덩어리도 아는 조각은 용어로, 남은 조각만 `UNKNOWN` 으로 둔다(병합그룹일련번호 → 병합|그룹|일련|번호, `***_GRP_SEQ_NO`). `ComposeOptions.migration()` = `bigChunkFirst` 끔·`latinWholeWord` 켬. 한 글자 묶기(I3b)는 그대로다. 배포 뒤 다시 분해해야 이미 분해한 행에 반영된다.
+  - **사람이 넣은 대상 낱말**(2026-12-21): 사람이 넣은 열린 대상(`MANUAL_YN = 'Y'` — 나누기·낱말 바꾸기·낱말로 자르기)의 낱말을 추가 낱말(`ComposeOptions.extraWords`)로 최장 일치에 넣는다. 토큰은 `CANDIDATE`, 약어 `***` 라 그 행은 용어 대기로 남는다. 분해·다시 분해·모으기의 조각 자르기가 같은 목록(`LgcCandCollector.manualWords`)을 쓴다. 자동으로 모은 대상은 넣지 않는다.
 - 배치: 설명 7,721종 단위로 분해하고(같은 설명은 한 번), 결과를 그 설명의 행 모두에 쓴다. 한 번 호출에 [500]종, 화면이 `done` 까지 반복 호출한다(`reencodeBatch` 와 같은 방식).
 - 결과: 상태(`TERM_WAIT`·`SPLIT`), 가안 이름, 용어 대상 자동 등록(§8.1), `TERM_CAND_SRC` 연결.
 - 설명 없음(1,256행): 기존 물리명 역분해(`REVERSE`) 결과를 가안으로 보이고 사람이 확정한다.
@@ -246,6 +246,8 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 | `termLookup` | 사전 용어 찾기 `{keyword, limit=20(최대 50)}` → `{rows[{termId, termName, engAbbr, engName}]}`. 용어명·약어·영문명·별칭·동의어(대소문자 무시), 같은 이름·약어 → 앞이 같은 것 → 짧은 이름 순. 확정 값 「대표 용어」를 KURE 밖에서 고를 때 | 조회 |
 | `candSave` | 확정 값 저장 → 확인함. `accept` 면 유추 값 그대로 | 확인 저장(담당자도) |
 | `candSplit` | 붙여 쓴 덩어리 나누기 `{candId, parts[], dryRun?}` → 아래 「덩어리 나누기」 | 확인 저장(담당자도) |
+| `candRename` | 낱말 바꾸기 `{candId, newWords[], dryRun?}` → 아래 「낱말 바꾸기」 | 확인 저장(담당자도) |
+| `wordCut` | 낱말로 자르기 `{word, dryRun?}` → 아래 「낱말로 자르기」 | 확인 저장(담당자도) |
 | `candHint` | 사람 힌트 저장 `{candIds·candId, hint}`. 앞뒤 빈칸을 떼고 비면 지운다. 1,000자 넘으면 `MDM021`. 등록 전(유추 전·유추됨·확인함·보류)만 바꾸고 상태는 그대로 → `{changed, skipped, hint}` | 확인 저장(담당자도) |
 | `candCollect` | 이미 분해한 행에서 대상 모으기(`done` 까지 반복) | 편집 |
 | `candAdd` | 고른 낱말을 대상으로 넣고 행에 잇기 | 편집 |
@@ -259,7 +261,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 - `candView.sourceGroups` = 근거 표 묶음: (기존 컬럼명, 설명 = 다듬은 설명 없으면 원문)마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`. 제외 행 빼고, 걸린 행 2,000개까지 읽어 행 많은 순 50묶음까지(`sources` 20행 상한과 따로).
 - `candSearch.pageSize` 는 기본 200, 최대 2,000(넘으면 `MDM021`). 화면 「페이지당」 고르기 100·200·500·1,000·2,000(화면 안에서만 기억, 바꾸면 1쪽부터 다시 조회).
 - `candView.cand.hint`·`candSearch.rows[].hint`·`hasHint` 로 사람 힌트를 보인다. `candView` 의 `ai`·`fix` 에 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙인다. KURE 밖에서 고른 대표 용어도 다시 열 때 이름으로 보인다.
-- 덩어리 나누기(2026-12-21, 사용자 승인): 「수지구분전면1」·「탈지약품보급량」처럼 붙여 쓴 덩어리는 큰 덩어리 먼저 분해(`bigChunkFirst`)에서 조각 하나라도 사전에 없으면 통째로 `UNKNOWN` 이다.
+- 덩어리 나누기(2026-12-21, 사용자 승인): 「수지구분전면1」·「탈지약품보급량」처럼 붙여 쓴 덩어리는 처음 큰 덩어리 먼저 분해(`bigChunkFirst`)에서 조각 하나라도 사전에 없으면 통째로 `UNKNOWN` 이었다(지금은 §7.2 덩어리 조각 자르기라 사전에 아는 조각이 없는 덩어리만 통째로 남는다).
   - 자동: 모을 때(`split`·`editClean`·`candCollect`·다시 분해 모두 `LgcCandCollector.link`) 모르는 덩어리를 사전 최장 일치로 다시 자른다(`ColumnNameComposer.chunkPieces` — 추가 낱말 없음, 한 글자 묶기 I3b 유지, 영문자만인 덩어리는 쪼개지 않음). 덮지 못한 숫자 아닌 조각만 대상으로 모아 같은 행에 잇는다(「수지」). 덮인 조각이 없으면 덩어리 그대로다. 분해 결과(`SPLIT_JSON`)는 바꾸지 않는다 — 조각을 등록하면 다시 분해가 덩어리를 덮는다.
   - 빈 대상 정리: `candCollect` 가 `done` 인 호출, `split` 의 마지막 묶음, 나눔 되돌리기 뒤에 걸린 행이 없는 대상을 지운다(`orphansRemoved`). 유추 전이고 `AI_JSON`·`FIX_JSON`·`HINT`·`MEMO`·`INFER_ERR` 가 없고 `MANUAL_YN = 'N'` 인 대상만이다. 사람이 손댄 대상은 지우지 않는다.
   - 사람: [나누기](`candSplit`)로 조각을 정한다(「수지/구분/전면/1」). 빈칸을 빼고 이은 글자가 낱말과 같아야 한다(대소문자 무시, 2개 이상, 아니면 `MDM021`). 숫자만 조각은 무시한다.
@@ -270,8 +272,21 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
     - `dryRun` 은 쓰지 않고 조각마다 `kind`(`NUMBER`·`TERM`·`CAND`·`NEW`)를 돌려준다. 조각이 없으면 제안 조각이다. `candView.suggestParts` = 제안 조각(나눔이면 나눈 조각).
     - 되돌리기(`candRelease`, 편집): 확정 값을 `prevFix` 로, 상태를 그 전 상태로 돌리고 걸린 행을 다시 분해한 뒤 빈 대상을 정리한다.
     - 권한은 확인 저장과 같다(담당자도 나눈다). 되돌리기는 편집이라 표준 관리자만이다.
-- 모으기 대상 = 정방향 분해의 `UNKNOWN` 토큰(숫자만 뺌). 역분해·`NO_ABBR` 는 넣지 않는다. `split`·`editClean`·다시 분해가 그때 모은다.
-- 분해는 열린 대상 낱말을 임시 용어로 쓰지 않는다. 등록 전 행이 「분해 끝」이 되지 않게 한다.
+- 낱말 바꾸기(2026-12-21, 사용자 요청 「누 → 누계·누계량」): [낱말 바꾸기](`candRename`)는 잘못 잘린 낱말을 바른 낱말(「/」 로 둘까지)로 바꾼다.
+  - 새 낱말은 지금 낱말과 달라야 하고, 숫자만·`{N}`·200자 넘음이 아니고, 걸린 설명 어딘가에 있어야 한다. 하나는 지금 낱말을 품거나 겹쳐야 한다(아니면 `MDM021`).
+  - 사전에 없는 새 낱말은 사람이 넣은 대상이 된다(§7.2). 새 낱말이 든 걸린 행만 다시 분해·다시 잇는다(`LgcCandCollector.moveToWords`, 등록과 같이 씀). 소모누계량 → 소모|누계량(`CNSM_***`).
+  - 옛 대상은 걸린 행이 없고 손대지 않았으면 지운다. 남은 행이 있으면 그대로 둔다(`oldLeft`).
+  - `dryRun` 은 덩어리마다 지금 → 바꾼 뒤 조각(`chunkPieces`)을 보인다(최대 30). 막는 까닭은 `problem` 으로 돌려준다.
+- 낱말로 자르기(2026-12-21, 사용자 요청 「주문량·복수주문·주문환산폭 … 에서 주문을 한 번에」): `wordCut` 은 다듬은 설명에 낱말이 든 모든 행(미처리·용어 대기·분해 끝)을 다시 분해한다.
+  - 사전 용어면 대상을 만들지 않는다. 사전에 없으면 사람이 넣은 대상으로 만든다 — 그 낱말이 이관 분해의 추가 낱말이 되어 그 자리에서 자른다. 남은 조각(량·환산)은 모르는 낱말로 모인다.
+  - 다시 분해 뒤 빈 대상 정리(옛 덩어리 「주문량」). `dryRun` 은 행 수와 설명 20개의 지금 → 자른 뒤를 보인다.
+  - 화면: 탭 ① 단추 줄·탭 ② 위 단추 줄 [낱말로 자르기].
+- 뜻이 여럿인 낱말(2026-12-21, 사용자 요청 「재를 재처리로 등록했더니 재가 없어짐」): 새 용어·합성어 등록에서 용어명이 낱말보다 길고 낱말을 품으면(재 → 재처리, 자재의 재는 다른 뜻)
+  - 낱말을 별칭·동의어로 넣지 않는다. 용어명(과 이번에 넣은 별칭·동의어)이 든 걸린 행만 다시 분해한다.
+  - 낱말이 남은 행에 걸려 있으면 대상을 유추 전으로 되돌린다(확정 값·유추 값·힌트 비움). 아니면 등록 끝.
+  - 검사 `WORD_IN_TERM`(경고)이 저장·상세·등록 결과에 「낱말 「재」 와 용어명 「재처리」 가 다릅니다 …」를 보인다. LLM 프롬프트에 「뜻이 여럿인 낱말」 안내를 더했다(긴 말을 용어명으로 내지 말고 근거에 「낱말 바꾸기 제안」).
+- 모으기 대상 = 정방향 분해의 `UNKNOWN` 토큰(숫자만 뺌)과 사람이 넣은 대상 낱말 `CANDIDATE` 토큰. 역분해·`NO_ABBR` 는 넣지 않는다. `split`·`editClean`·다시 분해가 그때 모은다.
+- 분해는 자동으로 모은 대상 낱말을 임시 용어로 쓰지 않는다. 사람이 넣은 대상만 `***` 로 쓰고 그 행은 용어 대기로 남긴다. 등록 전 행이 「분해 끝」이 되지 않게 한다.
 - 반려(`NOT_TERM`)는 다듬은 설명을 바꾸지 않는다. 분해할 때 반려 낱말 덩어리(빈칸으로 나뉜 것)를 입력에서 뺀다. 1번 「다듬기에서 빼는 낱말로 기록」은 이렇게 구현했다.
 - 새 용어·합성어 등록에서 낱말이 용어명과 다르면 낱말도 같이 넣는다. 다시 분해가 그 낱말을 찾게 한다(분해는 별칭·동의어 모두 찾는다).
   - 한글이 든 낱말은 별칭, 그 밖(영문·옛 시스템 말)은 동의어에 넣는다(2026-12-21, 예 ANN → 소둔의 동의어).
@@ -479,7 +494,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 |---|---|
 | 기존 컬럼 | `search`(COLUMN_NAME 묶음), `tables`(관련 테이블), `view`(상세·분해·참고사항·맵핑), `upload`(행 묶음), `uploadType`, `clean`(다듬기 배치), `split`(분해 배치), `hold`·`exclude`·`release`, `editClean`(다듬은 설명 고치기), `dictSearch`(사전 컬럼 찾기), `mapSave`·`mapCancel`(사람 맵핑·해제), `tokenSim`(낱말 의미 유사도) |
 | 등록 대상 | `targetAdd`·`targetRemove`, `targetSearch`, `mapSaveBatch`(§10.2) |
-| 용어 대상 | `candSearch`, `candView`(KURE 후보·참고사항·걸린 컬럼), `candAliasQuick`·`candAliasCancel`, `inferStart`·`inferStatus`·`inferStop`, `candSave`(확인 저장), `candHint`(사람 힌트), `termLookup`(사전 용어 찾기), `candSplit`(덩어리 나누기), `candRegister`, `candHold`·`candReject`·`candRelease`, `candCollect`·`candAdd`, `refUpload`, `compoundSuggest`·`compoundAdd` (§8.4) |
+| 용어 대상 | `candSearch`, `candView`(KURE 후보·참고사항·걸린 컬럼), `candAliasQuick`·`candAliasCancel`, `inferStart`·`inferStatus`·`inferStop`, `candSave`(확인 저장), `candHint`(사람 힌트), `termLookup`(사전 용어 찾기), `candSplit`(덩어리 나누기), `candRename`(낱말 바꾸기), `wordCut`(낱말로 자르기), `candRegister`, `candHold`·`candReject`·`candRelease`, `candCollect`·`candAdd`, `refUpload`, `compoundSuggest`·`compoundAdd` (§8.4) |
 | 컬럼 사전 대응 | `mapSearch`, `mapSave`(이름 확정·사전 연결), `numReplace`·`numCancel`, `groupSame`, `domainDraft` |
 
 - 쓰기 동작은 권한 버튼으로 나눈다(조회·편집·LLM 실행). `colMapRule` 동작은 P4 착수 때 정한다.
@@ -489,6 +504,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 - mcm-core Flyway(V53 예정, 선례 V42 `mdm_inline_reg_popups`)로 메뉴 leaf·OBJECT·버튼 권한을 넣는다.
 - 뒤에 생긴 동작 7개(조회 `dictSearch`·`tokenSim`·`targetSearch`, 편집 `targetAdd`·`targetRemove`·`mapSaveBatch`·`mapCancel`)는 mcm-core V54 `mdm_legacy_column_map_actions` 가 V53 을 적용한 DB 에 더한다.
 - 덩어리 나누기 `candSplit`(확인 저장, 담당자도)는 mcm-core V57 `mdm_legacy_column_cand_split` 이 V56 까지 적용한 DB 에 더한다(관리자가 고친 퍼미션이면 `candSave` 를 가진 역할에 붙인다).
+- 낱말 바꾸기 `candRename`·낱말로 자르기 `wordCut`(확인 저장, 담당자도)는 mcm-core V58 `mdm_legacy_column_cand_rename` 이 V57 까지 적용한 DB 에 더한다(관리자가 고친 퍼미션이면 `candSave` 를 가진 역할에 붙인다).
 - 사람 힌트 `candHint`(확인 저장, 담당자도)·사전 용어 찾기 `termLookup`(조회)은 mcm-core V56 `mdm_legacy_column_hint_lookup` 이 V55 까지 적용한 DB 에 더한다. 관리자가 고친 퍼미션이면 `candSave` 를 가진 역할에 `candHint`, `candSearch` 를 가진 역할에 `termLookup` 을 뒤에 붙인다.
 - `MdmMenuSeeder`·`ObjPermCatalog`·`scripts/perm/obj-perm.generated.json` 을 같이 고친다.
 - `docs/mdm/screens/README.md` §3 에 screenId 두 개를 등재한다.
@@ -516,7 +532,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 | KURE 진하게 기준 | 0.65 | 운영하며 조정 |
 | 추천 합성어 비율 | 70% | 〃 |
 | 타입 동률 | 긴 쪽 | 〃 |
-| 큰 덩어리 먼저 | 이관 분해에만 | 컬럼 관리 화면 적용은 사용자 결정 |
+| 덩어리 조각 자르기(큰 덩어리 먼저를 바꿈) | 이관 분해에만 | 컬럼 관리 화면 적용은 사용자 결정 |
 | 일자 타입(VARCHAR2(8)·DATE), 명 길이 단계 | 최빈 그대로 | 도메인 정리 때 |
 | 동의어 시스템 표기 | `말(시스템)` 그대로 | 사용자 결정 |
 | 새 테이블명 | — | P4 착수 전 |
@@ -525,7 +541,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 
 ## 15. 시험
 
-- BE: 다듬기 규칙·분해 옵션(큰 덩어리 먼저·대상 포함) 단위 시험, 적재 차이 반영, 상태 전환, LLM 응답 해석(가짜 LLM 클라이언트로 JSON 깨짐·시간 초과 포함), 맵핑 저장이 컬럼 사전에 이관 정보를 쓰지 않음, OASIS HTTP 시험(시험 PDB 복제).
+- BE: 다듬기 규칙·분해 옵션(덩어리 조각 자르기·사람이 넣은 대상 낱말) 단위 시험, 적재 차이 반영, 상태 전환, LLM 응답 해석(가짜 LLM 클라이언트로 JSON 깨짐·시간 초과 포함), 맵핑 저장이 컬럼 사전에 이관 정보를 쓰지 않음, OASIS HTTP 시험(시험 PDB 복제).
 - FE: 그리드 묶음·관련 테이블, 배치 반복 호출, 가안 표시, [별칭으로 등록]·[등록 취소].
 - 실데이터: 로컬 L_MAIN 에 엑셀 19,214행 적재 → 분해 → 상태별 건수가 12-21 실측(확정 4,239 · 검토 전 포함 5,207 · 남음 8,512 · 설명 없음 1,256행)과 어긋나지 않는지, 다듬기 뒤 줄어드는지 확인.
 - 화면 확인은 ego-browser.
