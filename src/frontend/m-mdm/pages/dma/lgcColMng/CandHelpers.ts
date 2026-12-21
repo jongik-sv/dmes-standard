@@ -185,11 +185,12 @@ export function surfaceList(v: unknown): string[] {
 function fieldText(f: CandAiFields | null | undefined, key: CandTextKey): string {
   if (!f) return "";
   if (key === "partAbbrs") return partsText(f.partAbbrs);
+  if (key === "parts") return splitPartsOf(f.parts).join(" / ");
   const v = f[key];
   return v === null || v === undefined ? "" : String(v);
 }
 
-const TEXT_KEYS: readonly CandTextKey[] = ["action", "termName", "engAbbr", "engName", "definition", "repTermId", "partAbbrs"];
+const TEXT_KEYS: readonly CandTextKey[] = ["action", "termName", "engAbbr", "engName", "definition", "repTermId", "partAbbrs", "parts"];
 const LIST_KEYS: readonly CandListKey[] = ["aliases", "synonyms"];
 
 export function isListKey(k: CandEditKey | "sysUse"): k is CandListKey {
@@ -226,7 +227,13 @@ export function editedKeys(draft: CandDraft, ai: CandAiFields | null | undefined
     const a = fieldText(ai, k).trim();
     const d = draft[k].trim();
     const same =
-      k === "partAbbrs" ? parseParts(a).join("+") === parseParts(d).join("+") : k === "engAbbr" ? a.toUpperCase() === d.toUpperCase() : a === d;
+      k === "partAbbrs"
+        ? parseParts(a).join("+") === parseParts(d).join("+")
+        : k === "parts"
+          ? splitPartsOf(a).join("/") === splitPartsOf(d).join("/")
+          : k === "engAbbr"
+            ? a.toUpperCase() === d.toUpperCase()
+            : a === d;
     if (!same) out.add(k);
   }
   for (const k of LIST_KEYS) {
@@ -252,7 +259,14 @@ export function draftToFix(d: CandDraft): CandFixPayload {
     synonyms: surfaceList(d.synonyms),
     repTermId: d.repTermId.trim() !== "" && Number.isFinite(rep) ? rep : null,
     partAbbrs: parseParts(d.partAbbrs),
+    parts: d.action === "SPLIT" ? splitPartsOf(d.parts) : [],
   };
+}
+
+/** 나누기 조각 — 목록 또는 「전주문 / 칼라」 글(나누기 창 글도). 빈칸을 떼고 빈 조각은 뺀다. */
+export function splitPartsOf(v: readonly string[] | string | null | undefined): string[] {
+  const list = Array.isArray(v) ? v : typeof v === "string" ? v.split("/") : [];
+  return list.map((x) => String(x).replace(/\s+/g, "")).filter((x) => x !== "");
 }
 
 /** 대표 용어 칸 글 — 이름이 있으면 「케미컬 (CHM)」, KURE 에서 찾으면 그 이름, 아니면 「용어 #12」. */
@@ -556,14 +570,6 @@ export function normalizeCandView(v: CandView): CandView {
     ai: v.ai ?? (parseJsonObject(v.cand?.aiJson) as CandAiFields | null),
     fix: v.fix ?? (parseJsonObject(v.cand?.fixJson) as CandAiFields | null),
   };
-}
-
-/** 나누기 창 글 → 조각(「/」 로 나누고 빈칸을 뗀다, 빈 조각 뺌). */
-export function splitPartsOf(text: string): string[] {
-  return text
-    .split("/")
-    .map((p) => p.replace(/\s+/g, ""))
-    .filter((p) => p !== "");
 }
 
 /** 나누기 조각 검사 — 2개 이상, 이은 글자가 낱말과 같다(빈칸·대소문자 무시, 서버와 같음). 문제가 없으면 null. */

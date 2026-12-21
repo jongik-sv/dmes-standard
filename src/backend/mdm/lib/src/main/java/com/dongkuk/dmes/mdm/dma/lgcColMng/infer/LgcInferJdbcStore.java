@@ -137,6 +137,8 @@ public class LgcInferJdbcStore implements LgcInferStore {
         }
         Map<String, List<Map<String, Object>>> sameAbbr = termsByAbbr(allHints);
 
+        TermDictionary pieceDict = TermDictionaryLoader.load(termRepository);
+        var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(pieceDict);
         List<LgcInferInput> out = new ArrayList<>(words.size());
         for (Map.Entry<Long, String> e : words.entrySet()) {
             List<SrcRow> rows = sources.getOrDefault(e.getKey(), List.of());
@@ -156,7 +158,37 @@ public class LgcInferJdbcStore implements LgcInferStore {
                 same.addAll(sameAbbr.getOrDefault(a, List.of()));
             }
             out.add(new LgcInferInput(e.getKey(), e.getValue(), List.copyOf(desc), List.copyOf(cols), h,
-                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue()), personHints.get(e.getKey()), examples(rows)));
+                    kure.getOrDefault(e.getValue(), List.of()), same, refs(e.getValue()), personHints.get(e.getKey()), examples(rows),
+                    pieces(composer, pieceDict, e.getValue())));
+        }
+        return out;
+    }
+
+    /**
+     * 나누기 단서(2026-12-21) — 낱말을 사전 최장 일치로 자른 조각. 조각이 2개 이상이고 사전 용어 조각이 하나라도 있을 때만 싣는다
+     * ({@code {piece, known, termName?, abbr?}}). 숫자 조각은 {@code known} = false·{@code number} = true.
+     */
+    static List<Map<String, Object>> pieces(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer composer, TermDictionary dict, String word) {
+        List<com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece> ps = composer.chunkPieces(word);
+        if (ps.size() < 2 || ps.stream().noneMatch(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::covered)) {
+            return List.of();
+        }
+        List<Map<String, Object>> out = new ArrayList<>(ps.size());
+        for (var p : ps) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("piece", p.surface());
+            m.put("known", p.covered());
+            if (p.digits()) {
+                m.put("number", true);
+            } else if (p.covered()) {
+                List<TermCandidate> hits = dict.candidates(p.surface());
+                var t = !hits.isEmpty() ? hits.get(0).term() : p.surface().matches("[A-Za-z]+") ? dict.byLatinWord(p.surface()) : null;
+                if (t != null) {
+                    m.put("termName", t.termName());
+                    m.put("abbr", t.engAbbr());
+                }
+            }
+            out.add(m);
         }
         return out;
     }

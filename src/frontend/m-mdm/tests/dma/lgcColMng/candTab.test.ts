@@ -281,6 +281,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
         synonyms: [],
         repTermId: null,
         partAbbrs: ["SHT", "CNT"],
+        parts: [],
       },
     });
     // 저장 뒤 목록·상세를 다시 읽는다
@@ -644,6 +645,23 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("LLM 나누기 제안 — 조각 칩과 [제안대로 나누기], 누르면 제안 조각으로 나누기 창이 열린다", async () => {
+    view = {
+      ...VIEW_1,
+      ai: { ...VIEW_1.ai, action: "SPLIT", termName: null, engAbbr: null, partAbbrs: [], parts: ["매", "수"], partNotes: [{ word: "매", termName: "매수", known: false }, { word: "수", termName: "수", engAbbr: "CNT", known: true }], checks: [] },
+      suggestParts: ["매", "수"],
+    };
+    await render();
+    await openRow(1);
+    const box = container.querySelector('[data-testid="lgc-cand-ai-split"]') as HTMLElement;
+    expect(visibleText(box)).toContain("LLM 나누기 제안");
+    expect(visibleText(box)).toContain("매 (매수)");
+    expect(visibleText(container.querySelector('[data-testid="lgc-cand-ai-action"]') as HTMLElement)).toBe("나누기");
+    expect(visibleText(container.querySelector('[data-testid="lgc-cand-ai-parts"]') as HTMLElement)).toBe("매 / 수");
+    await click("제안대로 나누기", box);
+    expect((document.body.querySelector('[aria-label="나눌 조각"]') as HTMLInputElement).value).toBe("매/수");
   });
 
   it("나눔 상태 — 나눈 조각을 보이고 [되돌리기]만 누를 수 있다", async () => {

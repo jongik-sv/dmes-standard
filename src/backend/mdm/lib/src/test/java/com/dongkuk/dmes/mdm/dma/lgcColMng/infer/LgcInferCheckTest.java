@@ -214,4 +214,32 @@ class LgcInferCheckTest {
     private static List<String> codes(Map<String, Object> out) {
         return ((List<Map<String, Object>>) out.get("checks")).stream().map(c -> (String) c.get("code")).toList();
     }
+
+    @Test
+    void 나누기_조각은_이은_글자가_낱말과_같으면_두고_모델이_본_용어는_참고로_남긴다() throws Exception {
+        Map<String, Object> out = LgcInferCheck.check(JSON.readTree("""
+                {"action":"split","termName":"x","engAbbr":"X","aliases":["y"],"confidence":"M","reason":"붙여 씀",
+                 "parts":[{"word":"전주문","termName":null,"known":false},{"word":"칼 라"},{"word":"후처리","termName":"후처리","engAbbr":"pst","known":true}]}
+                """), "전주문칼라후처리", DICT, "m1", "2026-12-21 10:00:00");
+        assertEquals("SPLIT", out.get("action"));
+        assertEquals(List.of("전주문", "칼라", "후처리"), out.get("parts"));
+        assertEquals(null, out.get("termName"), "용어 칸은 비운다");
+        assertEquals(List.of(), out.get("aliases"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> notes = (List<Map<String, Object>>) out.get("partNotes");
+        assertEquals("PST", notes.get(2).get("engAbbr"));
+        assertEquals(true, notes.get(2).get("known"));
+        assertEquals(List.of(), codes(out));
+    }
+
+    @Test
+    void 나누기_조각이_낱말과_다르면_비우고_SPLIT_MISMATCH() throws Exception {
+        Map<String, Object> bad = LgcInferCheck.check(JSON.readTree("{\"action\":\"SPLIT\",\"parts\":[\"전주문\",\"색상\"]}"),
+                "전주문칼라", DICT, "m1", "t");
+        assertEquals(List.of(), bad.get("parts"));
+        assertEquals(List.of("SPLIT_MISMATCH"), codes(bad));
+        Map<String, Object> one = LgcInferCheck.check(JSON.readTree("{\"action\":\"SPLIT\",\"parts\":[\"전주문칼라\"]}"),
+                "전주문칼라", DICT, "m1", "t");
+        assertEquals(List.of("SPLIT_MISMATCH"), codes(one));
+    }
 }

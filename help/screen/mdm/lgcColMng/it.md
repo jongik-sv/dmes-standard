@@ -361,6 +361,13 @@ flowchart TD
 - 두 동작 모두 확인 저장 권한이라 담당자도 부릅니다(서버 역할 검사 없음). 기존 컬럼 행을 다시 분해합니다.
 - 덩어리 조각 자르기는 배포 뒤 [용어 대조 실행]으로 `split` `restart` 를 한 번 돌려야 이미 분해한 행에 반영됩니다.
 
+## LLM 나누기 제안
+
+- 유추 입력에 `pieces`(사전 최장 일치 조각)를 싣습니다. 사전 용어 조각이 있을 때만입니다(`LgcInferJdbcStore.pieces`).
+- 답 `parts` 는 조각 경계만 씁니다. 이은 글자 ≠ 낱말이면 비우고 `SPLIT_MISMATCH`(`LgcInferCheck.split`). `AI_JSON.parts`(글자)·`partNotes`(모델이 본 용어, 참고).
+- `candView.suggestParts` 는 유추 조각을 먼저 씁니다.
+- 확정 값 `{action: SPLIT, parts}` 는 `candSave` 가 이은 글자를 검사합니다. `candRegister` 는 `candSplit` 과 같은 `doSplit` 을 부릅니다(결과 `stat` = `SPLIT`). 검사 `SPLIT_PARTS`(BLOCK).
+
 ## 처음 값과 권한
 
 | 파일 | 하는 일 |

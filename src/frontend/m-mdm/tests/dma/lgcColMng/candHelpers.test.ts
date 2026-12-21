@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   aiResultText,
+  actionLabel,
+  splitPartsOf,
   aiText,
   aliasTermIdOf,
   checksSummary,
@@ -161,6 +163,7 @@ describe("상세 초안", () => {
       synonyms: [],
       repTermId: "",
       partAbbrs: "SHT + CNT",
+      parts: "",
     });
     expect([...editedKeys(d, ai)]).toEqual(["definition"]);
   });
@@ -172,7 +175,7 @@ describe("상세 초안", () => {
 
   it("초안 → 확정 값 — 빈 칸은 null, 약어 대문자, 대표 용어 숫자, 구성 약어 배열", () => {
     expect(
-      draftToFix({ action: "ALIAS", termName: " ", engAbbr: "chm", engName: "", definition: "", aliases: [" 화학 ", "화학"], synonyms: ["Chem"], repTermId: "12", partAbbrs: "" }),
+      draftToFix({ action: "ALIAS", termName: " ", engAbbr: "chm", engName: "", definition: "", aliases: [" 화학 ", "화학"], synonyms: ["Chem"], repTermId: "12", partAbbrs: "", parts: "전 / 주문" }),
     ).toEqual({
       action: "ALIAS",
       termName: null,
@@ -183,6 +186,7 @@ describe("상세 초안", () => {
       synonyms: ["Chem"],
       repTermId: 12,
       partAbbrs: [],
+      parts: [],
     });
     expect(parseParts("SHT_CNT")).toEqual(["SHT", "CNT"]);
     expect(parseParts("시트 + CNT")).toEqual(["시트", "CNT"]);
@@ -391,5 +395,19 @@ describe("낱말 바꾸기·낱말로 자르기 도우미", () => {
   it("등록 결과 — 긴 용어명이면 낱말이 남는다는 안내를 붙인다", () => {
     const lines = registerLines([{ candId: 6, ok: true, message: "재처리 등록 — 「재」 는 남은 4행에 대상으로 남음", wordInTerm: "낱말 「재」 와 용어명 「재처리」 가 다릅니다." }], new Map([[6, "재"]]));
     expect(lines[0].message).toBe("재처리 등록 — 「재」 는 남은 4행에 대상으로 남음 · 낱말 「재」 와 용어명 「재처리」 가 다릅니다.");
+  });
+});
+
+describe("나누기 조치(SPLIT)", () => {
+  it("유추 값 조각을 「/」 글로 채우고, 조치가 나누기일 때만 조각을 보낸다", () => {
+    const ai = { action: "SPLIT", parts: ["전주문", "칼라", "후처리"] };
+    const d = initialDraft(ai, null);
+    expect(d.parts).toBe("전주문 / 칼라 / 후처리");
+    expect(draftToFix(d).parts).toEqual(["전주문", "칼라", "후처리"]);
+    expect(editedKeys({ ...d, parts: "전주문/칼라/후처리" }, ai).has("parts")).toBe(false);
+    expect(editedKeys({ ...d, parts: "전/주문칼라/후처리" }, ai).has("parts")).toBe(true);
+    expect(splitPartsOf(" 전 주문 / / 칼라")).toEqual(["전주문", "칼라"]);
+    expect(splitPartsOf(["a", " b "])).toEqual(["a", "b"]);
+    expect(actionLabel("SPLIT")).toBe("나누기");
   });
 });

@@ -267,7 +267,7 @@ public class LgcTermCandService {
         out.put("checks", split ? List.of()
                 : LgcCandRules.checks(cand.word(), effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
         out.put("suggestParts", split && fix != null && fix.get("parts") instanceof List<?> l ? l.stream().map(String::valueOf).toList()
-                : suggestParts(cand.word(), dict));
+                : aiSplitParts(cand.word(), ai, dict));
         return out;
     }
 
@@ -297,6 +297,17 @@ public class LgcTermCandService {
         if (!EDITABLE.contains(cand.stat())) {
             throw invalid("등록 끝·반려·나눔 대상은 나눌 수 없습니다. 먼저 되돌리세요: " + cand.word());
         }
+        out.putAll(doSplit(cand, parts, dict));
+        return out;
+    }
+
+    /**
+     * 나누기 본체 — 나눔 표시·조각 대상 만들기·걸린 행 다시 분해·조각 잇기. {@code candSplit} 과 나누기 조치 등록({@code candRegister})이 같이 쓴다.
+     *
+     * @return {@code stat, parts(미리 보기), newCands, linked, resplit}
+     */
+    private Map<String, Object> doSplit(LgcTermCandStore.Cand cand, List<String> parts, TermDictionary dict) {
+        Map<String, Object> out = new LinkedHashMap<>();
         List<Map<String, Object>> preview = partPreview(parts, dict);
         Map<String, Object> fix = new LinkedHashMap<>();
         fix.put("action", LgcCandRules.SPLIT_ACTION);
@@ -546,6 +557,19 @@ public class LgcTermCandService {
         return l.stream().filter(Map.class::isInstance).map(t -> String.valueOf(((Map<String, Object>) t).get("surface"))).toList();
     }
 
+    /**
+     * 나누기 창 처음 조각 — LLM 이 나누기({@code SPLIT})를 제안했고 조각을 이은 글자가 낱말과 같으면 그 조각, 아니면 사전 최장 일치 제안 조각.
+     */
+    private List<String> aiSplitParts(String word, Map<String, Object> ai, TermDictionary dict) {
+        if (ai != null && LgcCandRules.SPLIT_ACTION.equals(ai.get("action"))) {
+            List<String> parts = LgcCandRules.partWords(ai.get("parts"));
+            if (LgcCandRules.partsJoin(word, parts)) {
+                return parts;
+            }
+        }
+        return suggestParts(word, dict);
+    }
+
     /** 제안 조각 — 사전 최장 일치로 자른 조각(숫자 조각 포함). 자를 수 없으면 낱말 하나. */
     private List<String> suggestParts(String word, TermDictionary dict) {
         List<String> out = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict).chunkPieces(word).stream()
@@ -654,6 +678,9 @@ public class LgcTermCandService {
             raw = req.getFix();
         }
         Map<String, Object> fix = LgcCandRules.normalizeFix(raw);
+        if (LgcCandRules.SPLIT_ACTION.equals(fix.get("action"))) {
+            LgcCandRules.splitParts(cand.word(), LgcCandRules.partWords(fix.get("parts"))); // 2개 이상·이은 글자 = 낱말(MDM021)
+        }
         fix.put("edited", LgcCandRules.editedFields(fix, ai));
         fix.put("accepted", Boolean.TRUE.equals(req.getAccept()));
         fix.put("at", Instant.now().toString());
@@ -817,6 +844,17 @@ public class LgcTermCandService {
         fix = LgcCandRules.normalizeFix(fix);
         String action = (String) fix.get("action");
         Map<String, Object> out = new LinkedHashMap<>();
+        if (LgcCandRules.SPLIT_ACTION.equals(action)) {
+            // 나누기 조치(LLM 제안·사람 확인) — 나누기와 같다. 나눔이 되고 조각이 용어 대상이 된다
+            List<String> parts = LgcCandRules.splitParts(cand.word(), LgcCandRules.partWords(fix.get("parts")));
+            Map<String, Object> done = doSplit(cand, parts, TermDictionaryLoader.load(termRepository));
+            out.put("termId", null);
+            out.put("message", "나눔 — " + String.join(" / ", parts));
+            out.put("stat", LgcCandRules.SPLIT);
+            out.put("newCands", done.get("newCands"));
+            out.put("resplit", done.get("resplit"));
+            return out;
+        }
         if (LgcCandRules.NOT_TERM.equals(action)) {
             store.moveStat(List.of(candId), List.of(LgcCandRules.CONFIRMED), LgcCandRules.REJECTED, null, false);
             out.put("termId", null);

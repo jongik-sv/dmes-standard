@@ -17,10 +17,13 @@ import java.util.Map;
  * @param hint          담당자 힌트({@code TB_MDM_TERM_CAND.HINT}) — 비면 null. 모델 추측보다 앞서지만 자료다(지시 아님)
  * @param examples      걸린 예 {@code {description, columnName, tables[]}} — 설명·기존 컬럼명 쌍마다 사용 테이블 최대 3개, 예 최대 5개
  *                      (테이블 이름이 뜻의 단서다, 예 TB_M47_WK_INST_CCL)
+ * @param pieces        엔진이 사전 최장 일치로 자른 조각 {@code {piece, known, termName?, abbr?}} — 낱말 안에 사전 용어가 들어 있을 때만
+ *                      (2개 이상, 붙여 쓴 덩어리 나누기 단서). 없으면 빈 목록
  */
 public record LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames,
                             List<String> abbrHints, List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms,
-                            List<Map<String, Object>> refs, String hint, List<Map<String, Object>> examples) {
+                            List<Map<String, Object>> refs, String hint, List<Map<String, Object>> examples,
+                            List<Map<String, Object>> pieces) {
 
     public LgcInferInput {
         descriptions = descriptions == null ? List.of() : List.copyOf(descriptions);
@@ -31,6 +34,14 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
         refs = refs == null ? List.of() : List.copyOf(refs);
         hint = hint == null || hint.isBlank() ? null : hint.strip();
         examples = examples == null ? List.of() : List.copyOf(examples);
+        pieces = pieces == null ? List.of() : List.copyOf(pieces);
+    }
+
+    /** 조각 단서 없는 입력. */
+    public LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames, List<String> abbrHints,
+                         List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms, List<Map<String, Object>> refs,
+                         String hint, List<Map<String, Object>> examples) {
+        this(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, hint, examples, null);
     }
 
     /** 걸린 예 없는 입력. */
@@ -53,6 +64,6 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
 
     /** 이 입력에 힌트를 붙인 사본. */
     public LgcInferInput withHint(String h) {
-        return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, h, examples);
+        return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, h, examples, pieces);
     }
 }

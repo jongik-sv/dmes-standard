@@ -113,4 +113,28 @@ class LgcInferPromptTest {
         assertEquals(List.of("DMD", "CD2", "CUST", "NO"), LgcInferJdbcStore.abbrHints(rows));
         assertEquals(List.of(), LgcInferJdbcStore.abbrHints(List.of(new SrcRow(null, "x", "깨진 JSON"))));
     }
+
+    @Test
+    void 나누기_단서는_사전_용어가_든_낱말에만_싣고_프롬프트에_SPLIT_을_둔다() throws Exception {
+        com.dongkuk.dmes.mdm.dma.naming.TermDictionary dict = com.dongkuk.dmes.mdm.dma.naming.TermDictionary.of(List.of(
+                new com.dongkuk.dmes.mdm.dma.naming.TermEntry(1L, "주문", 1, "", null, "Order", "ORD", "[]", "[]"),
+                new com.dongkuk.dmes.mdm.dma.naming.TermEntry(2L, "처리", 1, "", null, "Process", "PROC", "[]", "[]")));
+        var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict);
+        List<Map<String, Object>> pieces = LgcInferJdbcStore.pieces(composer, dict, "전주문칼라후처리");
+        assertEquals(List.of("전", "주문", "칼라후", "처리"), pieces.stream().map(p -> p.get("piece")).toList());
+        assertEquals(true, pieces.get(1).get("known"));
+        assertEquals("ORD", pieces.get(1).get("abbr"));
+        assertEquals(false, pieces.get(2).get("known"));
+        assertEquals(List.of(), LgcInferJdbcStore.pieces(composer, dict, "칼라"), "사전 용어가 없으면 싣지 않는다");
+
+        LgcInferInput in = new LgcInferInput(1, "전주문칼라후처리", null, null, null, null, null, null, null, null, pieces);
+        String user = LgcInferPrompt.user(List.of(in, LgcInferInput.of(2, "x")));
+        int open = user.indexOf(LgcInferPrompt.DATA_OPEN);
+        JsonNode data = JSON.readTree(user.substring(open + LgcInferPrompt.DATA_OPEN.length(), user.indexOf(LgcInferPrompt.DATA_CLOSE)));
+        assertEquals("주문", data.get(0).get("pieces").get(1).get("piece").asText());
+        assertTrue(!data.get(1).has("pieces"));
+        assertTrue(LgcInferPrompt.system().contains("- SPLIT: "));
+        assertTrue(LgcInferPrompt.system().contains("[나누기 단서 pieces]"));
+        assertEquals(pieces, in.withHint("h").pieces());
+    }
 }

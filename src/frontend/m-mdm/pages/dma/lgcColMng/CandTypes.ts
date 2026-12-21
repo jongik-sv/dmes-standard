@@ -54,7 +54,8 @@ export const CAND_STEPS: ReadonlyArray<{ title: string; body: string }> = [
 // ── 조치·신뢰도 ────────────────────────────────────────────────────────────
 
 /** 조치(`AI_JSON.action`). 설계 §5.2. */
-export const CAND_ACTIONS = ["ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM"] as const;
+/** SPLIT = 나누기 — 붙여 쓴 덩어리를 조각으로 자르자는 제안(2026-12-21). 등록하면 나눔. */
+export const CAND_ACTIONS = ["ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM", "SPLIT"] as const;
 export type CandAction = (typeof CAND_ACTIONS)[number];
 
 /** 조치 이름 — 시안 「대체(별칭)」·「새 용어」·「합성어」, 기능설계서 G-105 의 동의어·용어 아님. */
@@ -64,6 +65,7 @@ export const CAND_ACTION_LABEL: Record<CandAction, string> = {
   NEW_TERM: "새 용어",
   COMPOUND: "합성어",
   NOT_TERM: "용어 아님",
+  SPLIT: "나누기",
 };
 
 /** 조치 고르기 선택지(모듈 상수). 빈 값은 「고르지 않음」. */
@@ -102,6 +104,18 @@ export interface CandAiFields {
   checks?: CandCheck[] | null;
   /** 이 유추에 넣은 사람 힌트(`AI_JSON.hint`). 힌트 없이 유추했으면 없다. */
   hint?: string | null;
+  /** 나누기 조각(조치 SPLIT) — 이으면 낱말과 같다. */
+  parts?: string[] | null;
+  /** 나누기 조각마다 모델이 본 용어(참고만). */
+  partNotes?: CandPartNote[] | null;
+}
+
+/** LLM 나누기 조각 메모 — 모델이 그 조각이라고 본 용어. 사전 여부는 [제안대로 나누기] 창 미리 보기가 다시 본다. */
+export interface CandPartNote {
+  word: string;
+  termName?: string | null;
+  engAbbr?: string | null;
+  known?: boolean | null;
 }
 
 /** `candSearch` 한 행. */
@@ -318,6 +332,8 @@ export interface CandFixPayload {
   synonyms: string[];
   repTermId: number | null;
   partAbbrs: string[];
+  /** 나누기 조각(조치 SPLIT). */
+  parts: string[];
 }
 
 /** `termLookup` 한 행 — 확정 값 「대표 용어」를 사전 전체에서 고를 때. */
@@ -424,7 +440,7 @@ export interface CompoundSuggest {
 // ── 상세 항목 표(D-101) ─────────────────────────────────────────────────────
 
 /** 고칠 수 있는 글 항목 키. */
-export type CandTextKey = "action" | "termName" | "engAbbr" | "engName" | "definition" | "repTermId" | "partAbbrs";
+export type CandTextKey = "action" | "termName" | "engAbbr" | "engName" | "definition" | "repTermId" | "partAbbrs" | "parts";
 /** 고칠 수 있는 말 목록 항목 키 — 별칭·동의어. */
 export type CandListKey = "aliases" | "synonyms";
 /** 고칠 수 있는 항목 키. */
@@ -442,6 +458,7 @@ export const CAND_FIELD_ROWS: ReadonlyArray<{ key: CandEditKey | "sysUse"; label
   { key: "synonyms", label: "동의어(다른 시스템 말)" },
   { key: "repTermId", label: "대표 용어" },
   { key: "partAbbrs", label: "구성 용어" },
+  { key: "parts", label: "나눌 조각" },
   { key: "sysUse", label: "사용 시스템" },
 ];
 

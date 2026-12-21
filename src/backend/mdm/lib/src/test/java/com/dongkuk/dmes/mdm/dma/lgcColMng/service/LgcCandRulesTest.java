@@ -360,4 +360,27 @@ class LgcCandRulesTest {
         fix.put("action", "ALIAS");
         assertThat(LgcCandRules.checks("재", fix, DICT, Map.of(), 1L, null)).noneMatch(c -> "WORD_IN_TERM".equals(c.get("code")));
     }
+
+    @Test
+    @DisplayName("나누기 조치 — 조각만 두고, 조각 2개 미만이나 이은 글자가 다르면 검사가 막는다")
+    void splitFix() {
+        Map<String, Object> fix = LgcCandRules.normalizeFix(Map.of("action", "split", "termName", "x",
+                "parts", List.of(Map.of("word", "전주문"), Map.of("word", "칼 라"))));
+        assertThat(fix.get("action")).isEqualTo("SPLIT");
+        assertThat(fix.get("parts")).isEqualTo(List.of("전주문", "칼라"));
+        assertThat(fix.get("termName")).isNull();
+        assertThat(LgcCandRules.partWords("a / b/")).containsExactly("a", "b");
+        assertThat(LgcCandRules.partsJoin("전주문칼라", List.of("전주문", "칼라"))).isTrue();
+        assertThat(LgcCandRules.partsJoin("전주문칼라", List.of("전주문칼라"))).isFalse();
+        assertThat(LgcCandRules.checks("전주문칼라", fix, DICT, Map.of(), 1L, null))
+                .singleElement().satisfies(c -> assertThat(c).containsEntry("code", "SPLIT_PARTS").containsEntry("ok", true));
+        assertThat(LgcCandRules.checks("전주문색상", fix, DICT, Map.of(), 1L, null))
+                .singleElement().satisfies(c -> assertThat(c).containsEntry("ok", false).containsEntry("level", "BLOCK"));
+        Map<String, Object> one = LgcCandRules.normalizeFix(Map.of("action", "SPLIT", "parts", "전주문칼라"));
+        assertThat(LgcCandRules.blocked(LgcCandRules.checks("전주문칼라", one, DICT, Map.of(), 1L, null))).isTrue();
+        Map<String, Object> ai = new HashMap<>(Map.of("action", "SPLIT", "parts", List.of("전주문", "칼라")));
+        assertThat(LgcCandRules.editedFields(fix, ai)).isEmpty();
+        ai.put("parts", List.of("전", "주문칼라"));
+        assertThat(LgcCandRules.editedFields(fix, ai)).containsExactly("parts");
+    }
 }

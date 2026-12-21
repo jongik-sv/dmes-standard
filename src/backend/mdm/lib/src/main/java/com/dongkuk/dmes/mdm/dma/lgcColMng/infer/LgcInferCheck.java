@@ -26,7 +26,9 @@ import java.util.regex.Pattern;
  */
 public final class LgcInferCheck {
 
-    public static final Set<String> ACTIONS = Set.of("ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM");
+    public static final Set<String> ACTIONS = Set.of("ALIAS", "SYNONYM", "NEW_TERM", "COMPOUND", "NOT_TERM", "SPLIT");
+    /** 나누기 조각 최대 수. */
+    static final int SPLIT_PARTS_MAX = 20;
     public static final Set<String> CONFIDENCES = Set.of("H", "M", "L");
     static final int ABBR_MAX = 50;
     static final int TERM_NAME_MAX = 200;
@@ -133,6 +135,9 @@ public final class LgcInferCheck {
             checks.add(issue("action", "MISSING", "ERROR", "조치가 없습니다"));
         }
         out.put("action", action);
+        if ("SPLIT".equals(action)) {
+            return split(item, word, out, checks, model, at);
+        }
         out.put("termName", str(item, "termName", TERM_NAME_MAX, checks));
 
         String engAbbr = str(item, "engAbbr", ABBR_MAX * 2, checks);
@@ -248,6 +253,63 @@ public final class LgcInferCheck {
             confidence = null;
         }
         out.put("confidence", confidence);
+        out.put("reason", str(item, "reason", REASON_MAX, checks));
+        out.put("model", model);
+        out.put("at", at);
+        out.put("checks", checks);
+        return out;
+    }
+
+    /**
+     * 나누기 항목(2026-12-21) — 붙여 쓴 덩어리를 조각으로 자르자는 제안. {@code parts} 는 {@code [{word, termName?, engAbbr?, known}]} 또는
+     * 글자 목록이다. 조각 경계만 믿는다 — 이은 글자가 낱말과 다르면(빈칸·대소문자 무시) 조각을 비우고 {@code SPLIT_MISMATCH}(ERROR).
+     * 조각마다 모델이 본 용어({@code termName}·{@code engAbbr}·{@code known})는 {@code partNotes} 에 참고로만 남긴다(사전 여부는 화면이 다시 본다).
+     * 용어 칸은 모두 비운다.
+     */
+    private static Map<String, Object> split(JsonNode item, String word, Map<String, Object> out, List<Map<String, Object>> checks,
+                                             String model, String at) {
+        List<String> parts = new ArrayList<>();
+        List<Map<String, Object>> notes = new ArrayList<>();
+        JsonNode arr = item.get("parts");
+        if (arr != null && arr.isArray()) {
+            for (JsonNode p : arr) {
+                String w = p.isObject() ? text(p.get("word")) : p.isTextual() ? p.asText() : null;
+                w = w == null ? null : w.replaceAll("\\s+", "");
+                if (w == null || w.isEmpty()) {
+                    continue;
+                }
+                parts.add(cut(w, TERM_NAME_MAX));
+                Map<String, Object> n = new LinkedHashMap<>();
+                n.put("word", parts.get(parts.size() - 1));
+                n.put("termName", p.isObject() ? cut(text(p.get("termName")), TERM_NAME_MAX) : null);
+                n.put("engAbbr", p.isObject() ? upper(cut(text(p.get("engAbbr")), ABBR_MAX)) : null);
+                n.put("known", p.isObject() && p.path("known").asBoolean(false));
+                notes.add(n);
+            }
+        } else if (arr != null && !arr.isNull()) {
+            checks.add(issue("parts", "BAD_TYPE", "ERROR", "나눌 조각은 목록이어야 합니다"));
+        }
+        String joined = String.join("", parts).toUpperCase(Locale.ROOT);
+        String w = word == null ? "" : word.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        if (parts.size() < 2 || parts.size() > SPLIT_PARTS_MAX || !joined.equals(w)) {
+            checks.add(issue("parts", "SPLIT_MISMATCH", "ERROR", parts.size() < 2 ? "나눌 조각이 2개 이상이어야 합니다"
+                    : "조각을 이은 글자가 낱말과 다릅니다: " + cut(String.join("/", parts), 200)));
+            parts = List.of();
+            notes = List.of();
+        }
+        out.put("termName", null);
+        out.put("engAbbr", null);
+        out.put("engName", null);
+        out.put("definition", null);
+        out.put("aliases", List.of());
+        out.put("synonyms", List.of());
+        out.put("repTermId", null);
+        out.put("partAbbrs", List.of());
+        out.put("partTermIds", List.of());
+        out.put("parts", parts);
+        out.put("partNotes", notes);
+        String confidence = upper(text(item.get("confidence")));
+        out.put("confidence", confidence != null && CONFIDENCES.contains(confidence) ? confidence : null);
         out.put("reason", str(item, "reason", REASON_MAX, checks));
         out.put("model", model);
         out.put("at", at);
@@ -427,7 +489,7 @@ public final class LgcInferCheck {
     }
 
     private static String cut(String s, int max) {
-        return s.length() > max ? s.substring(0, max) : s;
+        return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 
     private static Map<String, Object> issue(String field, String code, String level, String message) {

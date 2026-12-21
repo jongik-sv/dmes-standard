@@ -46,6 +46,16 @@ public final class LgcInferPrompt {
             - NEW_TERM: 사전에 없는 새 단일어. termName·engAbbr·engName·definition 을 채운다.
             - COMPOUND: 사전 용어 여럿을 이은 합성어(예 매수 = 시트 SHT + 수 CNT). partAbbrs = 구성 용어 약어를 순서대로.
             - NOT_TERM: 용어가 아님(조사·기호·깨진 글자·의미 없는 조각).
+            - SPLIT: 낱말 하나가 아니라 여러 낱말을 붙여 쓴 덩어리다(예 전주문칼라후처리 = 전주문 + 칼라 + 후처리). 용어로 등록하지 않고 조각으로 나눈다.
+              parts = 조각을 앞에서부터 순서대로. 조각을 이으면 낱말과 글자가 같아야 한다(빈칸·대소문자 무시). 글자를 바꾸거나 빼거나 더하지 않는다.
+              조각마다 {"word":"조각","termName":"그 조각이라고 보는 용어명 또는 null","engAbbr":"약어 또는 null","known":사전 용어면 true}.
+              termName·engAbbr·engName·definition·repTermId 는 null, aliases·synonyms·partAbbrs 는 [].
+
+            [나누기 단서 pieces]
+            - pieces 는 서버가 사전 최장 일치로 낱말을 자른 조각이다(known = 사전 용어, termName·abbr = 그 용어). 낱말 안에 사전 용어가 있을 때만 온다.
+            - pieces 가 있고 걸린 설명에서 낱말이 여러 말을 붙여 쓴 것으로 보이면 SPLIT 을 고른다. 이때 pieces 를 그대로 쓰지 말고 뜻 단위로 다시 묶는다
+              (예 pieces 전|주문|칼라후|처리 → parts 전주문|칼라|후처리 — 모르는 조각은 뜻 단위로 다시 자르고, 한 글자 조각은 뜻이 붙는 이웃과 묶는다).
+            - 한 낱말로 뜻이 서면(예 매수 = 시트 + 수 처럼 한 말로 쓰이는 합성어) SPLIT 이 아니라 COMPOUND·NEW_TERM 이다.
 
             [별칭 aliases·동의어 synonyms — 글자 목록]
             - aliases(별칭): 같은 뜻의 MES 안 다른 말, 주로 한글 변형(예 소둔 ↔ 어닐링, 줄임말·옛 표기).
@@ -65,15 +75,16 @@ public final class LgcInferPrompt {
             [입력 칸]
             word(낱말), descriptions(걸린 설명), columnNames(걸린 기존 컬럼명), abbrHints(컬럼명에서 아는 약어를 뺀 조각),
             kure(의미가 비슷한 사전 용어 5개, termId·termName·abbr·score), sameAbbrTerms(abbrHints 와 같은 약어를 쓰는 사전 용어),
-            refs(참고 사전 항목 — 참고만), hint(담당자 힌트 — 있을 때만),
+            refs(참고 사전 항목 — 참고만), hint(담당자 힌트 — 있을 때만), pieces(나누기 단서 — 있을 때만),
             examples(걸린 예 — description·columnName 쌍과 그 컬럼을 쓰는 테이블 이름 tables 최대 3개. 테이블 이름의 업무·설비 조각(예 TB_M47_WK_INST_CCL 의 CCL)이 뜻의 단서다).
 
             [출력] 낱말마다 한 항목, 입력 순서대로:
-            [{"word":"입력 낱말 그대로","action":"ALIAS|SYNONYM|NEW_TERM|COMPOUND|NOT_TERM","termName":"용어명",
+            [{"word":"입력 낱말 그대로","action":"ALIAS|SYNONYM|NEW_TERM|COMPOUND|NOT_TERM|SPLIT","termName":"용어명",
               "engAbbr":"약어","engName":"영문 풀네임","definition":"한 문장 정의","repTermId":숫자 또는 null,
               "aliases":["말",...] 또는 [],"synonyms":["말",...] 또는 [],
-              "partAbbrs":["약어",...] 또는 [],"confidence":"H|M|L","reason":"근거 한 줄"}]
-            - 해당 없는 칸은 null(partAbbrs·aliases·synonyms 는 []).
+              "partAbbrs":["약어",...] 또는 [],"parts":[{"word":"조각","termName":"용어명 또는 null","engAbbr":"약어 또는 null","known":true|false},...] 또는 [],
+              "confidence":"H|M|L","reason":"근거 한 줄"}]
+            - 해당 없는 칸은 null(partAbbrs·aliases·synonyms·parts 는 []). parts 는 SPLIT 일 때만 채운다.
             - repTermId 는 입력(kure·sameAbbrTerms)에 나온 termId 만 쓴다. 지어내지 않는다.
             """.formatted(DATA_OPEN, DATA_CLOSE, LgcInferCheck.WORDS_MAX, LgcInferCheck.WORD_MAX);
 
@@ -102,6 +113,9 @@ public final class LgcInferPrompt {
             }
             if (!in.examples().isEmpty()) {
                 m.put("examples", in.examples());
+            }
+            if (!in.pieces().isEmpty()) {
+                m.put("pieces", in.pieces());
             }
             items.add(m);
         }

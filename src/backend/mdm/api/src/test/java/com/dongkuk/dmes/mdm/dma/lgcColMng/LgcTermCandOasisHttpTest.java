@@ -16,6 +16,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -775,6 +776,76 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertTrue(r.path("candId").isNull());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '출고'", Integer.class));
         assertEquals("SHIP_QTY", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'SHIP_QTY'", String.class));
+    }
+
+    @Test
+    void C16_설명_고치기에서_띄어_쓰면_덩어리마다_용어_대상으로_모은다() throws Exception {
+        insertTerm("코드", "CD");
+        load(row("A", "TB_A", "BF_ORD_CLR_PST_CD", "전주문칼라후처리코드"));
+        assertEquals(List.of("전주문칼라후처리"), linkedWords("BF_ORD_CLR_PST_CD"));
+        long id = lgcId("TB_A", "BF_ORD_CLR_PST_CD");
+        ObjectNode p = json.createObjectNode().put("cleanCmt", "전주문 칼라 후처리 코드");
+        p.putArray("ids").add(id);
+        JsonNode r = result(post("editClean", STD_ADMIN, p));
+        assertEquals(3, r.path("newCands").asInt(), r.toString());
+        // 코드는 사전 용어라 모으지 않는다. 옛 덩어리 연결은 지워진다
+        assertEquals(List.of("전주문", "칼라", "후처리"), linkedWords("BF_ORD_CLR_PST_CD"));
+        assertEquals("***_***_***_CD", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE LGC_COL_ID = ?", String.class, id));
+    }
+
+    @Test
+    void C16b_띄어_쓴_덩어리도_사전_낱말로_자르면_남은_한_글자만_모은다() throws Exception {
+        // 주문·처리가 사전에 있으면 덩어리 조각 자르기가 전|주문·후|처리 로 자른다 — 「전주문」·「후처리」로 모으려면 낱말 바꾸기(전 → 전주문)
+        insertTerm("코드", "CD");
+        insertTerm("주문", "ORD");
+        insertTerm("처리", "PROC");
+        load(row("A", "TB_A", "BF_ORD_CLR_PST_CD", "전주문 칼라 후처리 코드"));
+        assertEquals(List.of("전", "칼라", "후"), linkedWords("BF_ORD_CLR_PST_CD"));
+        long jeon = candIdOf("전");
+        JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", jeon).set("newWords",
+                json.createArrayNode().add("전주문"))));
+        assertEquals(1, r.path("resplit").asInt(), r.toString());
+        assertEquals(List.of("전주문", "칼라", "후"), linkedWords("BF_ORD_CLR_PST_CD"));
+    }
+
+    @Test
+    void C17_LLM_나누기_제안은_창_처음_조각이_되고_확인_뒤_등록하면_나눔이다() throws Exception {
+        insertTerm("코드", "CD");
+        load(row("A", "TB_A", "BF_ORD_CLR_PST_CD", "전주문칼라후처리코드"));
+        long cand = candIdOf("전주문칼라후처리");
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET CAND_STAT = 'INFERRED', AI_JSON = ? WHERE CAND_ID = ?", """
+                {"word":"전주문칼라후처리","action":"SPLIT","termName":null,"engAbbr":null,"aliases":[],"synonyms":[],"partAbbrs":[],
+                 "parts":["전주문","칼라","후처리"],"partNotes":[{"word":"전주문","known":false},{"word":"칼라","known":false},{"word":"후처리","known":false}],
+                 "confidence":"M","reason":"붙여 씀","checks":[]}""", cand);
+        JsonNode v = result(post("candView", STEWARD, json.createObjectNode().put("candId", cand)));
+        assertEquals("[\"전주문\",\"칼라\",\"후처리\"]", v.path("suggestParts").toString());
+        assertEquals("SPLIT_PARTS", v.path("checks").get(0).path("code").asText(), v.path("checks").toString());
+
+        // 이은 글자가 다른 조각으로 확인 저장하면 막는다
+        ObjectNode bad = fix("SPLIT");
+        bad.putArray("parts").add("전주문").add("색상");
+        assertFalse(post("candSave", STEWARD, saveParams(cand, bad)).path("meta").path("success").asBoolean(true));
+        // 유추 값 그대로 확인 → 등록 = 나눔
+        JsonNode saved = result(post("candSave", STEWARD, json.createObjectNode().put("candId", cand).put("accept", true)));
+        assertEquals("CONFIRMED", saved.path("stat").asText());
+        assertEquals("[\"전주문\",\"칼라\",\"후처리\"]", saved.path("fix").path("parts").toString());
+        JsonNode reg = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(cand))));
+        JsonNode row = reg.path("results").get(0);
+        assertTrue(row.path("ok").asBoolean(false), reg.toString());
+        assertEquals("SPLIT", row.path("stat").asText());
+        assertEquals("SPLIT", candStat(cand));
+        assertEquals(List.of("전주문", "전주문칼라후처리", "칼라", "후처리"), linkedWords("BF_ORD_CLR_PST_CD"));
+        assertEquals("***_***_***_CD", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'BF_ORD_CLR_PST_CD'",
+                String.class));
+    }
+
+    /** 기존 컬럼에 걸린 용어 대상 낱말(글자 순). */
+    private List<String> linkedWords(String column) {
+        return jdbc.queryForList("""
+                SELECT C.WORD FROM TB_MDM_TERM_CAND C
+                JOIN TB_MDM_TERM_CAND_SRC S ON S.CAND_ID = C.CAND_ID
+                JOIN TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                WHERE L.COLUMN_NAME = ? ORDER BY C.WORD""", String.class, column);
     }
 
     private void load(ObjectNode... rows) throws Exception {

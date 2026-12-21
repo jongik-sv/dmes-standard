@@ -50,7 +50,11 @@ public final class LgcCandRules {
 
     /** 확정 값에서 「사람 수정」을 비교하는 칸. */
     static final List<String> FIX_FIELDS = List.of("action", "termName", "engAbbr", "engName", "definition", "aliases", "synonyms",
-            "repTermId", "partAbbrs");
+            "repTermId", "partAbbrs", "parts");
+    /** 확정 값 조치 — 용어 조치 5종 + 나누기(2026-12-21, LLM 이 붙여 쓴 덩어리를 자르자고 제안, 등록하면 나눔). */
+    public static final List<String> FIX_ACTIONS = List.of(ALIAS, SYNONYM, NEW_TERM, COMPOUND, NOT_TERM, SPLIT_ACTION);
+    /** 나누기 조치 검사 코드 — 조각 2개 미만·이은 글자가 낱말과 다름. */
+    public static final String SPLIT_PARTS = "SPLIT_PARTS";
     /** 별칭·동의어 목록 상한 — 개수·한 말 글자 수(유추 값 검사와 같다). */
     public static final int SURFACES_MAX = 10;
     public static final int SURFACE_MAX = 100;
@@ -158,6 +162,42 @@ public final class LgcCandRules {
             w = l.group(1);
         }
         return w;
+    }
+
+    /**
+     * 나누기 조각 목록 — 글자 목록, {@code [{word}]}·{@code [{part}]} 목록, 「a/b」 글 모두 받는다. 빈칸을 떼고 빈 조각은 뺀다(검사 없음).
+     */
+    public static List<String> partWords(Object raw) {
+        List<String> out = new ArrayList<>();
+        if (raw instanceof Collection<?> c) {
+            for (Object o : c) {
+                Object w = o instanceof Map<?, ?> m ? (m.get("word") != null ? m.get("word") : m.get("part")) : o;
+                if (w != null) {
+                    String x = w.toString().replaceAll("\\s+", "");
+                    if (!x.isEmpty()) {
+                        out.add(x);
+                    }
+                }
+            }
+        } else if (raw instanceof String s) {
+            for (String x : s.split("/")) {
+                String y = x.replaceAll("\\s+", "");
+                if (!y.isEmpty()) {
+                    out.add(y);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 조각을 이은 글자가 낱말과 같은지(빈칸·대소문자 무시, 2개 이상). */
+    public static boolean partsJoin(String word, List<String> parts) {
+        if (parts == null || parts.size() < 2) {
+            return false;
+        }
+        String joined = String.join("", parts).replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        String w = word == null ? "" : word.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        return joined.equals(w);
     }
 
     /**
@@ -321,11 +361,24 @@ public final class LgcCandRules {
             throw invalid("확정 값이 없습니다");
         }
         String action = upper(str(raw.get("action")));
-        if (action == null || !ACTIONS.contains(action)) {
-            throw invalid("조치는 ALIAS·SYNONYM·NEW_TERM·COMPOUND·NOT_TERM 중 하나입니다: " + action);
+        if (action == null || !FIX_ACTIONS.contains(action)) {
+            throw invalid("조치는 ALIAS·SYNONYM·NEW_TERM·COMPOUND·NOT_TERM·SPLIT 중 하나입니다: " + action);
         }
         Map<String, Object> fix = new LinkedHashMap<>();
         fix.put("action", action);
+        if (SPLIT_ACTION.equals(action)) {
+            // 나누기 — 조각만 둔다(이은 글자 검사는 낱말을 아는 곳에서, splitParts). 용어 칸은 비운다
+            fix.put("termName", null);
+            fix.put("engAbbr", null);
+            fix.put("engName", null);
+            fix.put("definition", null);
+            fix.put("aliases", List.of());
+            fix.put("synonyms", List.of());
+            fix.put("repTermId", null);
+            fix.put("partAbbrs", List.of());
+            fix.put("parts", partWords(raw.get("parts")));
+            return fix;
+        }
         fix.put("termName", str(raw.get("termName")));
         fix.put("engAbbr", upper(str(raw.get("engAbbr"))));
         fix.put("engName", str(raw.get("engName")));
@@ -351,6 +404,17 @@ public final class LgcCandRules {
         for (String f : FIX_FIELDS) {
             Object v = fix.get(f);
             Object a = ai == null ? null : ai.get(f);
+            if ("parts".equals(f)) {
+                List<String> fv = partWords(v);
+                List<String> av = partWords(a);
+                if (fv.isEmpty() && av.isEmpty()) {
+                    continue;
+                }
+                if (!fv.equals(av)) {
+                    out.add(f);
+                }
+                continue;
+            }
             if ("partAbbrs".equals(f)) {
                 a = partAbbrs(a);
                 if (((List<?>) v).isEmpty() && ((List<?>) a).isEmpty()) {
@@ -556,6 +620,12 @@ public final class LgcCandRules {
         String termName = (String) v.get("termName");
         String abbr = (String) v.get("engAbbr");
         String engName = (String) v.get("engName");
+        if (SPLIT_ACTION.equals(action)) {
+            List<String> parts = partWords(v.get("parts"));
+            boolean ok = parts.size() >= 2;
+            out.add(check(SPLIT_PARTS, ok, "BLOCK", ok ? "나눌 조각 " + String.join(" / ", parts) : "나눌 조각이 2개 이상이어야 합니다."));
+            return out;
+        }
         switch (action) {
             case ALIAS, SYNONYM -> {
                 Long rep = (Long) v.get("repTermId");
@@ -618,6 +688,14 @@ public final class LgcCandRules {
                                                    Long selfId, Long ownTermId) {
         List<Map<String, Object>> out = checks(v, dict, candAbbrs, selfId, ownTermId);
         String action = v == null ? null : (String) v.get("action");
+        if (SPLIT_ACTION.equals(action)) {
+            List<String> parts = partWords(v.get("parts"));
+            if (parts.size() >= 2 && !partsJoin(word, parts)) {
+                out.removeIf(c -> SPLIT_PARTS.equals(c.get("code")));
+                out.add(check(SPLIT_PARTS, false, "BLOCK", "조각을 이은 글자가 낱말과 다릅니다: " + String.join("/", parts) + " ≠ " + word));
+            }
+            return out;
+        }
         String termName = v == null ? null : (String) v.get("termName");
         if ((NEW_TERM.equals(action) || COMPOUND.equals(action)) && wordInLongerTerm(word, termName)) {
             out.add(check(WORD_IN_TERM, false, "WARN", wordInTermMessage(word, termName)));

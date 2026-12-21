@@ -34,6 +34,7 @@ import {
   mergeChecks,
   repTermOptions,
   repTermText,
+  splitPartsOf,
   sysUseText,
 } from "./CandHelpers";
 import {
@@ -117,6 +118,7 @@ const EMPTY_DRAFT: CandDraft = {
   synonyms: [],
   repTermId: "",
   partAbbrs: "",
+  parts: "",
 };
 /** 별칭·동의어 칸 안내 — 말 하나씩 Enter·쉼표로 칩. */
 const LIST_PLACEHOLDER: Record<CandListKey, string> = { aliases: "예: 어닐링 (Enter)", synonyms: "예: ANN, Annealing (Enter)" };
@@ -282,6 +284,12 @@ export const CandDetail = memo(function CandDetail({
   const locked = !view || busy || registered || splitDone;
   const splittable = stat === "NEW" || stat === "INFERRED" || stat === "CONFIRMED" || stat === "HOLD";
   const splitParts = splitDone ? (view?.suggestParts ?? []) : [];
+  /** LLM 나누기 제안 조각 — 조치가 SPLIT 이고 조각이 2개 이상일 때. */
+  const aiSplit = ai?.action === "SPLIT" ? splitPartsOf(ai.parts) : [];
+  const aiSplitNote = (p: string, i: number): string => {
+    const n = ai?.partNotes?.[i];
+    return n && n.word === p && n.termName && n.termName !== p ? `${p} (${n.termName}${n.engAbbr ? ` ${n.engAbbr}` : ""})` : p;
+  };
   const inputOff = locked || !perms.save;
   const hintOff = locked || !perms.hint;
   const hintTooLong = hintDraft.trim().length > CAND_HINT_MAX;
@@ -350,7 +358,7 @@ export const CandDetail = memo(function CandDetail({
         onChange={(v) => set(k, v)}
         disabled={inputOff}
         aria-label={aria}
-        placeholder={k === "partAbbrs" ? "SHT + CNT" : undefined}
+        placeholder={k === "partAbbrs" ? "SHT + CNT" : k === "parts" ? "전주문 / 칼라 / 후처리 (조치 「나누기」)" : undefined}
       />
     );
   };
@@ -399,6 +407,19 @@ export const CandDetail = memo(function CandDetail({
           </div>
           {word ? null : <MutedText>왼쪽 목록에서 낱말을 고르면 상세가 보입니다.</MutedText>}
           {cand?.inferErr ? <NoticeBox tone="warning">마지막 유추 실패: {cand.inferErr}</NoticeBox> : null}
+          {aiSplit.length > 1 && splittable ? (
+            <NoticeBox testId="lgc-cand-ai-split">
+              <div style={ROW}>
+                <strong>LLM 나누기 제안</strong>
+                {aiSplit.map((p, i) => (
+                  <Badge key={`${p}-${i}`} label={aiSplitNote(p, i)} tone="primary" variant="soft" />
+                ))}
+                <Button size="sm" disabled={locked || !perms.split} onClick={onSplit}>
+                  제안대로 나누기
+                </Button>
+              </div>
+            </NoticeBox>
+          ) : null}
           {splitDone ? (
             <NoticeBox testId="lgc-cand-split-parts">
               <strong>나눔</strong> {splitParts.join(" / ")} — 분해할 때 이 조각으로 나눕니다. 풀려면 [되돌리기]를 누르세요.
