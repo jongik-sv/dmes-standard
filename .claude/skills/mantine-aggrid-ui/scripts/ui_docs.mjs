@@ -75,7 +75,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
     'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
     'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'transfer-list', 'matrix-table',
     'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle',
-    'charts', 'export-to-excel', 'print-element-as-page', 'icons',
+    'charts', 'export-to-excel', 'import-excel', 'print-element-as-page', 'icons',
   ]],
 ];
 
