@@ -21,7 +21,6 @@
 
 ## 테이블
 
-- `TB_MDM_COLUMN`
 - `TB_MDM_TERM`
 
 ## 허용 동작

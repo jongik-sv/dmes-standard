@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=433615f06b220d47df974f39693bc2fee15fc513e07d7ae10bb81e20cc086bc7 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2cb3ff9121a57af7918739543d8f08fa274bc7efd5850781e7d4b62d662d70fa -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -98,7 +98,7 @@
 - [마스터 코드 — 소스·서비스·권한](screen/mdm/codeMng/it.gen.md)
 - [컬럼 사전 처리 흐름·저장 규칙](screen/mdm/columnMng/it.md)
   컬럼 저장 규칙, 분해·팝업 처리, 장애 대응과 소스 위치를 설명합니다
-  찾는 말: 컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV
+  찾는 말: 컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV, TERM_IDS, 용어 변경 컬럼 이름, D-174
 - [컬럼 사전 — 소스·서비스·권한](screen/mdm/columnMng/it.gen.md)
 - [항목 편집 — IT 담당자 안내](screen/mdm/dataItemMng/it.md)
   항목 선분 저장 규칙, 카테고리·CSV·이력 처리와 장애 대응을 설명합니다
@@ -158,7 +158,7 @@
 - [룰 세트 — 소스·서비스·권한](screen/mdm/ruleSetMng/it.gen.md)
 - [용어 관리 — IT 담당자 안내](screen/mdm/termMng/it.md)
   용어 저장 규칙, 유사어 추천 계산, 임베딩 재인코딩과 소스 위치를 설명합니다
-  찾는 말: 용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder, 합성어, PART_TERM_IDS, 구성 용어, impactConfirmed, COMPOUND_ABBR_CHANGED
+  찾는 말: 용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder, 합성어, PART_TERM_IDS, 구성 용어, impactConfirmed, COMPOUND_ABBR_CHANGED, COLUMNS_RENAMED, TermColumnCascade, 컬럼 이름 함께 변경, 자동 변경 불가, 후속 조치
 - [용어 관리 — 소스·서비스·권한](screen/mdm/termMng/it.gen.md)
 - [단위 마스터 — IT 담당자 안내](screen/mdm/unitMng/it.md)
   단위 저장·삭제 규칙, 환산 계산식, 거절 문구와 소스 위치를 설명합니다

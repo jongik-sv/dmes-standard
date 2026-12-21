@@ -59,9 +59,16 @@ export interface CompoundInfo {
 /** 약어 변경 영향(결정 14) — save 가 saved=false 로 돌려준다. */
 export interface SaveImpact {
   compounds?: { termId: number; termName: string; senseNo: number; oldAbbr: string | null; newAbbr: string }[];
-  columns?: { columnId: number; columnName: string; physName: string }[];
+  /** 함께 바뀌는 사전 컬럼(D-174) — columnName·physName 은 옛 이름, new* 는 새 이름. 옛 서버 응답이면 new* 가 없다. */
+  columns?: { columnId: number; columnName: string; physName: string; newColumnName?: string; newPhysName?: string }[];
   columnTotal?: number;
   columnLimit?: number;
+  /** 자동 변경 불가 — 지금 사전 분해·TERM_IDS·물리명이 맞지 않아 이름을 바꾸지 않는 컬럼과 까닭. */
+  autoFail?: { columnId: number; columnName: string; physName: string; reason: string }[];
+  autoFailTotal?: number;
+  /** 후속 조치 — 옛 물리명을 쓰는 확정 전문(LAYOUT)·ERD 모델. */
+  followUps?: { kind: string; targetId: string; targetName: string; vers: string[]; physNames: string[] }[];
+  followUpTotal?: number;
 }
 
 export interface TermMngFilters {

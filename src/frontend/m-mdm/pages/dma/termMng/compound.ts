@@ -20,6 +20,9 @@ export const PARTS_ENG_NAME_HINT = "구성 용어 영문명으로 채웁니다. 
 /** 저장 경고 코드 — 약어가 바뀌어 이 용어를 쓰는 합성어 약어도 함께 바뀌었다(결정 14). */
 export const COMPOUND_ABBR_CHANGED = "COMPOUND_ABBR_CHANGED";
 export const COMPOUND_ABBR_CHANGED_MESSAGE = "이 용어를 쓰는 합성어 약어도 함께 바꿨습니다.";
+/** 저장 경고 코드 — 이 용어를 쓰는 사전 컬럼 이름도 함께 바꿨다(D-174). */
+export const COLUMNS_RENAMED = "COLUMNS_RENAMED";
+export const COLUMNS_RENAMED_MESSAGE = "이 용어를 쓰는 사전 컬럼 이름도 함께 바꿨습니다.";
 
 /** 구성 후보 출처 표시(결정 16). */
 export const SUGGESTION_SOURCE_LABEL: Record<CompoundSuggestion["source"], string> = {
@@ -190,28 +193,60 @@ export function sameCompoundMessage(ref: Pick<PartRef, "termName" | "engAbbr">):
   return `구성이 같은 합성어 「${ref.termName}」(${ref.engAbbr ?? ""})이(가) 이미 있습니다.`;
 }
 
+/** 후속 조치 종류 표시 이름. */
+const FOLLOW_UP_KIND_LABEL: Record<string, string> = { LAYOUT: "전문", ERD: "ERD" };
+
+/** 목록 앞 {@link IMPACT_SHOWN_COLUMNS} 건만 줄로 만들고 나머지는 「그 밖에 N건」(N = 전체 - 보인 건수). */
+function shownLines<T>(items: readonly T[], total: number, line: (item: T) => string): string[] {
+  const shown = items.slice(0, IMPACT_SHOWN_COLUMNS);
+  const out = shown.map(line);
+  if (total > shown.length) out.push(`- 그 밖에 ${total - shown.length}건`);
+  return out;
+}
+
 /**
- * 약어 변경 영향 확인 문구(결정 14) — 함께 바뀌는 합성어(옛 약어 → 새 약어)와 이 용어들을 쓰는 컬럼(논리명·물리명).
- * 컬럼은 {@link IMPACT_SHOWN_COLUMNS} 건까지 이름을 보이고 나머지는 「그 밖에 N건」(N = 전체 - 보인 건수)으로 센다.
+ * 용어 변경 영향 확인 문구(결정 14·D-174).
+ * - 함께 바뀌는 합성어: 옛 약어 → 새 약어.
+ * - 함께 바뀌는 컬럼: 옛 논리명(물리명) → 새 논리명(물리명).
+ * - 자동 변경 불가: 이름을 바꾸지 않는 컬럼과 까닭.
+ * - 후속 조치: 옛 물리명을 쓰는 확정 전문·ERD.
+ * 컬럼·자동 변경 불가는 {@link IMPACT_SHOWN_COLUMNS} 건까지 이름을 보이고 나머지는 「그 밖에 N건」으로 센다.
  */
 export function impactConfirmMessage(impact: SaveImpact | null | undefined): string {
   const compounds = impact?.compounds ?? [];
   const columns = impact?.columns ?? [];
   const total = Math.max(impact?.columnTotal ?? columns.length, columns.length);
-  const lines: string[] = [
-    compounds.length > 0
-      ? "저장하면 합성어 약어도 함께 바뀝니다. 이미 만든 컬럼의 물리명은 바뀌지 않습니다."
-      : "약어를 바꿔도 이미 만든 컬럼의 물리명은 바뀌지 않습니다.",
-  ];
+  const autoFail = impact?.autoFail ?? [];
+  const failTotal = Math.max(impact?.autoFailTotal ?? autoFail.length, autoFail.length);
+  const followUps = impact?.followUps ?? [];
+  const lines: string[] = [];
+  if (compounds.length > 0) lines.push("저장하면 이 용어를 쓰는 합성어 약어도 함께 바뀝니다.");
+  if (total > 0) lines.push("저장하면 이 용어를 쓰는 사전 컬럼의 논리명·물리명도 함께 바뀝니다.");
+  if (lines.length === 0 && failTotal > 0) lines.push("이 용어를 쓰는 컬럼 가운데 이름을 자동으로 바꿀 수 없는 컬럼이 있습니다.");
   if (compounds.length > 0) {
     lines.push("", `함께 바뀌는 합성어 (${compounds.length}건)`);
     for (const c of compounds) lines.push(`- ${c.termName}: ${c.oldAbbr ?? "(없음)"} → ${c.newAbbr}`);
   }
   if (total > 0) {
-    const shown = columns.slice(0, IMPACT_SHOWN_COLUMNS);
-    lines.push("", `이 용어를 쓰는 컬럼 (${total}건)`);
-    for (const col of shown) lines.push(`- ${col.columnName} (${col.physName})`);
-    if (total > shown.length) lines.push(`- 그 밖에 ${total - shown.length}건`);
+    lines.push("", `함께 바뀌는 컬럼 (${total}건)`);
+    lines.push(
+      ...shownLines(columns, total, (col) =>
+        col.newColumnName == null && col.newPhysName == null
+          ? `- ${col.columnName} (${col.physName})`
+          : `- ${col.columnName} (${col.physName}) → ${col.newColumnName ?? col.columnName} (${col.newPhysName ?? col.physName})`,
+      ),
+    );
+  }
+  if (failTotal > 0) {
+    lines.push("", `자동 변경 불가 — 이름을 바꾸지 않는 컬럼 (${failTotal}건)`);
+    lines.push(...shownLines(autoFail, failTotal, (col) => `- ${col.columnName} (${col.physName}): ${col.reason}`));
+  }
+  if (followUps.length > 0) {
+    lines.push("", `후속 조치 — 옛 물리명을 쓰는 확정본 (${followUps.length}건). 새 버전·DDL 로 반영하세요.`);
+    for (const f of followUps) {
+      const vers = f.vers.length > 0 ? ` v${f.vers.join(", v")}` : "";
+      lines.push(`- ${FOLLOW_UP_KIND_LABEL[f.kind] ?? f.kind} 「${f.targetName}」${vers}: ${f.physNames.join(", ")}`);
+    }
   }
   lines.push("", "저장할까요?");
   return lines.join("\n");
