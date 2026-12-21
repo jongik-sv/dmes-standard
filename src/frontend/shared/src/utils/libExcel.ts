@@ -199,15 +199,16 @@ export function missingExcelHeaders(header: readonly string[], required: readonl
  * 엑셀(.xlsx·.xls)·CSV 파일을 브라우저에서 읽어 시트 하나를 머리 줄 이름을 키로 한 행 목록으로 돌려준다.
  *
  * - `xlsx`(SheetJS)를 호출 시점에 불러온다(`exportToExcel` 과 같다).
- * - CSV(파일 이름이 `.csv`)는 UTF-8 글로 읽는다. 앞의 BOM 은 뗀다. 다른 형식은 바이트로 읽는다.
- * - 값은 엑셀 칸의 값 그대로다(숫자는 number, 글은 string). 날짜 칸은 엑셀 일련번호(number)로 온다.
+ * - CSV(파일 이름이 `.csv`)는 UTF-8 글로 읽는다. 앞의 BOM 은 뗀다. CSV 값은 모두 글(string)이다(00123 이 123 이 되지 않는다).
+ * - 엑셀 값은 칸의 값 그대로다(숫자는 number, 글은 string). 날짜 칸은 엑셀 일련번호(number)로 온다.
  * - 시트가 없거나 머리 줄 번호가 범위 밖이면 Error 를 던진다.
  */
 export async function importExcel(file: File, opts: ImportExcelOptions = {}): Promise<ImportExcelResult> {
   const XLSX = await import("xlsx");
   const isCsv = /\.csv$/i.test(file.name ?? "");
   const workbook = isCsv
-    ? XLSX.read(stripBom(await readText(file)), { type: "string", raw: false })
+    ? // raw: true — CSV 값을 숫자·날짜로 바꾸지 않는다(00123 → 123, 1-2 → 날짜 일련번호가 되지 않게). CSV 값은 모두 글이다.
+      XLSX.read(stripBom(await readText(file)), { type: "string", raw: true })
     : XLSX.read(await readArrayBuffer(file), { type: "array" });
 
   const sheetNames = [...workbook.SheetNames];

@@ -9448,7 +9448,7 @@ const owner = String(row[byUpper.get("OWNER") ?? "OWNER"] ?? "").trim();
 | sheetNames | `string[]` | 파일의 시트 이름 전체(파일 순서) |
 | sheet | `string` | 읽은 시트 이름 |
 | header | `string[]` | 머리 줄 이름. 앞뒤 공백을 빼고, 빈 칸은 「열n」(n = 1부터 센 열 번호), 겹치는 이름은 뒤 열에 「(2)」「(3)」 |
-| rows | `Record<string, unknown>[]` | 머리 줄 아래 행. 모든 머리 키가 있고 빈 칸은 `""`. 모든 칸이 빈 줄은 뺀다 |
+| rows | `Record<string, unknown>[]` | 머리 줄 아래 행. 모든 머리 키가 있고 빈 칸은 `""`. 모든 칸이 빈 줄은 뺀다. 엑셀 값은 칸 값 그대로(숫자는 number), CSV 값은 모두 글 |
 
 도우미:
 
@@ -9459,7 +9459,7 @@ const owner = String(row[byUpper.get("OWNER") ?? "OWNER"] ?? "").trim();
 
 | 실수 | 바로잡기 |
 |---|---|
-| 값이 늘 글자일 거라 보고 `row.X.trim()` 을 부름 | 값은 칸의 값 그대로다(숫자 칸은 number). `String(v ?? "").trim()` 으로 바꾼다 |
+| 값이 늘 글자일 거라 보고 `row.X.trim()` 을 부름 | 엑셀 값은 칸의 값 그대로다(숫자 칸은 number). `String(v ?? "").trim()` 으로 바꾼다. CSV 값은 늘 글이다(`00123` 그대로) |
 | 날짜 칸이 `2026-12-21` 글로 올 거라 봄 | 엑셀 날짜 칸은 엑셀 일련번호(number)로 온다. 날짜가 필요하면 화면이 바꾼다 |
 | 필수 머리를 `header.includes("OWNER")` 로 검사 | 대소문자·공백이 다른 파일이 많다. `missingExcelHeaders` 를 쓴다 |
 | CP949(ANSI) 로 저장한 CSV 를 올림 | CSV 는 UTF-8 로 읽으므로 한글이 깨진다. 엑셀에서 「CSV UTF-8」 로 저장하거나 xlsx 로 올린다 |

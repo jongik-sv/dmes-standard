@@ -95,6 +95,14 @@ describe("importExcel — csv", () => {
   });
 });
 
+describe("importExcel — csv 값은 글 그대로", () => {
+  it("앞 0·날짜처럼 보이는 글·TRUE 를 바꾸지 않는다", async () => {
+    const text = "A,B,C,D\n00123,1-2,TRUE,2026-12-21\n";
+    const r = await importExcel(new File([text], "v.csv"));
+    expect(r.rows).toEqual([{ A: "00123", B: "1-2", C: "TRUE", D: "2026-12-21" }]);
+  });
+});
+
 describe("toExcelHeader · missingExcelHeaders", () => {
   it("toExcelHeader — 공백 빼기·빈 칸·겹침", () => {
     expect(toExcelHeader(["A", " A ", null, "A"])).toEqual(["A", "A(2)", "열3", "A(3)"]);
