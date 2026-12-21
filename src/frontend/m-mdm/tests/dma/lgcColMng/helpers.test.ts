@@ -247,7 +247,7 @@ describe("목록 칸 글", () => {
 
   it("타입 — 갈리면 「여러 개」", () => {
     expect(typeCellText("VARCHAR2(20)", 1)).toBe("VARCHAR2(20)");
-    expect(typeCellText("VARCHAR2(20)", 2)).toBe("여러 개");
+    expect(typeCellText("VARCHAR2(20)", 2)).toBe("VARCHAR2(20)");
   });
 
   it("새 물리명 — 갈리면 「여러 개(n)」", () => {

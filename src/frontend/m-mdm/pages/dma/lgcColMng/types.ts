@@ -167,7 +167,7 @@ export interface LegacyColRow {
   placeholder: boolean;
   /** 최빈 타입(길이 포함). */
   typeText: string | null;
-  /** 타입 종류 수. 2 이상이면 「여러 개」. */
+  /** 타입 종류 수. 화면은 최빈 타입만 보인다. */
   typeCnt: number;
   exclCandCnt: number;
   dictStat: DictStat | null;

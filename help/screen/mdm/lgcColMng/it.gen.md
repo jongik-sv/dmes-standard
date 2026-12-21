@@ -22,6 +22,8 @@
 ## 테이블
 
 - `TB_MDM_COLUMN`
+- `TB_MDM_COL_MAP_RULE`
+- `TB_MDM_DOMAIN`
 - `TB_MDM_LGC_COL`
 - `TB_MDM_LGC_LOAD`
 - `TB_MDM_TERM`
@@ -29,4 +31,4 @@
 
 ## 허용 동작
 
-- 단추: `boundaryStart`, `cancelAlias`, `candHold`, `candRegister`, `candReject`, `candSave`, `candSearch`, `candView`, `clean`, `compoundSuggest`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapSave`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `registerAlias`, `release`, `search`, `split`, `tables`, `upload`, `uploadType`, `view`
+- 단추: `boundaryStart`, `cancelAlias`, `candHold`, `candRegister`, `candReject`, `candSave`, `candSearch`, `candView`, `clean`, `compoundSuggest`, `dictSearch`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `registerAlias`, `release`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `tokenSim`, `upload`, `uploadType`, `view`

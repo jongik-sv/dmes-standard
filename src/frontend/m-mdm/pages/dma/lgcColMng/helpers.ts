@@ -213,9 +213,9 @@ export function tableCntText(tableCnt: number | null | undefined, descCnt: numbe
   return (descCnt ?? 0) > 1 ? `${base} · 설명 ${descCnt}개` : base;
 }
 
-/** G-005 — 최빈 타입. 갈리면 「여러 개」. */
-export function typeCellText(typeText: string | null | undefined, typeCnt: number | null | undefined): string {
-  return (typeCnt ?? 0) > 1 ? "여러 개" : (typeText ?? "");
+/** G-005 — 최빈 타입. 테이블마다 갈려도 가장 많은 타입 하나만 보인다(2026-12-21 사용자 결정). */
+export function typeCellText(typeText: string | null | undefined, _typeCnt?: number | null): string {
+  return typeText ?? "";
 }
 
 /** G-006 — 새 물리명. 갈리면 「여러 개(n)」. */
