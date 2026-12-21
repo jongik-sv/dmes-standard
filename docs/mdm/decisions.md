@@ -1634,3 +1634,11 @@
 - **Rationale**: 사용자 지시(2026-12-21, 「동의어는 다른 시스템과의 동의어 … 별칭은 MES 에서의 같은 단어의 별칭」, 「동의어 칸 한글 말은 별칭으로 옮기고 VEL 류는 동의어로」). 엔진 역할을 함께 바꾸지 않으면 옛 동의어 칸의 한글 말 138개가 별칭으로 옮겨지면서 논리명이 대표 이름으로 바뀐다(입고 건수 → 입고 수). 역할을 바꾸면 L_MAIN 기준 논리명이 바뀌는 말은 8개다 — 항구 ← 항·포트(이제 입력한 말을 남김), 아이디 ← ID, 리드타임 ← LT, 레벨2·3 ← L2·Level2·L3·Level3(이제 대표 이름). 물리명은 바뀌지 않는다
 - **Scope**: mdm V22(`TB_MDM_TERM.SYNONYMS`·`ALIASES` 값 이동), `MatchVia`(순서), `ColumnNameComposer.wordOf`·`resolved`, `TermDictionary.aliasWords`(옛 `synonymWords`), `ColumnMngService` compare 후보, `TermMngService.save`·`addAlias`(옛 `addSynonym`)·`synonymClashWarnings`, `TermSaveRequest.aliasOf`, 화면 `termMng`(별칭으로 등록)·`columnMng`·`erdEdit`(상태 표시 「별칭」), 도움말 termMng·columnMng. [동의어로 확정](추천 용어를 `표기(사용 시스템)` 으로 동의어 칸에 넣음)은 다른 시스템 이름이라 그대로 둔다
 - **Reversible**: partial(엔진·화면은 되돌릴 수 있다. V22 로 옮긴 값은 원래 칸 정보가 남지 않는다 — 백업 ~/backup/dmes/legacy-columns-20261221 의 syn_ali.tsv 가 L_MAIN 12-21 원본)
+
+## D-174 (2026-12-21T09:00:00Z)
+- **Phase**: feat(용어 사전 — 용어를 바꾸면 컬럼도 같이 바꾸기, D-172 결정 14 변경)
+- **Decision needed**: D-172 결정 14 는 약어를 바꾸면 합성어 약어만 연쇄로 바꾸고, 그 용어를 쓰는 컬럼은 영향 목록만 보이고 물리명은 그대로 둔다. 기존 컬럼 이관(spec 2026-12-21-legacy-column-migration-design)은 용어 등록·대체·합성어 전환을 계속 반복하므로 사전 컬럼과 용어가 어긋난 채로 쌓인다
+- **Decision made**: ① 용어를 저장하면 그 용어(와 연쇄로 약어가 바뀐 합성어)를 쓰는 사전 컬럼의 이름을 같은 트랜잭션에서 함께 바꾼다 — 용어명 → 논리명, 약어 → 물리명 ② 새 이름은 바뀌기 전 사전으로 지금 논리명을 분해해 `TERM_IDS` 와 맞춘 뒤 바뀐 값만 넣어 만든다. 별칭으로 입력한 말·숫자 틀의 숫자는 그대로 둔다. 다시 이은 값이 저장된 이름과 다르면 바꾸지 않고 「자동 변경 불가」로 보인다 ③ 새 이름이 다른 컬럼과 겹치거나 50자를 넘으면 용어 저장을 막는다 ④ 저장 전 영향 확인 창(`impactConfirmed`)에 컬럼 옛 이름 → 새 이름, 자동 변경 불가, 후속 조치(옛 물리명을 쓰는 RELEASED 레이아웃·ERD 모델)를 보인다. 후속 조치 목록은 저장하지 않고 그때 조회한다 ⑤ 바뀐 컬럼은 메타 변경 기록(`recorder.column`)에 남긴다
+- **Rationale**: 사용자 지시(2026-12-21, 「용어를 바꾸면 같이 바뀌어야 되는데」). MDM 은 시험 단계라 사전 컬럼 이름이 바뀌어도 영향이 작다(2026-12-02 결정)
+- **Scope**: `TermMngService.save`·`TermCompoundSupport`(영향·변경 계산), 화면 `termMng` 영향 확인 문구, 도움말 termMng·columnMng. 이관 맵핑 표(`TB_MDM_COL_MAP_RULE.TGT_COLUMN`) 반영은 P4
+- **Reversible**: yes(코드. 바뀐 컬럼 이름은 메타 변경 기록으로 추적)
