@@ -759,6 +759,7 @@
   "col|engAbbr|-",
   "col|engName|-",
   "col|partAbbrs|-",
+  "col|parts|-",
   "col|repTermId|-",
   "col|synonyms|-",
   "col|sysUse|-",
