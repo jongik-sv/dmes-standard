@@ -261,7 +261,7 @@ class LgcCandRulesTest {
         assertThat(LgcCandRules.uncoveredWords("수지구분전면1", List.of(p.apply("수지", false), p.apply("구분", true), p.apply("전면", true), digit)))
                 .containsExactly("수지");
         assertThat(LgcCandRules.uncoveredWords("탈지약품", List.of(p.apply("탈지약품", false)))).containsExactly("탈지약품");
-        assertThat(LgcCandRules.uncoveredWords("구분1", List.of(p.apply("구분", true), digit))).containsExactly("구분1");
+        assertThat(LgcCandRules.uncoveredWords("구분1", List.of(p.apply("구분", true), digit))).isEmpty();
         // 모으기 — 모르는 덩어리를 조각으로 펼치고 같은 순번
         Map<String, Object> split = Map.of("mode", "FORWARD", "tokens", List.of(
                 Map.of("seq", 1, "surface", "코일", "status", "MATCHED"),
@@ -285,5 +285,16 @@ class LgcCandRulesTest {
         assertThat(LgcCandRules.applySplits(null, rules)).isNull();
         // 나눔 다음에 반려 낱말 빼기
         assertThat(LgcCandRules.dropWords(LgcCandRules.applySplits("수지구분전면1 두께", rules), List.of("수지"))).isEqualTo("구분 전면1 두께");
+    }
+
+    @Test
+    void 용어_대상_낱말_앞뒤_숫자는_뗀다() {
+        assertThat(LgcCandRules.stripEdgeDigits("전면1")).isEqualTo("전면");
+        assertThat(LgcCandRules.stripEdgeDigits("SET12")).isEqualTo("SET");
+        assertThat(LgcCandRules.stripEdgeDigits("2코트")).isEqualTo("코트");
+        assertThat(LgcCandRules.stripEdgeDigits("L2")).isEqualTo("L2");
+        assertThat(LgcCandRules.stripEdgeDigits("소둔")).isEqualTo("소둔");
+        assertThat(LgcCandRules.uncoveredWords("전면1", List.of(
+                new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece("전면1", false, false)))).containsExactly("전면");
     }
 }

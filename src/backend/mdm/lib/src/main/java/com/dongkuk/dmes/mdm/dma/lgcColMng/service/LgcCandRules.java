@@ -102,7 +102,7 @@ public final class LgcCandRules {
             }
             int seq = t.get("seq") instanceof Number n ? n.intValue() : i;
             List<String> words = expand.apply(surface);
-            for (String w : words == null || words.isEmpty() ? List.of(surface) : words) {
+            for (String w : words == null ? List.of(surface) : words) { // 빈 목록 = 다 덮임(숫자만 남음), 모을 낱말 없음
                 String v = wordOf(w);
                 if (v != null) {
                     out.putIfAbsent(v.toUpperCase(Locale.ROOT), new Word(v, seq));
@@ -125,11 +125,34 @@ public final class LgcCandRules {
      */
     public static List<String> uncoveredWords(String chunk, List<com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece> pieces) {
         if (pieces == null || pieces.stream().noneMatch(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::covered)) {
-            return List.of(chunk);
+            return List.of(stripEdgeDigits(chunk));
         }
         List<String> out = pieces.stream().filter(p -> !p.covered() && !p.digits()).map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface)
-                .toList();
-        return out.isEmpty() ? List.of(chunk) : out;
+                .map(LgcCandRules::stripEdgeDigits).distinct().toList();
+        return out; // 다 덮였으면(숫자만 남음) 모을 낱말이 없다
+    }
+
+    private static final java.util.regex.Pattern TRAIL_DIGITS = java.util.regex.Pattern.compile("^(.*?)\\d+$");
+    private static final java.util.regex.Pattern LEAD_DIGITS = java.util.regex.Pattern.compile("^\\d+(.*)$");
+
+    /**
+     * 용어 대상 낱말 앞뒤의 숫자를 뗀다(2026-12-21, 「숫자는 생각 안 해도 된다」) — 「전면1」 → 「전면」, 「SET1」 → 「SET」.
+     * 떼고 남은 글자가 2자 미만이면 그대로 둔다(「L2」 는 낱말이다).
+     */
+    static String stripEdgeDigits(String word) {
+        if (word == null) {
+            return null;
+        }
+        String w = word;
+        java.util.regex.Matcher t = TRAIL_DIGITS.matcher(w);
+        if (t.matches() && t.group(1).length() >= 2) {
+            w = t.group(1);
+        }
+        java.util.regex.Matcher l = LEAD_DIGITS.matcher(w);
+        if (l.matches() && l.group(1).length() >= 2) {
+            w = l.group(1);
+        }
+        return w;
     }
 
     /**
