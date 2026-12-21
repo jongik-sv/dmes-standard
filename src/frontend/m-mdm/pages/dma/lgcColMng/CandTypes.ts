@@ -103,6 +103,11 @@ export interface CandRow {
   stat?: CandStatKey | string | null;
   srcColCnt?: number | null;
   srcRowCnt?: number | null;
+  /** 걸린 설명 종류 수(시안 「걸린 설명·행」 의 앞 수). */
+  srcDescCnt?: number | null;
+  /** 서버가 칸으로 펴지 않고 JSON 글로 주면 CandApi 가 aiTermName 등으로 편다. */
+  aiJson?: string | null;
+  fixJson?: string | null;
   aiTermName?: string | null;
   aiAbbr?: string | null;
   aiAction?: string | null;
@@ -129,7 +134,11 @@ export interface CandSearchParams {
 /** `candSearch.progress` — 머리 글. round·unknownTotal·descLeft·descTotal 은 서버가 주면 보인다. */
 export interface CandProgress {
   unknownLeft?: number | null;
+  /** 용어 대기 기존 컬럼 행 수. */
   colsBlocked?: number | null;
+  /** 용어 대기 설명 종류 수. */
+  descsBlocked?: number | null;
+  openCands?: number | null;
   round?: number | null;
   unknownTotal?: number | null;
   descLeft?: number | null;
@@ -222,7 +231,10 @@ export interface InferStatus {
 
 export interface InferStartResult {
   jobId?: string | null;
+  /** 이번에 줄에 넣은 수. 0 이면 유추할 대상이 없다. */
   queued?: number | null;
+  /** 고른 대상 중 유추할 수 없는 상태라 뺀 수. */
+  skipped?: number | null;
   enabled?: boolean | null;
 }
 
@@ -261,6 +273,9 @@ export interface CompoundSuggest {
   totalRows?: number | null;
   /** 지금 분해 약어(있으면). */
   current?: string | null;
+  /** 지금 이 낱말을 별칭으로 가진 용어(있으면). */
+  existingTermId?: number | null;
+  existingTermName?: string | null;
   /** 등록하면 다시 분해할 설명 수(있으면). */
   descCnt?: number | null;
 }

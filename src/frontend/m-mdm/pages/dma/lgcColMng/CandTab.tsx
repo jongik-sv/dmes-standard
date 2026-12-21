@@ -316,30 +316,45 @@ export const CandTab = memo(
     }, [doSearch, focusWord, loadView]);
 
     // ── 유추 상태 2초 조회(설계 §9.2) ────────────────────────────────────
-    const poll = useCallback(async () => {
+    /** 조회 사슬 번호 — 새 사슬을 시작하면 앞 사슬(아직 응답을 기다리는 호출 포함)은 멈춘다. */
+    const pollGen = useRef(0);
+    const poll = useCallback(
+      async (gen: number) => {
+        pollTimer.current = null;
+        let s: InferStatus;
+        try {
+          s = await inferStatus();
+        } catch {
+          // 도는 중이면 한 번 실패해도 다음 차례에 다시 본다.
+          if (gen === pollGen.current && aliveRef.current && wasRunning.current) pollTimer.current = setTimeout(() => void poll(gen), JOB_POLL_MS);
+          return;
+        }
+        if (gen !== pollGen.current || !aliveRef.current) return;
+        setInfer(s);
+        const delay = nextPollDelay(s, JOB_POLL_MS);
+        if (delay != null) {
+          wasRunning.current = true;
+          pollTimer.current = setTimeout(() => void poll(gen), delay);
+        } else if (wasRunning.current) {
+          wasRunning.current = false;
+          showMessage({ message: inferDoneText(s), alertType: "success", toast: true });
+          void refreshRef.current();
+        }
+      },
+      [showMessage],
+    );
+
+    /** 앞 사슬을 끊고 지금 상태부터 다시 본다. */
+    const restartPoll = useCallback(() => {
+      if (pollTimer.current) clearTimeout(pollTimer.current);
       pollTimer.current = null;
-      let s: InferStatus;
-      try {
-        s = await inferStatus();
-      } catch {
-        return;
-      }
-      if (!aliveRef.current) return;
-      setInfer(s);
-      const delay = nextPollDelay(s, JOB_POLL_MS);
-      if (delay != null) {
-        wasRunning.current = true;
-        pollTimer.current = setTimeout(() => void poll(), delay);
-      } else if (wasRunning.current) {
-        wasRunning.current = false;
-        showMessage({ message: inferDoneText(s), alertType: "success", toast: true });
-        void refreshRef.current();
-      }
-    }, [showMessage]);
+      pollGen.current += 1;
+      return poll(pollGen.current);
+    }, [poll]);
 
     useEffect(() => {
-      void poll();
-    }, [poll]);
+      void restartPoll();
+    }, [restartPoll]);
 
     const llmOn = infer?.enabled === true;
     const running = infer?.running === true;
@@ -353,15 +368,20 @@ export const CandTab = memo(
               showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
               return;
             }
-            showMessage({ message: `유추를 시작했습니다.${typeof r.queued === "number" ? ` 대상 ${r.queued.toLocaleString()}건` : ""}`, alertType: "success", toast: true });
-            if (pollTimer.current) clearTimeout(pollTimer.current);
+            const skipped = r.skipped ?? 0;
+            const skipNote = skipped > 0 ? ` 유추할 수 없는 상태라 뺀 대상 ${skipped.toLocaleString()}건.` : "";
+            if (r.queued === 0) {
+              showMessage({ message: `유추할 대상이 없습니다.${skipNote}`, alertType: "warning" });
+              return;
+            }
+            showMessage({ message: `유추를 시작했습니다.${typeof r.queued === "number" ? ` 대상 ${r.queued.toLocaleString()}건.` : ""}${skipNote}`, alertType: "success", toast: true });
             wasRunning.current = true;
-            await poll();
+            await restartPoll();
           } catch (e) {
             fail(e);
           }
         }),
-      [fail, poll, run, showMessage],
+      [fail, restartPoll, run, showMessage],
     );
 
     const inferChecked = useCallback(() => {
@@ -383,13 +403,12 @@ export const CandTab = memo(
         run("inferStop", async () => {
           try {
             await inferStop();
-            if (pollTimer.current) clearTimeout(pollTimer.current);
-            await poll();
+            await restartPoll();
           } catch (e) {
             fail(e);
           }
         }),
-      [fail, poll, run],
+      [fail, restartPoll, run],
     );
 
     // ── 다시 분해(전체)·모르는 낱말 모으기 ───────────────────────────────
@@ -565,7 +584,7 @@ export const CandTab = memo(
 
     const kure = view?.kure;
     const kureAction = useMemo<KureActionValue>(() => {
-      const aliasTermId = aliasTermIdOf(cand?.stat, cand?.termId, kure ?? []);
+      const aliasTermId = aliasTermIdOf(cand?.stat, cand?.termId, kure ?? [], view?.fix?.action ?? null);
       return {
         aliasTermId,
         canAlias: can.alias && candId != null && cand?.stat !== "REGISTERED",
@@ -581,7 +600,7 @@ export const CandTab = memo(
           void act("aliasCancel", () => candAliasCancel(candId), `「${word}」 별칭 등록을 취소했습니다.`);
         },
       };
-    }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, word]);
+    }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, view?.fix?.action, word]);
 
     const detailPerms = useMemo<CandDetailPerms>(
       () => ({ save: can.save, infer: can.infer && llmOn && !running, hold: can.hold, reject: can.reject, release: can.release }),

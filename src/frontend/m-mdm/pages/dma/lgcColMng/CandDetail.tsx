@@ -5,7 +5,7 @@
  * 「낱말」 머리 → 항목 표(LLM 유추 / 확정 값(사람), D-101) → KURE 비슷한 용어(D-102) → 참고사항(D-103) → 근거(D-104)·검사(D-105) → 단추.
  * 확정 칸 초안은 이 부품 안에 둔다(입력마다 탭 전체가 다시 그려지지 않게). 고른 대상·상세가 바뀌면 초안을 새로 채운다.
  */
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
@@ -125,13 +125,29 @@ export const CandDetail = memo(function CandDetail({
   const word = cand?.word ?? focusWord;
 
   const [draft, setDraft] = useState<CandDraft>(EMPTY_DRAFT);
+  /** 사람이 칸을 고친 뒤 아직 단추를 누르지 않았는가. 같은 대상의 상세를 다시 읽어도(유추 끝 등) 고치던 값을 지우지 않는다. */
+  const dirtyRef = useRef(false);
+  const shownIdRef = useRef<number | null>(null);
   useEffect(() => {
-    setDraft(view ? initialDraft(view.ai, view.fix) : EMPTY_DRAFT);
+    const id = view?.cand.candId ?? null;
+    if (id !== shownIdRef.current || !dirtyRef.current) {
+      setDraft(view ? initialDraft(view.ai, view.fix) : EMPTY_DRAFT);
+      dirtyRef.current = false;
+    }
+    shownIdRef.current = id;
   }, [view]);
+  /** 단추를 누르면 고치던 값은 처리된다 — 다음에 다시 읽은 상세로 채운다. */
+  const settle = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => {
+    dirtyRef.current = false;
+    fn(...a);
+  };
 
   const edited = useMemo(() => (view ? editedKeys(draft, ai) : new Set<CandEditKey>()), [ai, draft, view]);
   const repOptions = useMemo(() => repTermOptions(kure, draft.repTermId, view?.fix?.repTermName ?? ai?.repTermName), [ai, draft.repTermId, kure, view]);
-  const set = (k: CandEditKey, v: string) => setDraft((p) => ({ ...p, [k]: v }));
+  const set = (k: CandEditKey, v: string) => {
+    dirtyRef.current = true;
+    setDraft((p) => ({ ...p, [k]: v }));
+  };
 
   const registered = stat === "REGISTERED";
   const parked = stat === "HOLD" || stat === "REJECTED";
@@ -283,24 +299,24 @@ export const CandDetail = memo(function CandDetail({
           </section>
 
           <div style={{ ...ROW, justifyContent: "flex-end" }} data-testid="lgc-cand-detail-buttons">
-            <Button aiPress="confirm" disabled={locked || !perms.infer} onClick={onReinfer}>
+            <Button aiPress="confirm" disabled={locked || !perms.infer} onClick={settle(onReinfer)}>
               유추 다시
             </Button>
             {parked ? (
-              <Button disabled={locked || !perms.release} onClick={onRelease}>
+              <Button disabled={locked || !perms.release} onClick={settle(onRelease)}>
                 되돌리기
               </Button>
             ) : null}
-            <Button disabled={locked || stat === "HOLD" || !perms.hold} onClick={onHold}>
+            <Button disabled={locked || stat === "HOLD" || !perms.hold} onClick={settle(onHold)}>
               보류
             </Button>
-            <Button disabled={locked || stat === "REJECTED" || !perms.reject} onClick={onReject}>
+            <Button disabled={locked || stat === "REJECTED" || !perms.reject} onClick={settle(onReject)}>
               반려(용어 아님)
             </Button>
-            <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={() => onSave(draftToFix(initialDraft(ai, null)), true)}>
+            <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={settle(() => onSave(draftToFix(initialDraft(ai, null)), true))}>
               유추 값 그대로 확인
             </Button>
-            <Button variant="primary" aiPress="confirm" disabled={locked || !perms.save} onClick={() => onSave(draftToFix(draft), false)}>
+            <Button variant="primary" aiPress="confirm" disabled={locked || !perms.save} onClick={settle(() => onSave(draftToFix(draft), false))}>
               확인 저장
             </Button>
           </div>

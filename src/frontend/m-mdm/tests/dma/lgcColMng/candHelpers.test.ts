@@ -17,6 +17,8 @@ import {
   isAbbrGroup,
   isStrongKure,
   mergeChecks,
+  normalizeCandRow,
+  normalizeCandView,
   nextPollDelay,
   parseParts,
   registerLines,
@@ -89,9 +91,32 @@ describe("목록 행", () => {
   });
 });
 
+describe("서버 행 펴기", () => {
+  it("aiJson·fixJson 글만 오면 칸으로 편다, 걸린 설명 종류 수를 먼저 쓴다", () => {
+    const row = normalizeCandRow({
+      candId: 5,
+      word: "약품",
+      stat: "INFERRED",
+      srcColCnt: 9,
+      srcDescCnt: 7,
+      srcRowCnt: 13,
+      aiJson: JSON.stringify({ action: "NEW_TERM", termName: "약품", engAbbr: "CHM", confidence: "M" }),
+      fixJson: null,
+    });
+    expect(toListRow(row)).toMatchObject({ srcText: "7 · 13", action: "새 용어", aiResult: "약품 · CHM", confidence: "중간" });
+    expect(normalizeCandRow({ candId: 1, word: "x", aiJson: "{깨짐" }).aiTermName).toBeUndefined();
+    const v = normalizeCandView({ cand: { candId: 5, word: "약품", aiJson: JSON.stringify({ termName: "약품" }) } });
+    expect(v.ai?.termName).toBe("약품");
+    expect(v.fix).toBeNull();
+  });
+});
+
 describe("머리·상태 탭", () => {
   it("머리 글 — 서버 값만 잇는다", () => {
     expect(goalText({ unknownLeft: 12, colsBlocked: 340 }, { ALL: 310 })).toBe("남은 한글 모르는 낱말 12 / 310 · 모르는 낱말로 막힌 기존 컬럼 340");
+    expect(goalText({ unknownLeft: 12, colsBlocked: 340, descsBlocked: 120 }, { ALL: 310 })).toBe(
+      "남은 한글 모르는 낱말 12 / 310 · 분해 안 끝난 설명 120 · 모르는 낱말로 막힌 기존 컬럼 340",
+    );
     expect(goalText({ round: 2, unknownLeft: 1, unknownTotal: 5, descLeft: 3, descTotal: 4645, colsBlocked: 0 }, {})).toBe(
       "지금 2회차 · 남은 한글 모르는 낱말 1 / 5 · 분해 안 끝난 설명 3 / 4,645 · 모르는 낱말로 막힌 기존 컬럼 0",
     );
@@ -158,6 +183,9 @@ describe("상세 초안", () => {
     expect(aliasTermIdOf("REGISTERED", 7, kure)).toBe(7);
     expect(aliasTermIdOf("REGISTERED", 8, kure)).toBeNull();
     expect(aliasTermIdOf("CONFIRMED", 7, kure)).toBeNull();
+    // 일괄 등록으로 새 용어가 된 대상은 KURE 가 그 용어를 돌려줘도 별칭 등록이 아니다
+    expect(aliasTermIdOf("REGISTERED", 7, kure, "NEW_TERM")).toBeNull();
+    expect(aliasTermIdOf("REGISTERED", 7, kure, "ALIAS")).toBe(7);
   });
 });
 
@@ -206,6 +234,10 @@ describe("추천 합성어", () => {
       suggest: "매수 = 시트(SHT) + 수(CNT) → SHT_CNT",
       reSplit: "「매수」가 든 설명 38종 다시 분해",
     });
+  });
+
+  it("지금 분해 — 이 낱말을 별칭으로 가진 용어", () => {
+    expect(toCompoundRow({ word: "매수", abbrGroup: "SHT_CNT", existingTermId: 3, existingTermName: "수" }).current).toBe("「수」 별칭");
   });
 
   it("약어 묶음 검사", () => {

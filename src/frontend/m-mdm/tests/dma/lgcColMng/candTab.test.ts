@@ -82,6 +82,7 @@ let searchRows: Record<string, unknown>[] = ROWS;
 let view: Record<string, unknown> = VIEW_1;
 let status: Record<string, unknown> = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
 let collectReplies: Record<string, unknown>[] = [];
+let startReply: Record<string, unknown> | null = null;
 
 const count = (action: string) => calls.filter((c) => c.action === action).length;
 const last = (action: string) => [...calls].reverse().find((c) => c.action === action)?.params ?? null;
@@ -130,6 +131,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     view = VIEW_1;
     status = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
     collectReplies = [];
+    startReply = null;
     globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
       const url = String(inp);
       const m = url.match(/\/oasis\/lgcColMng\/(\w+)/);
@@ -147,8 +149,9 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
           case "inferStatus":
             return jsonResponse(ok(status));
           case "inferStart":
+            if (startReply) return jsonResponse(ok(startReply));
             status = { ...status, running: true, jobId: "INF1", done: 0, left: 1, current: "매수" };
-            return jsonResponse(ok({ jobId: "INF1", queued: 1 }));
+            return jsonResponse(ok({ jobId: "INF1", queued: 1, skipped: 0 }));
           case "inferStop":
             status = { ...status, running: false };
             return jsonResponse(ok({ stopped: 1 }));
@@ -283,8 +286,10 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(last("candAliasCancel")).toEqual({ candId: 1 });
   });
 
-  it("선택 유추 — 체크한 ID 로 inferStart, 도는 동안 진행 글, 끝나면 목록 다시 조회", async () => {
+  it("선택 유추 — 체크한 ID 로 inferStart, 도는 동안 진행 글, 끝나면 목록 다시 조회(고치던 칸은 남음)", async () => {
     await render();
+    await openRow(1);
+    await typeInto(fixInput("용어명"), "시트 수");
     await check([1]);
     await click("선택 유추 실행");
     expect(last("inferStart")).toEqual({ candIds: [1] });
@@ -299,6 +304,20 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     for (let i = 0; i < 3; i += 1) await flush();
     expect(container.querySelector('[data-testid="lgc-cand-infer-progress"]')).toBeNull();
     expect(count("candSearch")).toBe(searches + 1);
+    // 다시 읽은 상세가 고치던 값을 지우지 않는다
+    expect(count("candView")).toBe(2);
+    expect(fixInput("용어명").value).toBe("시트 수");
+  });
+
+  it("유추할 대상이 없으면(queued 0) 경고만 하고 상태를 다시 보지 않는다", async () => {
+    startReply = { jobId: null, queued: 0, skipped: 1, left: 0 };
+    await render();
+    await check([2]);
+    const statuses = count("inferStatus");
+    await click("선택 유추 실행");
+    expect(last("inferStart")).toEqual({ candIds: [2] });
+    expect(visibleText(document.body)).toContain("유추할 대상이 없습니다. 유추할 수 없는 상태라 뺀 대상 1건.");
+    expect(count("inferStatus")).toBe(statuses);
   });
 
   it("유추 전 전체 — 확인 뒤 all=true, 멈춤은 inferStop", async () => {

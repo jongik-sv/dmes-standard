@@ -17,6 +17,7 @@ import {
   type CandRow,
   type CandSource,
   type CandStatKey,
+  type CandView,
   type CompoundSuggest,
   type InferStatus,
   type KureRow,
@@ -32,7 +33,8 @@ export function goalText(p: CandProgress, counts: CandCounts): string {
   const parts: string[] = [];
   if (typeof p.round === "number") parts.push(`지금 ${num(p.round)}회차`);
   parts.push(`남은 한글 모르는 낱말 ${num(p.unknownLeft)} / ${num(p.unknownTotal ?? counts.ALL)}`);
-  if (typeof p.descLeft === "number") parts.push(`분해 안 끝난 설명 ${num(p.descLeft)} / ${num(p.descTotal)}`);
+  const descLeft = p.descLeft ?? p.descsBlocked;
+  if (typeof descLeft === "number") parts.push(`분해 안 끝난 설명 ${num(descLeft)}${typeof p.descTotal === "number" ? ` / ${num(p.descTotal)}` : ""}`);
   parts.push(`모르는 낱말로 막힌 기존 컬럼 ${num(p.colsBlocked)}`);
   return parts.join(" · ");
 }
@@ -129,7 +131,7 @@ export function toListRow(row: CandRow): Record<string, unknown> {
     candId: row.candId,
     word: row.word,
     srcKind: srcKindText(row),
-    srcText: `${num(row.srcColCnt)} · ${num(row.srcRowCnt)}`,
+    srcText: `${num(row.srcDescCnt ?? row.srcColCnt)} · ${num(row.srcRowCnt)}`,
     candStat: row.stat ?? null,
     action: actionLabel(row.fixAction ?? row.aiAction),
     aiResult: aiResultText(row),
@@ -257,9 +259,18 @@ export function evidenceText(sources: readonly CandSource[] | null | undefined, 
   return out.join(", ");
 }
 
-/** [별칭으로 등록] 으로 이미 넣은 용어 — 상태가 등록 끝이고 그 용어가 KURE 후보에 있을 때. */
-export function aliasTermIdOf(stat: string | null | undefined, termId: number | null | undefined, kure: readonly KureRow[]): number | null {
+/**
+ * [별칭으로 등록] 으로 이미 넣은 용어 — 상태가 등록 끝이고, 확정 조치가 별칭(또는 확정 값 없음)이고, 그 용어가 KURE 후보에 있을 때.
+ * [확인함 일괄 등록] 으로 새 용어·합성어를 등록한 대상(확정 조치가 있음)은 KURE 가 그 새 용어를 돌려줘도 [등록 취소] 를 보이지 않는다.
+ */
+export function aliasTermIdOf(
+  stat: string | null | undefined,
+  termId: number | null | undefined,
+  kure: readonly KureRow[],
+  action?: string | null,
+): number | null {
   if (stat !== "REGISTERED" || termId == null) return null;
+  if (action && action !== "ALIAS") return null;
   return kure.some((k) => k.termId === termId) ? termId : null;
 }
 
@@ -318,7 +329,7 @@ export function toCompoundRow(r: CompoundSuggest): Record<string, unknown> {
   return {
     word: r.word,
     abbrGroup: r.abbrGroup,
-    current: r.current ?? "—",
+    current: r.current ?? (has(r.existingTermName) ? `「${r.existingTermName}」 별칭` : "—"),
     legacyGroup: total > 0 ? `${r.abbrGroup} — ${total.toLocaleString()}행 중 ${hit.toLocaleString()}행(${pct}%)` : r.abbrGroup,
     suggest: parts ? `${r.word} = ${parts} → ${r.abbrGroup}` : `${r.word} → ${r.abbrGroup}`,
     reSplit: typeof r.descCnt === "number" ? `「${r.word}」가 든 설명 ${r.descCnt.toLocaleString()}종 다시 분해` : `「${r.word}」가 든 설명 다시 분해`,
@@ -371,4 +382,47 @@ export async function collectUntilDone(
 export function collectProgressText(t: Pick<CollectTally, "processed" | "remaining" | "added">): string {
   const left = t.remaining != null ? ` · 남은 ${t.remaining.toLocaleString()}` : "";
   return `모르는 낱말 모으는 중 — 처리 ${t.processed.toLocaleString()}${left} · 새 대상 ${t.added.toLocaleString()}`;
+}
+
+// ── 서버 행 펴기 ───────────────────────────────────────────────────────────
+
+/** JSON 글 → 객체. 깨졌으면 null. */
+export function parseJsonObject(text: string | null | undefined): Record<string, unknown> | null {
+  if (!text) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
+
+/** 목록 행 — 서버가 유추·확정 값을 JSON 글(aiJson·fixJson)로만 주면 칸으로 편다. 이미 있는 칸은 그대로 둔다. */
+export function normalizeCandRow(row: CandRow): CandRow {
+  const ai = parseJsonObject(row.aiJson);
+  const fix = parseJsonObject(row.fixJson);
+  if (!ai && !fix) return row;
+  return {
+    ...row,
+    aiTermName: row.aiTermName ?? str(ai?.termName),
+    aiAbbr: row.aiAbbr ?? str(ai?.engAbbr),
+    aiAction: row.aiAction ?? str(ai?.action),
+    aiConfidence: row.aiConfidence ?? str(ai?.confidence),
+    fixTermName: row.fixTermName ?? str(fix?.termName),
+    fixAbbr: row.fixAbbr ?? str(fix?.engAbbr),
+    fixAction: row.fixAction ?? str(fix?.action),
+  };
+}
+
+/** 상세 — ai·fix 가 없고 대상 행에 JSON 글만 있으면 편다. */
+export function normalizeCandView(v: CandView): CandView {
+  const cand = v.cand ? normalizeCandRow(v.cand) : v.cand;
+  return {
+    ...v,
+    cand,
+    ai: v.ai ?? (parseJsonObject(v.cand?.aiJson) as CandAiFields | null),
+    fix: v.fix ?? (parseJsonObject(v.cand?.fixJson) as CandAiFields | null),
+  };
 }
