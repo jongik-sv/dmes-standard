@@ -336,6 +336,9 @@ public final class ColumnNameComposer {
         }
     }
 
+    /** 영문자로만 된 덩어리. */
+    private static final java.util.regex.Pattern LATIN_WORD = java.util.regex.Pattern.compile("[A-Za-z]+");
+
     private void splitChunk(String chunk, List<NameToken> tokens, Lookup lookup) {
         String key = chunk.toUpperCase(Locale.ROOT);
         // [시작, 끝, 사전 일치 1/0] 조각 — 먼저 최장 일치로 자른 뒤 한 글자 미등록 조각을 이웃과 묶는다.
@@ -363,6 +366,11 @@ public final class ColumnNameComposer {
             i = j;
         }
         List<int[]> merged = mergeSingleCharUnknown(parts);
+        if (lookup.latinWholeWord() && merged.size() > 1 && LATIN_WORD.matcher(chunk).matches()) {
+            // 영문 낱말 통째로(이관 분해) — 영문자만 있는 덩어리가 통째로 맞지 않으면 쪼개지 않고 미등록 하나로 둔다.
+            tokens.add(new NameToken(tokens.size() + 1, chunk, TokenStatus.UNKNOWN, null, NamingRules.PLACEHOLDER, List.of()));
+            return;
+        }
         if (lookup.bigChunkFirst() && merged.size() > 1
                 && merged.stream().anyMatch(p -> p[2] == 0 && !digitsOnly(key, p[0], p[1]))) {
             // 큰 덩어리 먼저(이관 분해) — 다 덮지 못하면 쪼개지 않고 덩어리 전체를 미등록 하나로 둔다.
@@ -454,11 +462,12 @@ public final class ColumnNameComposer {
     }
 
     /** 한 번의 정방향 분해에 쓰는 찾기 범위 — 추가 낱말, 최장 일치 상한(사전·추가 낱말 중 긴 쪽), 큰 덩어리 먼저. */
-    private record Lookup(Map<String, ComposeOptions.ExtraWord> extras, int maxLength, boolean bigChunkFirst) {
+    private record Lookup(Map<String, ComposeOptions.ExtraWord> extras, int maxLength, boolean bigChunkFirst,
+                          boolean latinWholeWord) {
 
         static Lookup of(TermDictionary dict, ComposeOptions options) {
             return new Lookup(options.extraWords(), Math.max(dict.maxSurfaceLength(), options.maxExtraLength()),
-                    options.bigChunkFirst());
+                    options.bigChunkFirst(), options.latinWholeWord());
         }
     }
 

@@ -24,11 +24,25 @@ import java.util.Map;
  *   <li>같은 길이로 사전 용어와 추가 낱말이 함께 맞으면 사전 용어가 이긴다. 더 길게 맞는 쪽이 먼저다(최장 일치).</li>
  *   <li>띄어 쓴 덩어리를 잇는 합성어 찾기(D-172 결정 13)는 사전 용어만 쓴다.</li>
  * </ul>
+ *
+ * <p><b>영문 낱말 통째로</b>({@code latinWholeWord}, 2026-12-21): 영문자로만 된 덩어리는 쪼개서 맞추지 않는다. 덩어리 전체가 사전에
+ * 있으면(약어·영문명·동의어) 그 용어, 없으면 미등록 하나로 둔다. 「Material」 을 「Ma(최대)」+「terial」 로, 「PLAN」 을 「PL」+「AN」 으로
+ * 자르던 것을 막는다. 영문 낱말은 용어 대상으로 올라가 확인 뒤 용어의 동의어가 된다(설계 §7).
  */
-public record ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords) {
+public record ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords, boolean latinWholeWord) {
 
-    /** 두 선택을 모두 끈 값 — 기존 분해와 같다. */
-    public static final ComposeOptions NONE = new ComposeOptions(false, Map.of());
+    /** 모든 선택을 끈 값 — 기존 분해와 같다. */
+    public static final ComposeOptions NONE = new ComposeOptions(false, Map.of(), false);
+
+    /** 영문 낱말 통째로는 끈 선택(앞 두 선택만). */
+    public ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords) {
+        this(bigChunkFirst, extraWords, false);
+    }
+
+    /** 기존 컬럼 이관 분해 — 큰 덩어리 먼저·영문 낱말 통째로를 켜고 추가 낱말을 넣는다. */
+    public static ComposeOptions migration(Map<String, ExtraWord> extraWords) {
+        return new ComposeOptions(true, extraWords, true);
+    }
 
     /** 추가 낱말 하나. candId 는 용어 대상 ID(호출하는 쪽이 결과를 대상에 잇는 데 쓴다), engAbbr 는 가안 약어(없으면 null). */
     public record ExtraWord(Long candId, String engAbbr) {

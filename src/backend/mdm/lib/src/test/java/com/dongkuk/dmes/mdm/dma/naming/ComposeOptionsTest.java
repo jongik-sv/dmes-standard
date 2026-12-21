@@ -158,4 +158,31 @@ class ComposeOptionsTest {
         assertEquals(List.of(TokenStatus.CANDIDATE, TokenStatus.MATCHED), statuses(c));
         assertEquals("DGR_THK", c.physName());
     }
+
+    @Test
+    void 영문_낱말_통째로_켜면_영문_덩어리를_쪼개지_않는다() {
+        ComposeOptions mig = ComposeOptions.migration(Map.of());
+
+        NameComposition c = composer.forward("COILX 두께", mig);
+        assertEquals(List.of("COILX", "두께"), surfaces(c));
+        assertEquals(TokenStatus.UNKNOWN, c.tokens().get(0).status());
+        assertTrue(c.placeholder());
+    }
+
+    @Test
+    void 영문_낱말_통째로_켜도_통째로_맞는_영문은_용어로_찾는다() {
+        NameComposition c = composer.forward("COILID 두께", ComposeOptions.migration(Map.of()));
+
+        assertEquals(List.of("COILID", "두께"), surfaces(c));
+        assertFalse(c.placeholder());
+    }
+
+    @Test
+    void 이관_선택은_세_선택을_모두_켠다() {
+        ComposeOptions mig = ComposeOptions.migration(Map.of());
+
+        assertTrue(mig.bigChunkFirst());
+        assertTrue(mig.latinWholeWord());
+        assertFalse(new ComposeOptions(true, Map.of()).latinWholeWord());
+    }
 }

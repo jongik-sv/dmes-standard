@@ -12,6 +12,7 @@ import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColTablesRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColUploadRequest;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColViewRequest;
 import com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer;
+import com.dongkuk.dmes.mdm.dma.naming.ComposeOptions;
 import com.dongkuk.dmes.mdm.dma.naming.NameComposition;
 import com.dongkuk.dmes.mdm.dma.naming.legacy.LegacyDescCleaner;
 import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
@@ -414,7 +415,7 @@ public class LgcColMngService {
     /** 설명이 있으면 정방향, 없거나 분해 토큰이 없으면 기존 컬럼명 역분해. */
     static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName) {
         if (cleanCmt != null && !cleanCmt.isBlank()) {
-            NameComposition c = composer.forward(cleanCmt);
+            NameComposition c = composer.forward(cleanCmt, ComposeOptions.migration(java.util.Map.of()));
             if (!c.tokens().isEmpty()) {
                 return LgcSplitResult.of(c);
             }
