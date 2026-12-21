@@ -59,6 +59,10 @@ public class MdmTermCand extends CactusAuditEntity {
     @Column(name = "HINT")
     private String hint;
 
+    /** 사람이 넣은 대상(Y) — 빈 대상 정리에서 지우지 않는다(mdm V26). JDBC 로 쓰므로 엔티티는 읽기만 한다. */
+    @Column(name = "MANUAL_YN", length = 1, insertable = false, updatable = false)
+    private String manualYn;
+
     protected MdmTermCand() {
         // JPA 기본 생성자
     }
@@ -77,6 +81,7 @@ public class MdmTermCand extends CactusAuditEntity {
     public String getInferErr() { return inferErr; }
     public String getMemo() { return memo; }
     public String getHint() { return hint; }
+    public String getManualYn() { return manualYn; }
 
     public void setWord(String v) { this.word = v; }
     public void setCandStat(String v) { this.candStat = v; }

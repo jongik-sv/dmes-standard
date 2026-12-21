@@ -438,6 +438,114 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
 
     // ── helpers ─────────────────────────────────────────────────────────
 
+    // ── 덩어리 나누기(2026-12-21) ────────────────────────────────────
+
+    @Test
+    void C10_붙여_쓴_덩어리는_덮지_못한_조각만_모으고_빈_대상은_정리하며_사람이_넣은_대상은_남긴다() throws Exception {
+        insertTerm("구분", "DIV");
+        insertTerm("전면", "FRNT");
+        load(row("A", "TB_A", "RESIN_DIV", "수지구분전면1"), row("A", "TB_A", "DGR_QTY", "탈지약품보급량"));
+
+        assertEquals("수지", jdbc.queryForObject("SELECT WORD FROM TB_MDM_TERM_CAND WHERE WORD LIKE '수지%'", String.class),
+                "덮인 조각(구분·전면)이 있으면 덮지 못한 조각만 — 숫자 1 은 무시");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE LGC_COL_ID = ?", Integer.class,
+                lgcId("TB_A", "RESIN_DIV")));
+        candIdOf("탈지약품보급량"); // 덮인 조각이 없으면 덩어리 그대로
+        assertEquals("TERM_WAIT", statOf("RESIN_DIV"), "분해 결과는 그대로(덩어리 통째로 모름)");
+
+        // 빈 대상 정리 — 손대지 않은 옛 덩어리만 지운다
+        jdbc.update("INSERT INTO TB_MDM_TERM_CAND (WORD, CAND_STAT, VER) VALUES ('수지구분전면1', 'NEW', 0)");
+        jdbc.update("INSERT INTO TB_MDM_TERM_CAND (WORD, CAND_STAT, HINT, VER) VALUES ('힌트덩어리', 'NEW', '뜻', 0)");
+        result(post("candAdd", STD_ADMIN, json.createObjectNode().set("words", json.createArrayNode().add("직접넣음"))));
+        JsonNode c = result(post("candCollect", STD_ADMIN, json.createObjectNode().put("restart", true)));
+        assertTrue(c.path("done").asBoolean(false), c.toString());
+        assertEquals(1, c.path("orphansRemoved").asInt(), c.toString());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '수지구분전면1'", Integer.class));
+        candIdOf("힌트덩어리");
+        candIdOf("직접넣음");
+        assertEquals("Y", jdbc.queryForObject("SELECT MANUAL_YN FROM TB_MDM_TERM_CAND WHERE WORD = '직접넣음'", String.class));
+    }
+
+    @Test
+    void C11_나누기_미리_보기는_제안_조각과_조각_종류를_주고_조각이_낱말과_다르면_MDM021() throws Exception {
+        load(row("A", "TB_A", "DGR_QTY", "코일 탈지약품보급량"));
+        long chunk = candIdOf("탈지약품보급량");
+        insertTerm("보급량", "SPLY_QTY");
+
+        // 미리 보기 — 조각이 없으면 제안(사전 최장 일치), 조각마다 사전·대상·숫자
+        JsonNode sug = result(post("candSplit", STEWARD, json.createObjectNode().put("candId", chunk).put("dryRun", true)));
+        assertEquals("탈지약품", sug.path("parts").get(0).path("part").asText(), sug.toString());
+        assertEquals("NEW", sug.path("parts").get(0).path("kind").asText());
+        assertEquals("TERM", sug.path("parts").get(1).path("kind").asText());
+        assertEquals("SPLY_QTY", sug.path("parts").get(1).path("engAbbr").asText());
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", chunk)));
+        assertEquals("탈지약품", view.path("suggestParts").get(0).asText(), view.path("suggestParts").toString());
+
+        // 이은 글자가 낱말과 다르면 MDM021
+        JsonNode bad = post("candSplit", STEWARD, json.createObjectNode().put("candId", chunk)
+                .set("parts", json.createArrayNode().add("탈지").add("약품")));
+        assertFalse(bad.path("meta").path("success").asBoolean(true), bad.toString());
+        assertEquals("NEW", candStat(chunk));
+
+        // 낱말에 없는 숫자 조각도 이은 글자가 달라 막는다. 조각 하나는 막는다
+        assertFalse(post("candSplit", STEWARD, json.createObjectNode().put("candId", chunk)
+                .set("parts", json.createArrayNode().add("탈지약품").add("보급량").add("2"))).path("meta").path("success").asBoolean(true));
+        assertFalse(post("candSplit", STEWARD, json.createObjectNode().put("candId", chunk)
+                .set("parts", json.createArrayNode().add("탈지약품보급량"))).path("meta").path("success").asBoolean(true));
+        assertEquals("NEW", candStat(chunk), "검증에서 막혀 그대로");
+        assertEquals(1, count("TB_MDM_TERM_CAND"), "미리 보기·막힌 요청은 대상을 만들지 않는다");
+    }
+
+    @Test
+    void C12_나눔은_분해_규칙이_되고_되돌리기로_풀린다() throws Exception {
+        load(row("A", "TB_A", "DGR_QTY", "코일 탈지약품보급량"), row("A", "TB_B", "DGR_QTY2", "탈지약품보급량 두께"));
+        long chunk = candIdOf("탈지약품보급량");
+        insertTerm("보급량", "SPLY_QTY");
+
+        JsonNode r = result(post("candSplit", STEWARD, json.createObjectNode().put("candId", chunk)
+                .set("parts", json.createArrayNode().add("탈지").add("약품").add("보급량"))));
+        assertEquals("SPLIT", r.path("stat").asText(), r.toString());
+        assertEquals(2, r.path("newCands").asInt());
+        assertEquals(2, r.path("resplit").asInt());
+        assertEquals("SPLIT", candStat(chunk));
+        long degrease = candIdOf("탈지");
+        long chem = candIdOf("약품");
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, degrease));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, chem));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, chunk),
+                "나눈 덩어리의 연결은 남긴다(되돌릴 때 다시 분해할 행)");
+        String split = jdbc.queryForObject("SELECT SPLIT_JSON FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'DGR_QTY'", String.class);
+        assertTrue(split.contains("\"보급량\""), "규칙대로 조각을 나눠 분해: " + split);
+        assertEquals("코일 탈지약품보급량", jdbc.queryForObject("SELECT CLEAN_CMT FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'DGR_QTY'",
+                String.class), "다듬은 설명은 그대로");
+        JsonNode list = result(post("candSearch", STEWARD, json.createObjectNode().put("stat", "SPLIT")));
+        assertEquals(1, list.path("totalCount").asInt(), list.toString());
+        assertEquals(1, list.path("counts").path("SPLIT").asInt());
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", chunk)));
+        assertEquals("탈지", view.path("suggestParts").get(0).asText(), "나눔이면 나눈 조각");
+        assertEquals(0, view.path("checks").size());
+
+        // 나눈 덩어리는 다시 나누거나 확인 저장할 수 없다
+        assertFalse(post("candSplit", STEWARD, json.createObjectNode().put("candId", chunk)
+                .set("parts", json.createArrayNode().add("탈지약품").add("보급량"))).path("meta").path("success").asBoolean(true));
+
+        // 다른 분해(용어 대조 처음부터)도 규칙을 쓴다
+        result(post("split", STD_ADMIN, json.createObjectNode().put("restart", true)));
+        assertTrue(jdbc.queryForObject("SELECT SPLIT_JSON FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'DGR_QTY2'", String.class)
+                .contains("\"보급량\""));
+
+        // 되돌리기(편집) — 그 전 상태, 확정 값 원래대로, 걸린 행 다시 분해. 사람이 정한 조각 대상은 남는다
+        JsonNode rel = result(post("candRelease", STD_ADMIN, json.createObjectNode().set("candIds", ids(chunk))));
+        assertEquals(1, rel.path("changed").asInt(), rel.toString());
+        assertEquals(2, rel.path("resplit").asInt());
+        assertEquals("NEW", candStat(chunk));
+        assertNull(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, chunk));
+        assertFalse(jdbc.queryForObject("SELECT SPLIT_JSON FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'DGR_QTY'", String.class)
+                .contains("\"탈지\""), "규칙이 풀려 다시 덩어리 기준");
+        candIdOf("탈지");
+        candIdOf("약품");
+    }
+
     private void load(ObjectNode... rows) throws Exception {
         ObjectNode p = json.createObjectNode().put("fileName", "조회결과.xlsx").put("last", true);
         ArrayNode arr = p.putArray("rows");

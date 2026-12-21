@@ -518,9 +518,10 @@ public class LgcColMngService {
         if (!units.isEmpty()) {
             ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
             List<String> drop = candCollector.rejectedWords();
+            Map<String, List<String>> splits = candCollector.splitRules();
             List<LgcColWriter.SplitApplied> applied = new ArrayList<>(units.size());
             for (LgcColWriter.SplitUnit u : units) {
-                LgcSplitResult r = compose(composer, u.cleanCmt(), u.columnName(), drop);
+                LgcSplitResult r = compose(composer, u.cleanCmt(), u.columnName(), drop, splits);
                 applied.add(new LgcColWriter.SplitApplied(u, r, toJson(r.json())));
             }
             int[] counts = writer.applySplit(applied);
@@ -536,8 +537,10 @@ public class LgcColMngService {
         }
         int remaining = writer.pendingSplitUnitCount();
         int notCleaned = writer.notCleanedForSplit();
-        log.info("[lgcColMng] split — processed={} termWait={} split={} remaining={} notCleaned={}", units.size(), termWaitRows,
-                splitRows, remaining, notCleaned);
+        // 마지막 묶음에서만 빈 대상 정리 — 덩어리 대신 조각으로 모아 옛 덩어리 대상이 남는다(사람이 손댄 대상은 남김)
+        int orphans = remaining == 0 ? candCollector.deleteOrphans() : 0;
+        log.info("[lgcColMng] split — processed={} termWait={} split={} remaining={} notCleaned={} orphansRemoved={}", units.size(),
+                termWaitRows, splitRows, remaining, notCleaned, orphans);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("processed", units.size());
         out.put("termWaitRows", termWaitRows);
@@ -545,6 +548,7 @@ public class LgcColMngService {
         out.put("newCands", newCands);
         out.put("remaining", remaining);
         out.put("notCleaned", notCleaned);
+        out.put("orphansRemoved", orphans);
         out.put("done", remaining == 0);
         return out;
     }
@@ -559,7 +563,16 @@ public class LgcColMngService {
      * ({@link LgcCandRules#dropWords}, 설계 §8.1 ⑦). 다 빠지면 역분해다.
      */
     static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName, List<String> drop) {
-        String input = LgcCandRules.dropWords(cleanCmt, drop);
+        return compose(composer, cleanCmt, columnName, drop, java.util.Map.of());
+    }
+
+    /**
+     * 나눔 규칙을 더한 분해 — 먼저 나눈 덩어리를 조각으로 바꾸고({@link LgcCandRules#applySplits}), 그다음 반려 낱말을 뺀다. 둘 다 분해 입력에만
+     * 쓰고 다듬은 설명은 그대로 둔다.
+     */
+    static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName, List<String> drop,
+                                  java.util.Map<String, List<String>> splits) {
+        String input = LgcCandRules.dropWords(LgcCandRules.applySplits(cleanCmt, splits), drop);
         if (input != null && !input.isBlank()) {
             NameComposition c = composer.forward(input, ComposeOptions.migration(java.util.Map.of()));
             if (!c.tokens().isEmpty()) {
@@ -598,12 +611,13 @@ public class LgcColMngService {
         }
         ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
         List<String> drop = candCollector.rejectedWords();
+        Map<String, List<String>> splits = candCollector.splitRules();
         Map<String, LgcSplitResult> cache = new HashMap<>();
         int termWaitRows = 0;
         int splitRows = 0;
         for (LgcColWriter.EditTarget t : writer.editTargets(ids)) {
             String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName(), drop));
+            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName(), drop, splits));
             writer.applySplitToRow(t.lgcColId(), r, toJson(r.json()));
             if (r.placeholder()) {
                 termWaitRows++;

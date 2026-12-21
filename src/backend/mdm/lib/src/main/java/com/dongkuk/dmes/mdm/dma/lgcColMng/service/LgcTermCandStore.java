@@ -554,6 +554,76 @@ public class LgcTermCandStore {
         return n;
     }
 
+    // ── 덩어리 나누기(2026-12-21) ──────────────────────────────────
+
+    /** 사람이 넣은 대상 표시({@code MANUAL_YN = 'Y'}, mdm V26) — [용어 대상으로]·[나누기] 조각. 빈 대상 정리가 지우지 않는다. */
+    public int markManual(Collection<Long> candIds) {
+        int n = 0;
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_TERM_CAND A
+                    SET    A.MANUAL_YN = 'Y'
+                         , %s
+                    WHERE  A.CAND_ID IN (:ids)
+                    AND    A.MANUAL_YN = 'N'""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("ids", chunk)));
+        }
+        return n;
+    }
+
+    /**
+     * 빈 대상 정리 — 걸린 행이 없고, 유추 전이고, 유추 값·확정 값·힌트·메모·유추 실패가 없고, 사람이 넣지 않은 대상을 지운다.
+     * 덩어리를 조각으로 모은 뒤 남은 옛 덩어리 대상이 여기에 든다. 사람이 손댄 대상은 지우지 않는다. 지운 수.
+     */
+    public int deleteOrphans() {
+        return jdbc.update("""
+                DELETE FROM TB_MDM_TERM_CAND C
+                WHERE  C.CAND_STAT = 'NEW'
+                AND    C.MANUAL_YN = 'N'
+                AND    C.AI_JSON IS NULL
+                AND    C.FIX_JSON IS NULL
+                AND    C.HINT IS NULL
+                AND    C.MEMO IS NULL
+                AND    C.INFER_ERR IS NULL
+                AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""",
+                new MapSqlParameterSource());
+    }
+
+    /** 나눔 규칙 — 대문자 낱말 → 조각(확정 값 {@code parts}). 나눔 상태 대상만. */
+    public Map<String, List<String>> splitRules() {
+        Map<String, List<String>> out = new HashMap<>();
+        jdbc.query("SELECT A.WORD, A.FIX_JSON FROM TB_MDM_TERM_CAND A WHERE A.CAND_STAT = 'SPLIT'", new MapSqlParameterSource(), rs -> {
+            Object fix = LgcTermCandService.parseJson(rs.getString("FIX_JSON"));
+            if (fix instanceof Map<?, ?> m && m.get("parts") instanceof List<?> parts && parts.size() > 1) {
+                out.put(rs.getString("WORD").trim().toUpperCase(Locale.ROOT), parts.stream().map(String::valueOf).toList());
+            }
+        });
+        return out;
+    }
+
+    /** 나눔으로 — 바뀌기 전 상태를 두고 확정 값에 나눈 조각을 쓴다. 나눌 수 있는 상태(등록 전)만. 바뀐 수. */
+    public int markSplit(long candId, String fixJson) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.PREV_STAT = A.CAND_STAT
+                     , A.CAND_STAT = 'SPLIT'
+                     , A.FIX_JSON = :fix
+                     , %s
+                WHERE  A.CAND_ID = :id
+                AND    A.CAND_STAT IN %s""".formatted(AUDIT_SET, OPEN_IN),
+                audit(new MapSqlParameterSource("id", candId).addValue("fix", fixJson, Types.CLOB)));
+    }
+
+    /** 나눔을 풀 때 확정 값을 나누기 전 값으로 되돌린다(없으면 비움). 나눔 상태만. */
+    public int restoreFixOfSplit(long candId, String prevFixJson) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.FIX_JSON = :fix
+                     , %s
+                WHERE  A.CAND_ID = :id
+                AND    A.CAND_STAT = 'SPLIT'""".formatted(AUDIT_SET),
+                audit(new MapSqlParameterSource("id", candId).addValue("fix", prevFixJson, Types.CLOB)));
+    }
+
     /** 확정 값을 지운다 — [별칭으로 등록]이 넣은 값을 [등록 취소]가 걷는다. */
     public int clearFix(long candId) {
         return jdbc.update("""

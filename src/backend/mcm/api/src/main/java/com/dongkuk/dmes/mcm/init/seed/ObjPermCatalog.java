@@ -53,7 +53,7 @@ public final class ObjPermCatalog {
         BTN.put("jobSchedMng", "collectData,cronPreview,delete,get,handlers,history,list,runNow,save,search,setUse");
         BTN.put("layoutConfirm", "confirm,search,validate,view");
         BTN.put("layoutMng", "confirm,copy,delete,execute,export,handover,lock,save,search,unlock,validate,view");
-        BTN.put("lgcColMng", "boundaryStart,candAdd,candAliasCancel,candAliasQuick,candCollect,candHint,candHold,candRegister,candReject,candRelease,candSave,candSearch,candView,clean,compoundAdd,compoundSuggest,dictSearch,domainDraft,editClean,exclude,groupSame,hold,inferStart,inferStatus,inferStop,mapCancel,mapSave,mapSaveBatch,mapSearch,numCancel,numReplace,refUpload,release,search,split,tables,targetAdd,targetRemove,targetSearch,termLookup,tokenSim,upload,uploadType,view");
+        BTN.put("lgcColMng", "boundaryStart,candAdd,candAliasCancel,candAliasQuick,candCollect,candHint,candHold,candRegister,candReject,candRelease,candSave,candSearch,candSplit,candView,clean,compoundAdd,compoundSuggest,dictSearch,domainDraft,editClean,exclude,groupSame,hold,inferStart,inferStatus,inferStop,mapCancel,mapSave,mapSaveBatch,mapSearch,numCancel,numReplace,refUpload,release,search,split,tables,targetAdd,targetRemove,targetSearch,termLookup,tokenSim,upload,uploadType,view");
         BTN.put("logViewer", "search");
         BTN.put("mdmCacheMng", "delete,reload,save,search");
         BTN.put("mdmSample", "search");

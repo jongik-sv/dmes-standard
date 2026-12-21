@@ -5,7 +5,7 @@
 import type { BadgeTone, BadgeVariant } from "@dk-oasis/shared/form";
 
 /** 상태 탭 순서(시안). `ALL` 은 전체. */
-export const CAND_TAB_KEYS = ["ALL", "NEW", "INFERRED", "CONFIRMED", "REGISTERED", "HOLD", "REJECTED"] as const;
+export const CAND_TAB_KEYS = ["ALL", "NEW", "INFERRED", "CONFIRMED", "REGISTERED", "HOLD", "REJECTED", "SPLIT"] as const;
 export type CandTabKey = (typeof CAND_TAB_KEYS)[number];
 export type CandStatKey = Exclude<CandTabKey, "ALL">;
 
@@ -17,9 +17,10 @@ export const CAND_TAB_LABEL: Record<CandTabKey, string> = {
   REGISTERED: "등록 끝",
   HOLD: "보류",
   REJECTED: "반려",
+  SPLIT: "나눔",
 };
 
-/** 상태 표지 색. 유추됨(LLM 값, 확인 대기)은 파랑 외곽선, 확인함은 파랑, 등록 끝은 초록, 보류는 주황, 반려는 회색 외곽선. */
+/** 상태 표지 색. 유추됨(LLM 값, 확인 대기)은 파랑 외곽선, 확인함은 파랑, 등록 끝은 초록, 보류는 주황, 반려는 회색 외곽선, 나눔(붙여 쓴 덩어리를 조각으로 나눔)은 주황 외곽선. */
 export const CAND_STAT_BADGE: Record<CandStatKey, { tone: BadgeTone; variant: BadgeVariant }> = {
   NEW: { tone: "neutral", variant: "soft" },
   INFERRED: { tone: "primary", variant: "outline" },
@@ -27,6 +28,7 @@ export const CAND_STAT_BADGE: Record<CandStatKey, { tone: BadgeTone; variant: Ba
   REGISTERED: { tone: "success", variant: "soft" },
   HOLD: { tone: "warning", variant: "soft" },
   REJECTED: { tone: "neutral", variant: "outline" },
+  SPLIT: { tone: "warning", variant: "outline" },
 };
 
 /** 목표 막대의 범례(시안). 유추 전·보류는 한 칸으로 센다. 색은 첫 상태의 표지(`CAND_STAT_BADGE`)를 따른다. */
@@ -214,7 +216,28 @@ export interface CandView {
   kure?: KureRow[] | null;
   refs?: CandRef[] | null;
   checks?: CandCheck[] | null;
+  /** 나누기 제안 조각(사전 최장 일치, 나눔이면 나눈 조각). */
+  suggestParts?: string[] | null;
 }
+
+/** 나누기 조각 종류 — 숫자(무시)·사전에 있음·이미 용어 대상·새 용어 대상. */
+export type SplitPartKind = "NUMBER" | "TERM" | "CAND" | "NEW";
+
+/** `candSplit` 조각 미리 보기 한 개. */
+export interface SplitPartPreview {
+  part: string;
+  kind: SplitPartKind;
+  termId?: number | null;
+  termName?: string | null;
+  engAbbr?: string | null;
+  candId?: number | null;
+  candStat?: string | null;
+}
+
+/** 나누기 창 조각 구분자 — 「수지/구분/전면/1」. */
+export const SPLIT_SEPARATOR = "/";
+/** 조각 미리 보기 다시 부르는 간격(입력 멈춘 뒤, ms). */
+export const SPLIT_PREVIEW_DEBOUNCE_MS = 300;
 
 /** `candSave` 의 확정 값. */
 export interface CandFixPayload {

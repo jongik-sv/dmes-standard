@@ -1,18 +1,145 @@
 "use client";
 
 /**
- * 탭 ② 의 작은 창 — 선택 유추 힌트, 보류 사유, 합성어 직접 추가, 참고 사전 올리기, 일괄 등록 결과.
+ * 탭 ② 의 작은 창 — 선택 유추 힌트, 덩어리 나누기, 보류 사유, 합성어 직접 추가, 참고 사전 올리기, 일괄 등록 결과.
  * 입력 값은 창 안에 두고 [실행] 때만 탭에 넘긴다.
  */
 import { memo, useEffect, useRef, useState } from "react";
 
 import { Modal } from "@dk-oasis/shared/modal";
-import { Button, Input, NoticeBox, Textarea } from "@dk-oasis/shared/form";
+import { Badge, Button, Input, NoticeBox, Textarea } from "@dk-oasis/shared/form";
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { MutedText } from "@dk-oasis/shared/card";
 
-import { isAbbrGroup } from "./CandHelpers";
-import { CAND_HINT_MAX, CAND_HINT_PLACEHOLDER, DEFAULT_REF_SRC } from "./CandTypes";
+import { isAbbrGroup, splitPartsCheck, splitPartsOf } from "./CandHelpers";
+import {
+  CAND_HINT_MAX,
+  CAND_HINT_PLACEHOLDER,
+  DEFAULT_REF_SRC,
+  SPLIT_PREVIEW_DEBOUNCE_MS,
+  SPLIT_SEPARATOR,
+  type SplitPartPreview,
+} from "./CandTypes";
+
+// ── 덩어리 나누기 ────────────────────────────────────────────────────────
+
+const SPLIT_KIND_BADGE: Record<SplitPartPreview["kind"], { label: string; tone: "success" | "primary" | "warning" | "neutral" }> = {
+  TERM: { label: "사전 있음", tone: "success" },
+  CAND: { label: "용어 대상", tone: "primary" },
+  NEW: { label: "용어 대상(새로)", tone: "warning" },
+  NUMBER: { label: "숫자(무시)", tone: "neutral" },
+};
+
+/**
+ * [나누기] 창 — 붙여 쓴 덩어리(「수지구분전면1」)를 「/」 로 나눈다. 처음 값은 서버 제안 조각(`candView.suggestParts`).
+ * 입력이 멈추면 조각마다 사전 있음(용어명·약어)·용어 대상·숫자(무시)를 미리 본다(`candSplit` dryRun). 이은 글자가 낱말과 같아야 저장한다.
+ */
+export const CandSplitModal = memo(function CandSplitModal({
+  open,
+  word,
+  initialParts,
+  busy,
+  onClose,
+  onPreview,
+  onSubmit,
+}: {
+  open: boolean;
+  word: string;
+  initialParts: readonly string[];
+  busy: boolean;
+  onClose: () => void;
+  onPreview: (parts: string[]) => Promise<SplitPartPreview[]>;
+  onSubmit: (parts: string[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<SplitPartPreview[]>([]);
+  const seq = useRef(0);
+  useEffect(() => {
+    if (open) setText(initialParts.join(SPLIT_SEPARATOR));
+  }, [open, initialParts]);
+  const parts = splitPartsOf(text);
+  const problem = splitPartsCheck(word, parts);
+  const key = parts.join("\u0000");
+  useEffect(() => {
+    if (!open || problem) {
+      setPreview([]);
+      return;
+    }
+    const my = ++seq.current;
+    const t = setTimeout(() => {
+      onPreview(key.split("\u0000"))
+        .then((rows) => {
+          if (seq.current === my) setPreview(rows);
+        })
+        .catch(() => {
+          if (seq.current === my) setPreview([]);
+        });
+    }, SPLIT_PREVIEW_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [open, key, problem, onPreview]);
+  const submit = () => {
+    if (busy || problem) return;
+    onSubmit(parts);
+  };
+  return (
+    <Modal
+      open={open}
+      title={`나누기 「${word}」`}
+      size="md"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>취소</Button>
+          <Button variant="primary" disabled={busy || problem != null} onClick={submit}>
+            나누기 저장
+          </Button>
+        </>
+      }
+    >
+      <table style={DETAIL_TABLE_STYLE}>
+        <tbody>
+          <tr>
+            <th style={DETAIL_LABEL_CELL}>조각</th>
+            <td style={DETAIL_VALUE_CELL}>
+              <Input
+                value={text}
+                onChange={setText}
+                placeholder="수지/구분/전면/1"
+                aria-label="나눌 조각"
+                error={problem ?? undefined}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <MutedText>조각은 「{SPLIT_SEPARATOR}」 로 나눕니다. 사전에 없는 조각은 용어 대상이 되어 이 낱말이 걸린 컬럼에 이어집니다. 숫자는 무시합니다.</MutedText>
+      {preview.length > 0 ? (
+        <table style={DETAIL_TABLE_STYLE} data-testid="lgc-cand-split-preview">
+          <tbody>
+            {preview.map((p, i) => {
+              const b = SPLIT_KIND_BADGE[p.kind] ?? SPLIT_KIND_BADGE.NEW;
+              return (
+                <tr key={i}>
+                  <th style={DETAIL_LABEL_CELL}>{p.part}</th>
+                  <td style={DETAIL_VALUE_CELL}>
+                    <Badge label={b.label} tone={b.tone} />{" "}
+                    {p.kind === "TERM" ? `${p.termName ?? ""}${p.engAbbr ? ` (${p.engAbbr})` : ""}` : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </Modal>
+  );
+});
 
 // ── 선택 유추 힌트 ────────────────────────────────────────────────────────
 

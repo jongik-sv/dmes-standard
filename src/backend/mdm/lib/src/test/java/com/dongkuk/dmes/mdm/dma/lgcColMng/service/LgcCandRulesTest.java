@@ -251,4 +251,39 @@ class LgcCandRulesTest {
         assertThat(LgcCandRules.refSynonyms("롤링, 압연작업")).containsExactly("롤링", "압연작업");
         assertThat(LgcCandRules.refRow(Map.of("영문 풀네임", "x"))).isNull();
     }
+
+    @Test
+    @DisplayName("덩어리 나누기 — 덮지 못한 조각만 모으고, 덮인 조각이 없으면 덩어리 그대로, 숫자는 무시")
+    void uncoveredWords() {
+        var p = (java.util.function.BiFunction<String, Boolean, com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece>)
+                (s, cov) -> new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece(s, cov, false);
+        var digit = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece("1", false, true);
+        assertThat(LgcCandRules.uncoveredWords("수지구분전면1", List.of(p.apply("수지", false), p.apply("구분", true), p.apply("전면", true), digit)))
+                .containsExactly("수지");
+        assertThat(LgcCandRules.uncoveredWords("탈지약품", List.of(p.apply("탈지약품", false)))).containsExactly("탈지약품");
+        assertThat(LgcCandRules.uncoveredWords("구분1", List.of(p.apply("구분", true), digit))).containsExactly("구분1");
+        // 모으기 — 모르는 덩어리를 조각으로 펼치고 같은 순번
+        Map<String, Object> split = Map.of("mode", "FORWARD", "tokens", List.of(
+                Map.of("seq", 1, "surface", "코일", "status", "MATCHED"),
+                Map.of("seq", 2, "surface", "수지구분전면1", "status", "UNKNOWN")));
+        assertThat(LgcCandRules.candWords(split, w -> List.of("수지", "약품"))).containsExactly(
+                new LgcCandRules.Word("수지", 2), new LgcCandRules.Word("약품", 2));
+        assertThat(LgcCandRules.candWords(split)).containsExactly(new LgcCandRules.Word("수지구분전면1", 2));
+    }
+
+    @Test
+    @DisplayName("덩어리 나누기 — 조각 검증(이은 글자 = 낱말, 2개 이상)과 나눔 규칙 적용(숫자는 앞 조각에 붙임)")
+    void splitPartsAndRules() {
+        assertThat(LgcCandRules.splitParts("수지구분전면1", List.of(" 수지", "구분", "", "전면", "1"))).containsExactly("수지", "구분", "전면", "1");
+        assertThat(LgcCandRules.splitParts("AbcDef", List.of("abc", "DEF"))).containsExactly("abc", "DEF");
+        assertThatThrownBy(() -> LgcCandRules.splitParts("수지구분", List.of("수지", "구"))).hasMessageContaining("낱말과 다릅니다");
+        assertThatThrownBy(() -> LgcCandRules.splitParts("수지구분", List.of("수지구분"))).hasMessageContaining("2개 이상");
+        Map<String, List<String>> rules = Map.of("수지구분전면1", List.of("수지", "구분", "전면", "1"));
+        assertThat(LgcCandRules.applySplits("코일 수지구분전면1 두께", rules)).isEqualTo("코일 수지 구분 전면1 두께");
+        assertThat(LgcCandRules.applySplits("코일 수지구분전면12", rules)).isEqualTo("코일 수지구분전면12");
+        assertThat(LgcCandRules.applySplits("코일", Map.of())).isEqualTo("코일");
+        assertThat(LgcCandRules.applySplits(null, rules)).isNull();
+        // 나눔 다음에 반려 낱말 빼기
+        assertThat(LgcCandRules.dropWords(LgcCandRules.applySplits("수지구분전면1 두께", rules), List.of("수지"))).isEqualTo("구분 전면1 두께");
+    }
 }

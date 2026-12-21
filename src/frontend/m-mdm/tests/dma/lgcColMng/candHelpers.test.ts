@@ -135,7 +135,7 @@ describe("머리·상태 탭", () => {
   });
 
   it("상태 탭 글·등록 비율", () => {
-    expect(statusTabItems({ ALL: 3, NEW: 1 }).map((t) => t.label)).toEqual(["전체 3", "유추 전 1", "유추됨 0", "확인함 0", "등록 끝 0", "보류 0", "반려 0"]);
+    expect(statusTabItems({ ALL: 3, NEW: 1 }).map((t) => t.label)).toEqual(["전체 3", "유추 전 1", "유추됨 0", "확인함 0", "등록 끝 0", "보류 0", "반려 0", "나눔 0"]);
     expect(registeredPercent({ ALL: 4, REGISTERED: 1 })).toBe(25);
     expect(registeredPercent({})).toBe(0);
   });

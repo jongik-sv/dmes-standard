@@ -122,6 +122,8 @@ export interface CandDetailPerms {
   save: boolean;
   /** 사람 힌트 저장(`candHint`). */
   hint: boolean;
+  /** 덩어리 나누기(`candSplit`). */
+  split: boolean;
   infer: boolean;
   hold: boolean;
   reject: boolean;
@@ -147,6 +149,8 @@ export interface CandDetailProps {
   onSaveHint: (hint: string) => void;
   /** [힌트 넣고 유추 다시] — 힌트를 저장한 뒤 이 낱말을 다시 유추한다. */
   onHintReinfer: (hint: string) => void;
+  /** [나누기] — 붙여 쓴 덩어리를 조각으로 나누는 창을 연다. */
+  onSplit: () => void;
 }
 
 function refLine(r: CandRef): string {
@@ -169,6 +173,7 @@ export const CandDetail = memo(function CandDetail({
   onSave,
   onSaveHint,
   onHintReinfer,
+  onSplit,
 }: CandDetailProps) {
   const cand = view?.cand ?? null;
   const ai = view?.ai ?? null;
@@ -262,8 +267,12 @@ export const CandDetail = memo(function CandDetail({
   };
 
   const registered = stat === "REGISTERED";
-  const parked = stat === "HOLD" || stat === "REJECTED";
-  const locked = !view || busy || registered;
+  const splitDone = stat === "SPLIT";
+  const parked = stat === "HOLD" || stat === "REJECTED" || splitDone;
+  /** 나눔은 되돌리기 전까지 다른 단추를 막는다(분해 규칙이라 값을 고칠 일이 없다). */
+  const locked = !view || busy || registered || splitDone;
+  const splittable = stat === "NEW" || stat === "INFERRED" || stat === "CONFIRMED" || stat === "HOLD";
+  const splitParts = splitDone ? (view?.suggestParts ?? []) : [];
   const inputOff = locked || !perms.save;
   const hintOff = locked || !perms.hint;
   const hintTooLong = hintDraft.trim().length > CAND_HINT_MAX;
@@ -355,7 +364,7 @@ export const CandDetail = memo(function CandDetail({
               유추 다시
             </Button>
             {parked ? (
-              <Button disabled={locked || !perms.release} onClick={settle(onRelease)}>
+              <Button disabled={!view || busy || !perms.release} onClick={settle(onRelease)}>
                 되돌리기
               </Button>
             ) : null}
@@ -364,6 +373,9 @@ export const CandDetail = memo(function CandDetail({
             </Button>
             <Button disabled={locked || stat === "REJECTED" || !perms.reject} onClick={settle(onReject)}>
               반려(용어 아님)
+            </Button>
+            <Button disabled={locked || !splittable || !perms.split} onClick={onSplit}>
+              나누기
             </Button>
             <span style={{ flex: 1 }} />
             <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={settle(() => onSave(draftToFix(initialDraft(ai, null)), true))}>
@@ -375,6 +387,11 @@ export const CandDetail = memo(function CandDetail({
           </div>
           {word ? null : <MutedText>왼쪽 목록에서 낱말을 고르면 상세가 보입니다.</MutedText>}
           {cand?.inferErr ? <NoticeBox tone="warning">마지막 유추 실패: {cand.inferErr}</NoticeBox> : null}
+          {splitDone ? (
+            <NoticeBox testId="lgc-cand-split-parts">
+              <strong>나눔</strong> {splitParts.join(" / ")} — 분해할 때 이 조각으로 나눕니다. 풀려면 [되돌리기]를 누르세요.
+            </NoticeBox>
+          ) : null}
 
           {/* D-101 항목 표 */}
           <table style={DETAIL_TABLE_STYLE} data-testid="lgc-cand-detail">

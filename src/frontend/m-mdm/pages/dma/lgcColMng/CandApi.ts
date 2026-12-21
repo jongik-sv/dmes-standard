@@ -20,6 +20,7 @@ import type {
   InferModel,
   InferStartResult,
   InferStatus,
+  SplitPartPreview,
   TermLookupRow,
 } from "./CandTypes";
 
@@ -59,6 +60,17 @@ export async function termLookup(keyword: string, limit: number): Promise<TermLo
   if (k === "") return [];
   const res = await call<{ rows?: TermLookupRow[] }>("termLookup", { keyword: k, limit });
   return (res.rows ?? []).filter((r) => r != null && typeof r.termId === "number");
+}
+
+/** 덩어리 나누기 미리 보기 — 조각이 없으면 서버 제안 조각. 쓰지 않는다. */
+export async function candSplitPreview(candId: number, parts?: string[]): Promise<SplitPartPreview[]> {
+  const res = await call<{ parts?: SplitPartPreview[] }>("candSplit", parts && parts.length > 0 ? { candId, parts, dryRun: true } : { candId, dryRun: true });
+  return (res.parts ?? []).filter((p) => p != null && typeof p.part === "string");
+}
+
+/** 덩어리 나누기 저장(B-111) — 덩어리는 나눔, 사전에 없는 조각은 용어 대상으로 걸린 행에 잇는다. */
+export function candSplit(candId: number, parts: string[]): Promise<{ newCands?: number; linked?: number; resplit?: number }> {
+  return call("candSplit", { candId, parts });
 }
 
 /** 보류(B-105). */

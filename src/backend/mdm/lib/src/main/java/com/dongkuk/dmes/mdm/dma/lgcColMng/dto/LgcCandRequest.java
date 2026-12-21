@@ -28,6 +28,10 @@ public class LgcCandRequest {
     private List<Long> lgcColIds;
     /** 사람 힌트 — candHint. 비면 지운다. 최대 1,000자. */
     private String hint;
+    /** 나눈 조각(낱말 순서대로) — candSplit. 빈칸을 빼고 이으면 낱말과 같아야 한다. */
+    private List<String> parts;
+    /** 미리 보기만(쓰지 않음) — candSplit. 조각이 없으면 제안 조각으로 본다. */
+    private Boolean dryRun;
 
     public Long getCandId() { return candId; }
     public List<Long> getCandIds() { return candIds; }
@@ -38,6 +42,8 @@ public class LgcCandRequest {
     public List<String> getWords() { return words; }
     public List<Long> getLgcColIds() { return lgcColIds; }
     public String getHint() { return hint; }
+    public List<String> getParts() { return parts; }
+    public Boolean getDryRun() { return dryRun; }
 
     public void setCandId(Long v) { this.candId = v; }
     public void setCandIds(List<Long> v) { this.candIds = v; }
@@ -48,4 +54,6 @@ public class LgcCandRequest {
     public void setWords(List<String> v) { this.words = v; }
     public void setLgcColIds(List<Long> v) { this.lgcColIds = v; }
     public void setHint(String v) { this.hint = v; }
+    public void setParts(List<String> v) { this.parts = v; }
+    public void setDryRun(Boolean v) { this.dryRun = v; }
 }

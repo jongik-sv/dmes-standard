@@ -18,9 +18,11 @@ import org.springframework.stereotype.Component;
  *
  * <ul>
  *   <li>모으기: 행마다 저장된 {@code SPLIT_JSON} 에서 모르는 낱말({@link LgcCandRules#candWords})을 뽑아 대상이 없으면 만들고(유추 전) 걸린
- *       컬럼({@code TB_MDM_TERM_CAND_SRC})을 잇는다. 이미 있는 대상은 상태·값을 건드리지 않는다.</li>
+ *       컬럼({@code TB_MDM_TERM_CAND_SRC})을 잇는다. 이미 있는 대상은 상태·값을 건드리지 않는다.
+ *       붙여 쓴 모르는 덩어리(「수지구분전면1」)는 사전 최장 일치로 다시 잘라 덮지 못한 조각(「수지」)만 모은다. 덮인 조각이 없으면 덩어리
+ *       그대로다. 숫자 조각은 무시한다. 분해 결과는 바꾸지 않는다(2026-12-21, {@link LgcCandRules#uncoveredWords}).</li>
  *   <li>다시 잇기: 그 행의 열린 대상 연결을 지우고 새로 잇는다. 등록 끝·반려 대상의 연결은 남긴다(되돌릴 때 다시 분해할 행).</li>
- *   <li>다시 분해: 지금 사전으로 분해해 행에 쓴다({@link LgcColWriter#applySplitToRow} — 이름 확정 이후 행은 상태·맵핑을 그대로 두고 분해 안만
+ *   <li>다시 분해: 지금 사전과 나눔 규칙으로 분해해 행에 쓴다({@link LgcColWriter#applySplitToRow} — 이름 확정 이후 행은 상태·맵핑을 그대로 두고 분해 안만
  *       바꾼다). 반려한 낱말은 분해 입력에서 뺀다. 그 뒤 다시 잇는다.</li>
  * </ul>
  * 트랜잭션은 부르는 쪽이 건다.
@@ -47,8 +49,15 @@ public class LgcCandCollector {
         if (lgcColIds.isEmpty()) {
             return new Collected(0, 0, 0);
         }
+        return relink(lgcColIds, null);
+    }
+
+    private Collected relink(List<Long> lgcColIds, ColumnNameComposer composer) {
+        if (lgcColIds.isEmpty()) {
+            return new Collected(0, 0, 0);
+        }
         store.deleteOpenLinks(lgcColIds);
-        return link(store.rowSplits(lgcColIds));
+        return link(store.rowSplits(lgcColIds), composer);
     }
 
     /** 분해 배치 단위(다듬은 설명)의 행 모두를 다시 잇는다 — {@code split} 이 쓴다. */
@@ -58,10 +67,23 @@ public class LgcCandCollector {
 
     /** 분해 결과에서 낱말을 뽑아 대상을 만들고 잇는다(지우지 않는다). */
     public Collected link(List<LgcTermCandStore.RowSplit> rows) {
+        return link(rows, null);
+    }
+
+    private Collected link(List<LgcTermCandStore.RowSplit> rows, ColumnNameComposer given) {
         Map<Long, List<LgcCandRules.Word>> byRow = new HashMap<>();
         Set<String> words = new LinkedHashSet<>();
+        // 덩어리 나누기용 사전은 모르는 덩어리가 처음 나올 때 한 번 읽는다
+        ColumnNameComposer[] composer = {given};
+        Map<String, List<String>> pieceCache = new HashMap<>();
+        java.util.function.Function<String, List<String>> expand = chunk -> pieceCache.computeIfAbsent(chunk.toUpperCase(Locale.ROOT), k -> {
+            if (composer[0] == null) {
+                composer[0] = newComposer();
+            }
+            return LgcCandRules.uncoveredWords(chunk, composer[0].chunkPieces(chunk));
+        });
         for (LgcTermCandStore.RowSplit r : rows) {
-            List<LgcCandRules.Word> ws = LgcCandRules.candWords(LgcTermCandService.parseJson(r.splitJson()));
+            List<LgcCandRules.Word> ws = LgcCandRules.candWords(LgcTermCandService.parseJson(r.splitJson()), expand);
             if (!ws.isEmpty()) {
                 byRow.put(r.lgcColId(), ws);
                 ws.forEach(w -> words.add(w.surface()));
@@ -93,15 +115,16 @@ public class LgcCandCollector {
         if (lgcColIds.isEmpty()) {
             return new Resplit(0, 0, 0, 0);
         }
-        ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
+        ColumnNameComposer composer = newComposer();
         List<String> drop = store.rejectedWords();
+        Map<String, List<String>> splits = store.splitRules();
         Map<String, LgcSplitResult> cache = new HashMap<>();
         int termWait = 0;
         int split = 0;
         List<LgcColWriter.EditTarget> targets = writer.editTargets(lgcColIds);
         for (LgcColWriter.EditTarget t : targets) {
             String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> LgcColMngService.compose(composer, t.cleanCmt(), t.columnName(), drop));
+            LgcSplitResult r = cache.computeIfAbsent(key, k -> LgcColMngService.compose(composer, t.cleanCmt(), t.columnName(), drop, splits));
             writer.applySplitToRow(t.lgcColId(), r, LgcTermCandService.toJson(r.json()));
             if (r.placeholder()) {
                 termWait++;
@@ -109,7 +132,7 @@ public class LgcCandCollector {
                 split++;
             }
         }
-        Collected c = relink(targets.stream().map(LgcColWriter.EditTarget::lgcColId).toList());
+        Collected c = relink(targets.stream().map(LgcColWriter.EditTarget::lgcColId).toList(), composer);
         return new Resplit(targets.size(), termWait, split, c.newCands());
     }
 
@@ -126,6 +149,21 @@ public class LgcCandCollector {
             t.put("candId", c == null ? null : c.get("candId"));
             t.put("candStat", c == null ? null : c.get("candStat"));
         }
+    }
+
+    /** 지금 용어 사전으로 분해기를 만든다(요청마다 새로 읽음, I26). */
+    public ColumnNameComposer newComposer() {
+        return new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
+    }
+
+    /** 나눔 규칙 — 분해 입력에서 덩어리를 조각으로 바꾼다. */
+    public Map<String, List<String>> splitRules() {
+        return store.splitRules();
+    }
+
+    /** 빈 대상 정리(덩어리를 조각으로 모은 뒤 남은 대상) — 지운 수. */
+    public int deleteOrphans() {
+        return store.deleteOrphans();
     }
 
     /** 반려한 낱말 — 분해 입력에서 뺀다. */

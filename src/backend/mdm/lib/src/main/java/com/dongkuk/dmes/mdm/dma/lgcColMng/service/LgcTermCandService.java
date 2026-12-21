@@ -114,15 +114,19 @@ public class LgcTermCandService {
         int remaining = store.pendingCollectCount();
         // 안전 — 낱말을 하나도 잇지 못한 묶음이면(분해 결과 모양이 어긋난 행) 더 돌지 않는다
         boolean stuck = !rows.isEmpty() && c.linked() == 0;
-        log.info("[lgcColMng] candCollect — rows={} linked={} newCands={} remaining={} cleared={} stuck={}", rows.size(), c.linked(),
-                c.newCands(), remaining, cleared, stuck);
+        boolean done = remaining == 0 || stuck;
+        // 마지막 호출에서만 빈 대상 정리 — 처음부터(restart) 다시 이을 때 아직 잇지 않은 행의 대상을 지우지 않게
+        int orphans = done ? collector.deleteOrphans() : 0;
+        log.info("[lgcColMng] candCollect — rows={} linked={} newCands={} remaining={} cleared={} stuck={} orphansRemoved={}", rows.size(),
+                c.linked(), c.newCands(), remaining, cleared, stuck, orphans);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("processed", rows.size());
         out.put("linked", c.linked());
         out.put("newCands", c.newCands());
         out.put("remaining", stuck ? 0 : remaining);
         out.put("stuck", stuck ? remaining : 0);
-        out.put("done", remaining == 0 || stuck);
+        out.put("orphansRemoved", orphans);
+        out.put("done", done);
         return out;
     }
 
@@ -147,6 +151,7 @@ public class LgcTermCandService {
             rowIds.forEach(id -> links.add(new LgcTermCandStore.Link(candId, id, 0)));
         }
         int linked = store.insertLinks(links);
+        store.markManual(e.ids().values()); // 사람이 넣은 대상 — 빈 대상 정리가 지우지 않는다
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("added", e.created());
         out.put("linked", linked);
@@ -250,7 +255,108 @@ public class LgcTermCandService {
         out.put("kureModel", kure.get("model"));
         out.put("refs", store.refsMatching(cand.word()));
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
-        out.put("checks", LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
+        boolean split = LgcCandRules.SPLIT.equals(cand.stat());
+        out.put("checks", split ? List.of() : LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
+        out.put("suggestParts", split && fix != null && fix.get("parts") instanceof List<?> l ? l.stream().map(String::valueOf).toList()
+                : suggestParts(cand.word(), dict));
+        return out;
+    }
+
+    // ── action: candSplit(2026-12-21) ──────────────────────────────────
+
+    /**
+     * 붙여 쓴 덩어리 나누기 — 조각을 사람이 정한다(「수지/구분/전면/1」). 조각을 이은 글자가 낱말과 같아야 한다(빈칸·대소문자 무시, MDM021).
+     * 숫자만 조각은 무시한다. 사전에 있는 조각(용어명·별칭·동의어, 영문은 약어·영문명)은 그대로 두고, 나머지 조각은 용어 대상으로 만들어(있으면
+     * 그대로) 덩어리 대상의 걸린 행에 잇는다. 덩어리 대상은 나눔({@code SPLIT})이 되고 확정 값 {@code {action: SPLIT, parts, prevFix}} 이 분해
+     * 규칙이 된다. 걸린 행만 다시 분해한다. {@code dryRun} 이면 쓰지 않고 조각 미리 보기만 돌려준다(조각이 없으면 제안 조각).
+     * 권한은 확인 저장과 같다(담당자도). 되돌리기는 {@code candRelease}(편집).
+     */
+    public Map<String, Object> candSplit(LgcCandRequest request) {
+        LgcCandRequest req = request == null ? new LgcCandRequest() : request;
+        LgcTermCandStore.Cand cand = requireCand(req.getCandId());
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        boolean dry = Boolean.TRUE.equals(req.getDryRun());
+        List<String> parts = dry && (req.getParts() == null || req.getParts().isEmpty()) ? suggestParts(cand.word(), dict)
+                : LgcCandRules.splitParts(cand.word(), req.getParts());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("candId", cand.candId());
+        out.put("word", cand.word());
+        if (dry) {
+            out.put("parts", partPreview(parts, dict));
+            return out;
+        }
+        if (!EDITABLE.contains(cand.stat())) {
+            throw invalid("등록 끝·반려·나눔 대상은 나눌 수 없습니다. 먼저 되돌리세요: " + cand.word());
+        }
+        List<Map<String, Object>> preview = partPreview(parts, dict);
+        Map<String, Object> fix = new LinkedHashMap<>();
+        fix.put("action", LgcCandRules.SPLIT_ACTION);
+        fix.put("parts", parts);
+        fix.put("prevFix", parseJson(cand.fixJson()));
+        fix.put("at", Instant.now().toString());
+        if (store.markSplit(cand.candId(), toJson(fix)) == 0) {
+            throw invalid("나눌 수 없는 상태입니다: " + cand.word());
+        }
+        List<Long> rows = store.linkedRowIds(List.of(cand.candId()));
+        List<String> want = preview.stream().filter(p -> "CAND".equals(p.get("kind")) || "NEW".equals(p.get("kind")))
+                .map(p -> (String) p.get("part")).toList();
+        LgcTermCandStore.Ensured e = want.isEmpty() ? new LgcTermCandStore.Ensured(Map.of(), 0) : store.ensureCands(want);
+        List<Long> manual = new ArrayList<>(e.ids().values());
+        manual.add(cand.candId()); // 사람이 손댄 덩어리 — 되돌린 뒤 걸린 행이 없어도 지우지 않는다
+        store.markManual(manual);
+        LgcCandCollector.Resplit r = collector.resplit(rows);
+        List<LgcTermCandStore.Link> links = new ArrayList<>();
+        e.ids().values().forEach(id -> rows.forEach(row -> links.add(new LgcTermCandStore.Link(id, row, 0))));
+        int linked = store.insertLinks(links);
+        log.info("[lgcColMng] candSplit — cand={} parts={} newCands={} rows={} linked={}", cand.candId(), parts, e.created(), rows.size(),
+                linked);
+        out.put("stat", LgcCandRules.SPLIT);
+        out.put("parts", partPreview(parts, dict));
+        out.put("newCands", e.created());
+        out.put("linked", linked);
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    /** 제안 조각 — 사전 최장 일치로 자른 조각(숫자 조각 포함). 자를 수 없으면 낱말 하나. */
+    private List<String> suggestParts(String word, TermDictionary dict) {
+        List<String> out = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict).chunkPieces(word).stream()
+                .map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface).toList();
+        return out.isEmpty() ? List.of(word) : out;
+    }
+
+    /**
+     * 조각 미리 보기 — {@code kind}: {@code NUMBER}(숫자, 무시)·{@code TERM}(사전에 있음, 용어명·약어)·{@code CAND}(이미 용어 대상)·
+     * {@code NEW}(새 용어 대상).
+     */
+    private List<Map<String, Object>> partPreview(List<String> parts, TermDictionary dict) {
+        List<Map<String, Object>> out = new ArrayList<>(parts.size());
+        for (String part : parts) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("part", part);
+            if (LgcCandRules.digitsOnly(part)) {
+                m.put("kind", "NUMBER");
+                out.add(m);
+                continue;
+            }
+            List<com.dongkuk.dmes.mdm.dma.naming.TermCandidate> hits = dict.candidates(part);
+            com.dongkuk.dmes.mdm.dma.naming.TermEntry term = !hits.isEmpty() ? hits.get(0).term()
+                    : part.matches("[A-Za-z]+") ? dict.byLatinWord(part) : null;
+            if (term != null) {
+                m.put("kind", "TERM");
+                m.put("termId", term.termId());
+                m.put("termName", term.termName());
+                m.put("engAbbr", term.engAbbr());
+            } else {
+                java.util.Optional<LgcTermCandStore.Cand> c = store.findByWord(part);
+                m.put("kind", c.isPresent() ? "CAND" : "NEW");
+                c.ifPresent(x -> {
+                    m.put("candId", x.candId());
+                    m.put("candStat", x.stat());
+                });
+            }
+            out.add(m);
+        }
         return out;
     }
 
@@ -397,18 +503,29 @@ public class LgcTermCandService {
         return out;
     }
 
-    /** 되돌리기 — 보류·반려 대상을 그 전 상태로. 반려를 풀면 걸린 기존 컬럼을 다시 분해한다(낱말이 다시 용어 대상이 된다). */
+    /**
+     * 되돌리기 — 보류·반려·나눔 대상을 그 전 상태로. 반려·나눔을 풀면 걸린 기존 컬럼을 다시 분해한다(낱말이 다시 용어 대상이 된다).
+     * 나눔을 풀면 확정 값을 나누기 전 값으로 돌리고, 다시 분해 뒤 빈 대상을 정리한다({@code orphansRemoved}).
+     */
     public Map<String, Object> candRelease(LgcCandRequest request) {
         guard.requireStdAdmin();
         List<Long> ids = requireIds(request);
-        List<Long> rejected = ids.stream().map(store::find).flatMap(java.util.Optional::stream)
-                .filter(c -> LgcCandRules.REJECTED.equals(c.stat())).map(LgcTermCandStore.Cand::candId).toList();
-        int n = store.restorePrev(ids, List.of(LgcCandRules.HOLD, LgcCandRules.REJECTED));
-        LgcCandCollector.Resplit r = rejected.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0)
-                : collector.resplit(store.linkedRowIds(rejected));
+        List<LgcTermCandStore.Cand> cands = ids.stream().map(store::find).flatMap(java.util.Optional::stream).toList();
+        List<Long> resplitCands = cands.stream().filter(c -> LgcCandRules.REJECTED.equals(c.stat()) || LgcCandRules.SPLIT.equals(c.stat()))
+                .map(LgcTermCandStore.Cand::candId).toList();
+        List<LgcTermCandStore.Cand> splits = cands.stream().filter(c -> LgcCandRules.SPLIT.equals(c.stat())).toList();
+        for (LgcTermCandStore.Cand c : splits) {
+            Object prev = asMap(parseJson(c.fixJson())) == null ? null : asMap(parseJson(c.fixJson())).get("prevFix");
+            store.restoreFixOfSplit(c.candId(), prev == null ? null : toJson(prev));
+        }
+        int n = store.restorePrev(ids, List.of(LgcCandRules.HOLD, LgcCandRules.REJECTED, LgcCandRules.SPLIT));
+        LgcCandCollector.Resplit r = resplitCands.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0)
+                : collector.resplit(store.linkedRowIds(resplitCands));
+        int orphans = splits.isEmpty() ? 0 : collector.deleteOrphans();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("changed", n);
         out.put("resplit", r.rows());
+        out.put("orphansRemoved", orphans);
         return out;
     }
 
@@ -635,6 +752,9 @@ public class LgcTermCandService {
         LgcTermCandStore.Cand cand = requireCand(req.getCandId());
         if (LgcCandRules.REGISTERED.equals(cand.stat())) {
             throw invalid("이미 등록한 용어 대상입니다: " + cand.word());
+        }
+        if (LgcCandRules.SPLIT.equals(cand.stat())) {
+            throw invalid("나눈 덩어리입니다. 먼저 되돌리세요: " + cand.word());
         }
         if (req.getTermId() == null) {
             throw invalid("별칭을 더할 용어를 고르세요");

@@ -213,4 +213,23 @@ class ComposeOptionsTest {
         NameComposition c = composer.forward("Coil 두께", BIG);
         assertEquals(TokenStatus.UNKNOWN, c.tokens().get(0).status()); // 컬럼 사전 화면 분해는 약어로 찾지 않는다
     }
+
+    @Test
+    void 덩어리_조각은_큰_덩어리_먼저와_달리_사전_최장_일치로_자르고_숫자와_영문_낱말을_구분한다() {
+        TermEntry gubun = NamingFixtures.term(81L, "구분", "DIV", null, null, null);
+        TermEntry front = NamingFixtures.term(82L, "전면", "FRNT", null, null, null);
+        ColumnNameComposer c = new ColumnNameComposer(TermDictionary.of(List.of(gubun, front, NamingFixtures.COIL)));
+
+        // 분해는 큰 덩어리 먼저라 통째로 모름 — 조각은 수지(모름)·구분·전면·1(숫자)
+        assertEquals(TokenStatus.UNKNOWN, c.forward("수지구분전면1", BIG).tokens().get(0).status());
+        assertEquals(List.of(new ColumnNameComposer.ChunkPiece("수지", false, false), new ColumnNameComposer.ChunkPiece("구분", true, false),
+                new ColumnNameComposer.ChunkPiece("전면", true, false), new ColumnNameComposer.ChunkPiece("1", false, true)),
+                c.chunkPieces("수지구분전면1"));
+        // 하나도 덮지 못하면 조각 하나(모르는 글자는 잇는다)
+        assertEquals(List.of(new ColumnNameComposer.ChunkPiece("탈지약품보급량", false, false)), c.chunkPieces("탈지약품보급량"));
+        // 영문자만이면 쪼개지 않는다 — 약어로 찾으면 덮임
+        assertEquals(List.of(new ColumnNameComposer.ChunkPiece("Coil", true, false)), c.chunkPieces("Coil"));
+        assertEquals(List.of(new ColumnNameComposer.ChunkPiece("Coater", false, false)), c.chunkPieces("Coater"));
+        assertEquals(List.of(), c.chunkPieces(" "));
+    }
 }

@@ -278,7 +278,7 @@ flowchart TD
 |---|---|
 | `TB_MDM_LGC_LOAD` | 적재 회차. `LOAD_KIND`(`COLUMN`·`TYPE`), `LOAD_STAT`(`LOADING`·`DONE`), 건수 누계. 머리 줄 회차 표시 |
 | `TB_MDM_TERM_REF` | 참고사항 조회만. 적재 동작은 아직 없음 |
-| `TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC` | 탭 ② 용어 대상과 걸린 기존 컬럼. `HINT`(mdm V25) = 사람 힌트 |
+| `TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC` | 탭 ② 용어 대상과 걸린 기존 컬럼. `HINT`(mdm V25) = 사람 힌트, `MANUAL_YN`(mdm V26) = 사람이 넣은 대상, `CAND_STAT = 'SPLIT'`(mdm V26) = 나눔 |
 | `TB_MDM_TBL_MAP`·`TB_MDM_COL_MAP_RULE`·`TB_MDM_MIG_RUN` | 사용하지 않음(맵핑·이관 단계) |
 
 ## 런타임
@@ -325,6 +325,20 @@ flowchart TD
 - `candView` 의 `ai`·`fix` 에 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙입니다. 화면은 KURE 밖에서 고른 대표 용어를 이 이름으로 보입니다.
 - 화면 「사전 찾기」는 입력 0.3초 후 `termLookup` 을 호출합니다(`CandDetail.tsx`, `TERM_LOOKUP_DEBOUNCE_MS`). 용어 관리 `termMng.search` 는 OBJECT 권한이 달라 쓰지 않습니다.
 
+## 붙여 쓴 낱말 나누기
+
+| 동작·시점 | 하는 일 |
+|---|---|
+| 모으기(`LgcCandCollector.link`) | `SPLIT_JSON` 의 `UNKNOWN` 덩어리를 `ColumnNameComposer.chunkPieces` 로 다시 자릅니다(사전 최장 일치, 추가 낱말 없음, 한 글자 묶기 I3b, 영문자만은 통째로). 덮지 못한 숫자 아닌 조각만 대상으로 모읍니다. 덮인 조각이 없으면 덩어리 그대로입니다(`LgcCandRules.uncoveredWords`). `SPLIT_JSON` 은 바꾸지 않습니다 |
+| 빈 대상 정리(`LgcTermCandStore.deleteOrphans`) | `candCollect` 의 `done` 호출, `split` 의 마지막 묶음, 나눔 되돌리기 뒤. 걸린 행이 없고 `NEW`·`MANUAL_YN = 'N'`·`AI_JSON`·`FIX_JSON`·`HINT`·`MEMO`·`INFER_ERR` 가 모두 빈 대상만 지웁니다. 결과 `orphansRemoved` |
+| `candSplit` | `{candId, parts[], dryRun}`. 이은 글자 ≠ 낱말(빈칸·대소문자 무시)이거나 조각 1개면 `MDM021`. 등록 전 상태(`NEW`·`INFERRED`·`CONFIRMED`·`HOLD`)만. 덩어리 → `SPLIT`·`FIX_JSON = {action: SPLIT, parts, prevFix, at}`. 사전에 없는 조각은 대상을 만들고 `MANUAL_YN = 'Y'`, 덩어리에 걸린 행에 잇습니다. 걸린 행을 다시 분해합니다 |
+| 분해 규칙(`LgcCandRules.applySplits`) | `split`·`editClean`·다시 분해가 `SPLIT` 대상의 `parts` 로 빈칸 덩어리를 조각으로 바꾼 뒤(숫자 조각은 앞 조각에 붙임) 반려 낱말을 뺍니다. 메모리에서만 바꾸고 `CLEAN_CMT` 는 그대로입니다 |
+| `candRelease`(나눔) | `FIX_JSON` 을 `prevFix` 로, 상태를 그 전 상태로 돌리고 걸린 행을 다시 분해한 뒤 빈 대상을 정리합니다 |
+
+- `SPLIT` 은 열린 상태(`OPEN_IN`)가 아닙니다. 다시 이을 때 연결을 지우지 않고, 유추·확인 저장·힌트·보류·반려·[별칭으로 등록] 대상이 아닙니다.
+- `candView.suggestParts` = 제안 조각(나눔이면 나눈 조각). `dryRun` 은 조각마다 `kind`(`NUMBER`·`TERM`·`CAND`·`NEW`)를 돌려줍니다.
+- `candSplit` 은 확인 저장 권한이라 담당자도 부릅니다. 걸린 행을 다시 분해하므로 기존 컬럼 행을 씁니다. 되돌리기 `candRelease` 는 편집(표준 관리자)입니다.
+
 ## 처음 값과 권한
 
 | 파일 | 하는 일 |
@@ -332,9 +346,11 @@ flowchart TD
 | mdm Flyway `V23__legacy_column_migration.sql` | 테이블 8개(이번 단계는 `LGC_LOAD`·`LGC_COL` 사용) |
 | mcm-core Flyway `V53__mdm_legacy_column_screen.sql` | OBJECT `lgcColMng`, 메뉴 leaf(컬럼 사전 다음), 역할 퍼미션 2줄. 이미 채운 DB 용 |
 | `MdmMenuSeeder` `seedMdmLgcColMngMenu` | 새 DB 기동 시 같은 값을 넣음 |
-| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 44개) |
+| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 45개) |
 | mdm Flyway `V25__term_cand_hint.sql` | `TB_MDM_TERM_CAND.HINT` 추가 |
 | mcm-core Flyway `V56__mdm_legacy_column_hint_lookup.sql` | `candHint`(확인 저장, 담당자도)·`termLookup`(조회)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 `candHint`, `candSearch` 가 있는 역할에 `termLookup` 을 뒤에 붙입니다 |
+| mdm Flyway `V26__term_cand_split.sql` | `CAND_STAT` CHECK 에 `SPLIT` 추가, `MANUAL_YN VARCHAR2(1) DEFAULT 'N'` 추가 |
+| mcm-core Flyway `V57__mdm_legacy_column_cand_split.sql` | `candSplit`(확인 저장, 담당자도)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 붙입니다 |
 
 | 역할 | 이 탭에서 할 수 있는 일 |
 |---|---|

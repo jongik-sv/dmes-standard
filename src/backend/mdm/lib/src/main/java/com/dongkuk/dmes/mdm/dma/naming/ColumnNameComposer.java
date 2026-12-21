@@ -339,11 +339,41 @@ public final class ColumnNameComposer {
     /** 영문자로만 된 덩어리. */
     private static final java.util.regex.Pattern LATIN_WORD = java.util.regex.Pattern.compile("[A-Za-z]+");
 
-    private void splitChunk(String chunk, List<NameToken> tokens, Lookup lookup) {
-        String key = chunk.toUpperCase(Locale.ROOT);
-        // [시작, 끝, 사전 일치 1/0] 조각 — 먼저 최장 일치로 자른 뒤 한 글자 미등록 조각을 이웃과 묶는다.
+    /**
+     * 붙여 쓴 덩어리 한 조각 — 표기, 사전(또는 숫자 틀)으로 덮였는지, 숫자만인지.
+     *
+     * @param surface 덩어리 안 원래 표기
+     * @param covered 사전 용어·숫자 틀로 맞춘 조각
+     * @param digits  사전에 없는 숫자만 조각(낱말이 아님)
+     */
+    public record ChunkPiece(String surface, boolean covered, boolean digits) {
+    }
+
+    /**
+     * 붙여 쓴 덩어리를 사전 최장 일치로 자른 조각(2026-12-21, 덩어리 용어 대상 나누기). 큰 덩어리 먼저·추가 낱말 없이 자르고, 한 글자
+     * 미등록 조각은 이웃과 묶는다(I3b). 영문자만인 덩어리는 쪼개지 않는다 — 통째로 하나(영문 낱말 통째로 규칙과 같음).
+     * 분해 결과는 바꾸지 않는다 — 용어 대상 모으기·나누기 제안만 쓴다.
+     */
+    public List<ChunkPiece> chunkPieces(String chunk) {
+        if (chunk == null || chunk.isBlank()) {
+            return List.of();
+        }
+        String c = chunk.trim();
+        String key = c.toUpperCase(Locale.ROOT);
+        if (LATIN_WORD.matcher(c).matches()) {
+            return List.of(new ChunkPiece(c, dict.hasKey(key) || dict.byLatinWord(c) != null, false));
+        }
+        Lookup plain = new Lookup(Map.of(), dict.maxSurfaceLength(), false, false);
+        List<ChunkPiece> out = new ArrayList<>();
+        for (int[] p : mergeSingleCharUnknown(segment(key, plain))) {
+            out.add(new ChunkPiece(c.substring(p[0], p[1]), p[2] != 0, p[2] == 0 && digitsOnly(key, p[0], p[1])));
+        }
+        return out;
+    }
+
+    /** [시작, 끝, 사전 일치] 조각 — 최장 일치. 표시 0 = 미등록, 1 = 사전, 2 = 숫자 틀(같은 자리 고정 용어보다 길 때만, 2026-12-18), 3 = 추가 낱말(이관 분해만). */
+    private List<int[]> segment(String key, Lookup lookup) {
         List<int[]> parts = new ArrayList<>();
-        // 사전 일치 표시 2 = 숫자 틀(같은 자리 고정 용어보다 길 때만, 2026-12-18), 3 = 추가 낱말(이관 분해만)
         int i = 0;
         while (i < key.length()) {
             int length = longestMatchAt(key, i, lookup);
@@ -364,6 +394,16 @@ public final class ColumnNameComposer {
             }
             parts.add(new int[] {i, j, 0});
             i = j;
+        }
+        return parts;
+    }
+
+    private void splitChunk(String chunk, List<NameToken> tokens, Lookup lookup) {
+        String key = chunk.toUpperCase(Locale.ROOT);
+        // [시작, 끝, 사전 일치 1/0] 조각 — 먼저 최장 일치로 자른 뒤 한 글자 미등록 조각을 이웃과 묶는다.
+        List<int[]> parts = segment(key, lookup);
+        if (parts.isEmpty()) {
+            return;
         }
         List<int[]> merged = mergeSingleCharUnknown(parts);
         boolean wholeHit = merged.size() == 1 && merged.get(0)[2] != 0;

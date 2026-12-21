@@ -410,6 +410,7 @@
       "candRelease",
       "candSave",
       "candSearch",
+      "candSplit",
       "candView",
       "clean",
       "compoundAdd",

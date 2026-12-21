@@ -50,13 +50,13 @@
   },
   "lgcColMng": {
     "btn": ["search", "tables", "view", "candSearch", "candView", "mapSearch", "dictSearch", "tokenSim", "targetSearch", "inferStatus",
-            "termLookup", "candSave", "candHint",
+            "termLookup", "candSave", "candHint", "candSplit",
             "upload", "uploadType", "clean", "split", "editClean", "hold", "exclude", "release", "targetAdd", "targetRemove",
             "candRegister", "candHold", "candReject", "candRelease", "candCollect", "candAdd", "refUpload", "compoundSuggest",
             "compoundAdd", "candAliasQuick", "candAliasCancel",
             "mapSave", "mapSaveBatch", "mapCancel", "groupSame", "domainDraft", "numReplace", "numCancel",
             "boundaryStart", "inferStart", "inferStop"],
-    "note": "기존 컬럼 관리(2026-12-21 기존 컬럼 이관 설계 §12, 기능설계서 §6.2 동작 전부). 사람 맵핑·등록 대상·의미 유사도(mdm V24·mcm V54), 용어 대상 P2 동작(mcm V55 — registerAlias·cancelAlias 는 candAliasQuick·candAliasCancel 로 이름을 바꿨다), 사람 힌트 candHint·사전 용어 찾기 termLookup(mcm V56) 포함. BPMN 에 아직 없는 동작(groupSame·domainDraft·numReplace·numCancel·boundaryStart·mapSearch)을 보충한다(합집합이라 무해). colMapRule 은 P4 에 따로 정한다"
+    "note": "기존 컬럼 관리(2026-12-21 기존 컬럼 이관 설계 §12, 기능설계서 §6.2 동작 전부). 사람 맵핑·등록 대상·의미 유사도(mdm V24·mcm V54), 용어 대상 P2 동작(mcm V55 — registerAlias·cancelAlias 는 candAliasQuick·candAliasCancel 로 이름을 바꿨다), 사람 힌트 candHint·사전 용어 찾기 termLookup(mcm V56)·덩어리 나누기 candSplit(mcm V57) 포함. BPMN 에 아직 없는 동작(groupSame·domainDraft·numReplace·numCancel·boundaryStart·mapSearch)을 보충한다(합집합이라 무해). colMapRule 은 P4 에 따로 정한다"
   },
   "logViewer": {
     "btn": ["search"],

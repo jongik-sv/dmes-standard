@@ -200,7 +200,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(text).toContain("모델: qwen3");
     expect(text).not.toContain("다음 단계에서 열립니다");
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent?.trim());
-    expect(tabs).toEqual(["전체 3", "유추 전 1", "유추됨 1", "확인함 1", "등록 끝 0", "보류 0", "반려 0"]);
+    expect(tabs).toEqual(["전체 3", "유추 전 1", "유추됨 1", "확인함 1", "등록 끝 0", "보류 0", "반려 0", "나눔 0"]);
 
     const headers = (mocks.grids.candList.columns as Array<{ header: string }>).map((c) => c.header);
     expect(headers).toEqual(["낱말", "출처", "걸린 설명·행", "상태", "조치", "유추 결과", "신뢰도", "검사"]);
@@ -481,6 +481,58 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("나누기 — 제안 조각으로 창을 열고, 잠시 뒤 조각 미리 보기(dryRun), 이은 글자가 다르면 막고 [나누기 저장]은 candSplit", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      view = { ...VIEW_1, suggestParts: ["매", "수"] };
+      const base = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
+        if (String(inp).includes("/oasis/lgcColMng/candSplit")) {
+          const body = JSON.parse(String(init?.body ?? "{}")) as { params?: Record<string, unknown> };
+          calls.push({ action: "candSplit", params: body.params ?? {} });
+          return jsonResponse(ok({ parts: [{ part: "매", kind: "NEW" }, { part: "수", kind: "TERM", termName: "수", engAbbr: "CNT" }] }));
+        }
+        return base(inp, init);
+      }) as typeof fetch;
+      await render();
+      await openRow(1);
+      await click("나누기", detail());
+      const input = () => document.body.querySelector('[aria-label="나눌 조각"]') as HTMLInputElement;
+      expect(input().value).toBe("매/수");
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(last("candSplit")).toEqual({ candId: 1, parts: ["매", "수"], dryRun: true });
+      const prev = visibleText(document.body.querySelector('[data-testid="lgc-cand-split-preview"]') as HTMLElement);
+      expect(prev).toContain("용어 대상(새로)");
+      expect(prev).toContain("사전 있음");
+      expect(prev).toContain("수 (CNT)");
+      // 이은 글자가 낱말과 다르면 저장 단추가 막힌다
+      await typeInto(input(), "매/수/1");
+      const save = () => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "나누기 저장") as HTMLButtonElement;
+      expect(save().disabled).toBe(true);
+      await typeInto(input(), "매 / 수");
+      expect(save().disabled).toBe(false);
+      await click("나누기 저장");
+      expect(last("candSplit")).toEqual({ candId: 1, parts: ["매", "수"] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("나눔 상태 — 나눈 조각을 보이고 [되돌리기]만 누를 수 있다", async () => {
+    view = { ...VIEW_1, cand: { ...(VIEW_1.cand as Record<string, unknown>), stat: "SPLIT" }, suggestParts: ["매", "수"] };
+    await render();
+    await openRow(1);
+    expect(container.querySelector('[data-testid="lgc-cand-split-parts"]')?.textContent).toContain("매 / 수");
+    const btn = (label: string) => [...detail().querySelectorAll("button")].find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+    expect(btn("되돌리기").disabled).toBe(false);
+    for (const label of ["나누기", "확인 저장", "보류", "유추 다시"]) expect(btn(label).disabled, label).toBe(true);
+    await click("되돌리기", detail());
+    expect(last("candRelease")).toEqual({ candIds: [1] });
   });
 
   it("유추 전 전체 — 확인 뒤 all=true, 멈춤은 inferStop", async () => {

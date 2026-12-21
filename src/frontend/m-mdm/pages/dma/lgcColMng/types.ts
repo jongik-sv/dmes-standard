@@ -34,7 +34,7 @@ export const STAT_MIXED = "MIXED";
 export const HEAD_STATS: readonly ProcStat[] = ["NEW", "TERM_WAIT", "SPLIT", "NAMED", "HOLD", "EXCLUDED"];
 
 /** 용어 대상 상태(`TB_MDM_TERM_CAND.CAND_STAT`, §7.2). */
-export const CAND_STATS = ["NEW", "INFERRED", "CONFIRMED", "REGISTERED", "HOLD", "REJECTED"] as const;
+export const CAND_STATS = ["NEW", "INFERRED", "CONFIRMED", "REGISTERED", "HOLD", "REJECTED", "SPLIT"] as const;
 export type CandStat = (typeof CAND_STATS)[number];
 
 export const CAND_STAT_LABEL: Record<CandStat, string> = {
@@ -44,6 +44,7 @@ export const CAND_STAT_LABEL: Record<CandStat, string> = {
   REGISTERED: "등록 끝",
   HOLD: "보류",
   REJECTED: "반려",
+  SPLIT: "나눔",
 };
 
 /** 컬럼 사전 대응 결과(G-007·G-304). 대표 물리명이 사전에 있음·없음(새로 만듦)·가안이라 등록 불가. */

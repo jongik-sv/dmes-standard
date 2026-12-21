@@ -36,6 +36,8 @@ import {
   candRelease,
   candSave,
   candSearch,
+  candSplit,
+  candSplitPreview,
   candView,
   compoundAdd,
   compoundSuggest,
@@ -64,7 +66,15 @@ import {
   toCompoundRow,
   toListRow,
 } from "./CandHelpers";
-import { CandHoldModal, CompoundAddModal, InferHintModal, RefUploadModal, RegisterResultModal, type RegisterLine } from "./CandModals";
+import {
+  CandHoldModal,
+  CandSplitModal,
+  CompoundAddModal,
+  InferHintModal,
+  RefUploadModal,
+  RegisterResultModal,
+  type RegisterLine,
+} from "./CandModals";
 import { type KureActionValue } from "./CandParts";
 import {
   CAND_PROGRESS_LEGEND,
@@ -138,6 +148,8 @@ const PAD = { padding: "0 10px", display: "flex", flexDirection: "column", gap: 
 const ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" } as const;
 const GOAL_BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)", padding: "var(--spacing-xs) var(--spacing-sm)" } as const;
 
+/** 제안 조각이 없을 때(같은 참조). */
+const NO_PARTS: readonly string[] = [];
 const LLM_OFF_MESSAGE = "LLM 설정이 없어 유추할 수 없습니다. KURE 후보와 직접 입력으로 진행하세요.";
 /** 확인함 전체를 모을 때 한 쪽 크기·최대 쪽 수. */
 const CONFIRMED_PAGE = 1000;
@@ -186,6 +198,7 @@ export const CandTab = memo(
         register: c("candRegister"),
         save: c("candSave"),
         hint: c("candHint"),
+        chunkSplit: c("candSplit"),
         hold: c("candHold"),
         reject: c("candReject"),
         release: c("candRelease"),
@@ -407,6 +420,7 @@ export const CandTab = memo(
 
     /** [선택 유추 실행] — 힌트 창을 연다. [실행] 에서 고른 낱말 모두에 같은 힌트(넣었으면)를 저장하고 유추한다. */
     const [hintModalOpen, setHintModalOpen] = useState(false);
+    const [splitOpen, setSplitOpen] = useState(false);
     const inferChecked = useCallback(() => {
       if (checked.length === 0) {
         showMessage({ message: "유추할 낱말을 목록에서 체크하세요.", alertType: "warning" });
@@ -621,6 +635,17 @@ export const CandTab = memo(
       [candId, fail, llmOn, run, showMessage, startInfer],
     );
 
+    /** [나누기] 창 — 조각 미리 보기(쓰지 않음)와 저장. */
+    const onSplitPreview = useCallback((parts: string[]) => (candId == null ? Promise.resolve([]) : candSplitPreview(candId, parts)), [candId]);
+    const onSplitSubmit = useCallback(
+      (parts: string[]) => {
+        if (candId == null) return;
+        setSplitOpen(false);
+        void act("split", () => candSplit(candId, parts), `「${word}」을 ${parts.join(" / ")} 로 나눴습니다.`);
+      },
+      [act, candId, word],
+    );
+
     const onHoldSubmit = useCallback(
       (memo: string) => {
         if (candId == null) return;
@@ -662,8 +687,16 @@ export const CandTab = memo(
     }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, view?.fix?.action, word]);
 
     const detailPerms = useMemo<CandDetailPerms>(
-      () => ({ save: can.save, hint: can.hint, infer: can.infer && llmOn && !running, hold: can.hold, reject: can.reject, release: can.release }),
-      [can.hint, can.hold, can.infer, can.reject, can.release, can.save, llmOn, running],
+      () => ({
+        save: can.save,
+        hint: can.hint,
+        split: can.chunkSplit,
+        infer: can.infer && llmOn && !running,
+        hold: can.hold,
+        reject: can.reject,
+        release: can.release,
+      }),
+      [can.chunkSplit, can.hint, can.hold, can.infer, can.reject, can.release, can.save, llmOn, running],
     );
 
     // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
@@ -947,6 +980,7 @@ export const CandTab = memo(
                 onSave={onSave}
                 onSaveHint={onSaveHint}
                 onHintReinfer={onHintReinfer}
+                onSplit={() => setSplitOpen(true)}
               />
             </ContentPanel>
           </ContentBody>
@@ -987,6 +1021,15 @@ export const CandTab = memo(
           </ContentPanel>
         </ContentBody>
 
+        <CandSplitModal
+          open={splitOpen}
+          word={word}
+          initialParts={view?.suggestParts ?? NO_PARTS}
+          busy={busy}
+          onClose={() => setSplitOpen(false)}
+          onPreview={onSplitPreview}
+          onSubmit={onSplitSubmit}
+        />
         <InferHintModal open={hintModalOpen} count={checked.length} busy={busy} onClose={() => setHintModalOpen(false)} onSubmit={onInferHintSubmit} />
         <CandHoldModal open={holdOpen} word={word} busy={busy} onClose={() => setHoldOpen(false)} onSubmit={onHoldSubmit} />
         <CompoundAddModal open={compoundOpen} initial={compoundInit} busy={busy} onClose={() => setCompoundOpen(false)} onSubmit={(t, a) => void onCompoundSubmit(t, a)} />

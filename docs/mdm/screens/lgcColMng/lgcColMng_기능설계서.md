@@ -124,20 +124,20 @@ moduleGroup: dma
 | G-101 | 낱말 | 사람 힌트가 있으면 옆에 「힌트」 표지 |
 | G-102 | 출처 | 한글·영문·숫자 섞임 |
 | G-103 | 걸린 설명·행 | 설명 n종 · 행 n |
-| G-104 | 상태 | 유추 전·유추됨·확인함·등록 끝·보류·반려 |
+| G-104 | 상태 | 유추 전·유추됨·확인함·등록 끝·보류·반려·나눔 |
 | G-105 | 조치 | 별칭·동의어·새 용어·합성어·용어 아님 |
 | G-106 | 유추 결과 | 「용어명 / 약어」 한 줄 |
 | G-107 | 신뢰도 | 상·중·하 |
 | G-108 | 검사 | 약어 겹침·영문명 겹침·대표 용어 없음 표시 |
 
-- 상태 탭: 전체·유추 전·유추됨·확인함·등록 끝·보류·반려.
+- 상태 탭: 전체·유추 전·유추됨·확인함·등록 끝·보류·반려·나눔.
 - 머리: 회차, 남은 한글 모르는 낱말, 분해 안 끝난 설명, [다시 분해(전체)].
 
 ### 4.2 상세 (A-CDETAIL)
 
 | ID | 항목 | 설명 |
 |---|---|---|
-| D-100 | 단추 줄 | 상세 머리 바로 아래, 본문이 스크롤돼도 위에 붙어 있다. [유추 다시]·[되돌리기]·[보류]·[반려(용어 아님)] … [유추 값 그대로 확인]·[확인 저장](주 단추, 오른쪽 끝) |
+| D-100 | 단추 줄 | 상세 머리 바로 아래, 본문이 스크롤돼도 위에 붙어 있다. [유추 다시]·[되돌리기]·[보류]·[반려(용어 아님)]·[나누기] … [유추 값 그대로 확인]·[확인 저장](주 단추, 오른쪽 끝). 나눔 대상은 [되돌리기]만 누를 수 있고 나눈 조각을 알림으로 보인다 |
 | D-101 | 항목 표 | 조치·용어명·약어·영문명·정의·별칭(MES 안 다른 말)·동의어(다른 시스템 말)·대표 용어·구성 용어 — 「LLM 유추」 칸(읽기)과 「확정 값」 칸(입력). 별칭·동의어 확정 칸은 칩 입력(`TokenChipInput`, 말마다 Enter·쉼표). 확정 칸을 고치면 「사람 수정」. 대표 용어 확정 칸은 KURE 후보가 먼저 보이고, 아래 「사전 찾기」 칸에 치면 0.3초 뒤 `termLookup` 결과(「발주 (PORD) · 사전」)를 선택지에 더한다 |
 | D-102 | KURE 후보 | 비슷한 용어 5개: 용어명·약어·점수·찾은 근거, 행마다 [별칭으로 등록]. 점수 0.65 이상 진하게 |
 | D-103 | 참고사항 | 참고 사전 항목. 약어는 「참고」 표시 |
@@ -209,6 +209,7 @@ moduleGroup: dma
 | B-107 | ② | 추천 찾기 / 합성어 직접 추가 | `compoundSuggest` / `compoundAdd` | 편집 |
 | B-108 | ② | 용어 대상 모으기(이미 분해한 행) | `candCollect` 반복(`done` 까지) | 편집 |
 | B-109 | ① | 용어 대상으로(고른 낱말) | `candAdd` | 편집 |
+| B-111 | ② | 나누기(상세 D-100) — 창: 조각 입력(「/」, 처음 값 `candView.suggestParts`), 입력이 멈추면 조각마다 사전 있음(용어명·약어)·용어 대상·숫자(무시) 미리 보기, [나누기 저장] | `candSplit`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
 | B-110 | ② | 힌트 저장 / 힌트 넣고 유추 다시(상세 D-106) | `candHint` / `candHint` 뒤 그 낱말만 `inferStart` | 확인 저장(담당자도) / 유추 다시는 LLM |
 | GB-101 | ② | [별칭으로 등록] (KURE 행) | `candAliasQuick` — 확인 창 없음 | 편집 |
 | GB-102 | ② | [등록 취소] | `candAliasCancel` | 편집 |
@@ -232,14 +233,15 @@ moduleGroup: dma
 | `clean` · `split` | 묶음 크기 | processed·remaining·done | OASIS(묶음마다, LLM 없음) |
 | `editClean` | 기존 컬럼 ID 목록, 다듬은 설명 | 다시 분해 결과 | OASIS |
 | `hold` · `exclude` · `release` | ID 목록, 사유 | 바뀐 수 | OASIS |
-| `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`done` — §6.6 | OASIS(묶음마다) |
+| `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`orphansRemoved`·`done` — §6.6 | OASIS(묶음마다) |
 | `candAdd` | `words[]`, `lgcColIds[]`(없어도 됨) | `added`(새 대상 수)·`linked`(새 연결 수)·`candIds[]`(`words` 순) | OASIS |
 | `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
 | `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
+| `candSplit` | `candId`, `parts[]`, `dryRun` | 미리 보기 `parts[]`(`part`·`kind` = `NUMBER`·`TERM`·`CAND`·`NEW`·`termId`·`termName`·`engAbbr`·`candId`·`candStat`). 저장이면 + `stat`(`SPLIT`)·`newCands`·`linked`·`resplit` | OASIS — 역할 검사 없음(담당자도) |
 | `termLookup` | `keyword`, `limit`(기본 20, 최대 50) | `rows[]`(`termId`·`termName`·`engAbbr`·`engName`). 용어명·약어·영문명·별칭·동의어 부분 일치, 대소문자 무시, 같은 이름·약어 → 앞이 같은 것 → 짧은 이름 순. 검색어가 비면 빈 목록 | OASIS(읽기) |
-| `candHold` · `candReject` · `candRelease` | `candIds[]`, `memo`(보류) | `changed`·`resplit`(반려·되돌리기) | OASIS |
+| `candHold` · `candReject` · `candRelease` | `candIds[]`, `memo`(보류) | `changed`·`resplit`(반려·되돌리기)·`orphansRemoved`(되돌리기) | OASIS |
 | `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
 | `candAliasQuick` | `candId`, `termId` | `candId`·`termId`·`warnings`·`synonymWarnings`·`resplit` | OASIS |
 | `candAliasCancel` | `candId` | `candId`·`stat`(그 전 상태)·`warnings`·`resplit` | OASIS |
@@ -309,6 +311,8 @@ moduleGroup: dma
 - 모으기:
   - `split`·`editClean` 과 등록 뒤 다시 분해가 그 행의 모르는 낱말을 용어 대상으로 넣고 행에 잇는다(`TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC`). 결과의 `newCands` 가 새 대상 수다.
   - 대상 낱말 = 정방향 분해의 `UNKNOWN` 토큰(숫자만인 낱말 뺌). 역분해(설명 없음)와 `NO_ABBR`(약어만 없는 등록 용어)는 넣지 않는다.
+  - 붙여 쓴 모르는 덩어리는 사전 최장 일치로 다시 잘라 덮지 못한 조각만 모은다(숫자 무시). 덮인 조각이 없으면 덩어리 그대로다. 분해 결과는 그대로다(설계 §8.4 「덩어리 나누기」).
+  - 빈 대상 정리: `candCollect` 의 `done` 호출·`split` 마지막 묶음·나눔 되돌리기 뒤, 걸린 행이 없고 손대지 않은 유추 전 대상(`MANUAL_YN = 'N'`, 유추 값·확정 값·힌트·메모·유추 실패 없음)을 지운다(`orphansRemoved`).
   - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
 - 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만). 걸린 행 많은 순.
 - 진행(`progress`): `unknownLeft`(걸린 행이 있는 열린 대상 중 한글 낱말 수)·`openCands`(열린 대상 수)·`colsBlocked`(용어 대기 행 수)·`descsBlocked`(용어 대기 설명 종류 수).
@@ -328,6 +332,7 @@ moduleGroup: dma
   - `aliases`(별칭, MES 안 다른 말)·`synonyms`(동의어, 다른 시스템 말)는 말 목록이다. 목록·쉼표 글 모두 받는다. 10개·한 말 100자까지, `{N}` 이 든 말은 막는다(MDM021). 용어명과 같은 말·겹친 말·별칭에 있는 동의어는 뺀다. 용어 아님은 비운다.
   - `accept` 면 유추 값(`AI_JSON`)의 두 목록을 그대로 옮긴다. 「사람 수정」은 말 묶음이 다를 때만이다(순서·대소문자 무시).
   - `checks[]` 에 `ALIAS_CLASH`·`SYNONYM_CLASH`(경고)가 더해진다 — 사전의 다른 용어 표기·별칭·동의어와 같은 말. 대표 용어(별칭·동의어 조치)와 등록 끝 대상이 만든 용어는 뺀다.
+- 덩어리 나누기(`candSplit`, 2026-12-21): 조각을 이은 글자가 낱말과 같아야 한다(빈칸·대소문자 무시, 2개 이상, 아니면 MDM021). 사전에 있는 조각은 그대로, 나머지는 대상으로 만들어(`MANUAL_YN = 'Y'`) 덩어리의 걸린 행에 잇는다. 덩어리는 나눔(`SPLIT`)·확정 값 `{action: SPLIT, parts, prevFix}` — 분해 규칙이 되어 걸린 행을 다시 분해한다. 등록 전 상태(유추 전·유추됨·확인함·보류)만 나눈다.
 - 등록(`candRegister`): 확인함 상태만. 막는 검사가 걸리면 그 대상만 실패한다.
 
 | 조치 | 용어 관리 경로 | 비고 |
@@ -377,12 +382,13 @@ moduleGroup: dma
 
 ### 7.2 용어 대상 상태(`CAND_STAT`)
 
-유추 전 `NEW` → 유추됨 `INFERRED` → 확인함 `CONFIRMED` → 등록 끝 `REGISTERED`. 옆 상태 보류 `HOLD`, 반려 `REJECTED`.
+유추 전 `NEW` → 유추됨 `INFERRED` → 확인함 `CONFIRMED` → 등록 끝 `REGISTERED`. 옆 상태 보류 `HOLD`, 반려 `REJECTED`, 나눔 `SPLIT`.
 
 - 다시 유추해도 확정 값이 있는 칸은 덮지 않는다.
 - 확정 값을 저장한 대상의 별칭·동의어 칸은 비어 있어도 확정 값이다(유추 값으로 다시 채우지 않음). 별칭·동의어 칸이 없는 옛 확정 값은 유추 값으로 채운다.
 - 확인 저장(`candSave`)은 등록 전 상태(유추 전·유추됨·확인함·보류)에서 확인함으로. 등록 끝·반려는 먼저 되돌린다.
-- 보류는 등록 전 상태에서. 반려는 등록 끝이 아닌 상태에서. 되돌리기는 보류·반려를 그 전 상태로.
+- 보류는 등록 전 상태에서. 반려는 등록 끝이 아닌 상태에서(나눔 빼고). 되돌리기는 보류·반려·나눔을 그 전 상태로.
+- 나누기(`candSplit`)는 등록 전 상태에서 나눔으로. 나눔은 되돌리기 전까지 유추·확인 저장·힌트·보류·반려·[별칭으로 등록] 대상이 아니다.
 - [별칭으로 등록]은 어느 상태에서든(등록 끝 빼고) 바로 `REGISTERED`. [등록 취소]는 그 전 상태로.
 
 ### 7.3 역할별 버튼
@@ -393,10 +399,10 @@ moduleGroup: dma
 | `MDM_STEWARD` | ○ | ○ | × | × |
 
 - 조회: `search`·`tables`·`view`·`candSearch`·`candView`·`mapSearch`·`dictSearch`·`tokenSim`·`targetSearch`·`inferStatus`·`termLookup`.
-- 확인 저장: `candSave`·`candHint`.
+- 확인 저장: `candSave`·`candHint`·`candSplit`.
 - 편집: `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release`·`targetAdd`·`targetRemove`·`candRegister`·`candHold`·`candReject`·`candRelease`·`candCollect`·`candAdd`·`refUpload`·`compoundSuggest`·`compoundAdd`·`candAliasQuick`·`candAliasCancel`·`mapSave`·`mapSaveBatch`·`mapCancel`·`groupSame`·`domainDraft`·`numReplace`·`numCancel`.
 - LLM: `boundaryStart`·`inferStart`·`inferStop`.
-- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을 더한다.
+- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56·V57(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을, V57 은 `candSplit`(확인 저장)을 더한다.
 
 ## 8. 입력값 검증
 

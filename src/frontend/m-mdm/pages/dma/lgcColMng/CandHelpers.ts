@@ -522,3 +522,19 @@ export function normalizeCandView(v: CandView): CandView {
     fix: v.fix ?? (parseJsonObject(v.cand?.fixJson) as CandAiFields | null),
   };
 }
+
+/** 나누기 창 글 → 조각(「/」 로 나누고 빈칸을 뗀다, 빈 조각 뺌). */
+export function splitPartsOf(text: string): string[] {
+  return text
+    .split("/")
+    .map((p) => p.replace(/\s+/g, ""))
+    .filter((p) => p !== "");
+}
+
+/** 나누기 조각 검사 — 2개 이상, 이은 글자가 낱말과 같다(빈칸·대소문자 무시, 서버와 같음). 문제가 없으면 null. */
+export function splitPartsCheck(word: string, parts: readonly string[]): string | null {
+  if (parts.length < 2) return "조각을 2개 이상 「/」 로 나누세요.";
+  const joined = parts.join("").toUpperCase();
+  const w = word.replace(/\s+/g, "").toUpperCase();
+  return joined === w ? null : `조각을 이은 글자가 낱말 「${word}」과 다릅니다.`;
+}

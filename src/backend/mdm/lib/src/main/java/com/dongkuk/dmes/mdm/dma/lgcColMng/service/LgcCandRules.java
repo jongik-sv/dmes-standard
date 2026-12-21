@@ -32,8 +32,12 @@ public final class LgcCandRules {
     public static final String REGISTERED = "REGISTERED";
     public static final String HOLD = "HOLD";
     public static final String REJECTED = "REJECTED";
+    /** 나눔 — 붙여 쓴 덩어리를 사람이 조각으로 나눴다(2026-12-21). 확정 값 {@code {action: SPLIT, parts}} 이 분해 규칙이 된다. */
+    public static final String SPLIT = "SPLIT";
+    /** 나눔 확정 값의 조치 표시(용어 조치 5종이 아니다). */
+    public static final String SPLIT_ACTION = "SPLIT";
     /** 화면 상태 탭 순서. */
-    public static final List<String> STATS = List.of(NEW, INFERRED, CONFIRMED, REGISTERED, HOLD, REJECTED);
+    public static final List<String> STATS = List.of(NEW, INFERRED, CONFIRMED, REGISTERED, HOLD, REJECTED, SPLIT);
     /** 아직 끝나지 않은 대상 — 분해를 다시 하면 걸린 컬럼 연결을 새로 만든다. */
     public static final List<String> OPEN = List.of(NEW, INFERRED, CONFIRMED, HOLD);
 
@@ -73,6 +77,14 @@ public final class LgcCandRules {
      * 용어 관리에서 약어를 채울 일이라 넣지 않는다.
      */
     public static List<Word> candWords(Object split) {
+        return candWords(split, List::of);
+    }
+
+    /**
+     * {@link #candWords(Object)} 에 덩어리 나누기를 더한 것(2026-12-21) — 모르는 덩어리마다 {@code expand} 가 돌려준 낱말(덮지 못한 조각,
+     * 없으면 덩어리 그대로)을 같은 순번으로 넣는다.
+     */
+    public static List<Word> candWords(Object split, java.util.function.Function<String, List<String>> expand) {
         if (!(split instanceof Map<?, ?> m) || !"FORWARD".equals(m.get("mode")) || !(m.get("tokens") instanceof List<?> tokens)) {
             return List.of();
         }
@@ -89,9 +101,87 @@ public final class LgcCandRules {
                 continue;
             }
             int seq = t.get("seq") instanceof Number n ? n.intValue() : i;
-            out.putIfAbsent(surface.toUpperCase(Locale.ROOT), new Word(surface, seq));
+            List<String> words = expand.apply(surface);
+            for (String w : words == null || words.isEmpty() ? List.of(surface) : words) {
+                String v = wordOf(w);
+                if (v != null) {
+                    out.putIfAbsent(v.toUpperCase(Locale.ROOT), new Word(v, seq));
+                }
+            }
         }
         return List.copyOf(out.values());
+    }
+
+    // ── 덩어리 나누기(2026-12-21) ──────────────────────────────────
+
+    /** 숫자만인 조각 — 낱말이 아니다(사람이 「1은 생각 안 해도 된다」). */
+    public static boolean digitsOnly(String part) {
+        return part != null && !part.isBlank() && part.trim().chars().allMatch(ch -> ch >= '0' && ch <= '9');
+    }
+
+    /**
+     * 사전 조각 → 용어 대상으로 모을 낱말. 덮인 조각이 하나도 없으면(숫자 빼고) 덩어리 그대로 하나다. 덮인 조각이 있으면 덮지 못한 숫자 아닌
+     * 조각만이다. 그런 조각이 없으면 덩어리 그대로다 — 모르는 덩어리가 있는 행은 대상 하나 이상에 걸려야 모으기가 멈추지 않는다.
+     */
+    public static List<String> uncoveredWords(String chunk, List<com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece> pieces) {
+        if (pieces == null || pieces.stream().noneMatch(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::covered)) {
+            return List.of(chunk);
+        }
+        List<String> out = pieces.stream().filter(p -> !p.covered() && !p.digits()).map(com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece::surface)
+                .toList();
+        return out.isEmpty() ? List.of(chunk) : out;
+    }
+
+    /**
+     * 나눈 조각 다듬기 — 앞뒤 빈칸을 떼고 빈 조각은 뺀다. 2개 이상이어야 하고, 빈칸을 빼고 이은 글자가 낱말과 같아야 한다(대소문자 무시).
+     * 어긋나면 막는다(MDM021).
+     */
+    public static List<String> splitParts(String word, List<String> raw) {
+        List<String> parts = raw == null ? List.of()
+                : raw.stream().filter(Objects::nonNull).map(x -> x.replaceAll("\\s+", "")).filter(x -> !x.isEmpty()).toList();
+        if (parts.size() < 2) {
+            throw invalid("조각을 2개 이상 주세요");
+        }
+        String joined = String.join("", parts).toUpperCase(Locale.ROOT);
+        String w = word == null ? "" : word.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        if (!joined.equals(w)) {
+            throw invalid("조각을 이은 글자가 낱말과 다릅니다: " + String.join("/", parts) + " ≠ " + word);
+        }
+        return parts;
+    }
+
+    /**
+     * 나눔 규칙을 분해 입력에 쓴다 — 빈칸으로 나뉜 덩어리가 나눈 낱말과 같으면(대소문자 무시) 조각을 빈칸으로 잇는다. 숫자만 조각은 앞 조각에
+     * 붙인다(「전면1」 — 숫자 처리를 그대로 둔다). 다듬은 설명({@code CLEAN_CMT})은 바꾸지 않고 분해에만 쓴다.
+     *
+     * @param rules 대문자 낱말 → 조각
+     */
+    public static String applySplits(String text, Map<String, List<String>> rules) {
+        if (text == null || rules == null || rules.isEmpty()) {
+            return text;
+        }
+        String[] chunks = text.trim().split("\\s+");
+        StringBuilder out = new StringBuilder();
+        for (String c : chunks) {
+            List<String> parts = rules.get(c.toUpperCase(Locale.ROOT));
+            if (!out.isEmpty()) {
+                out.append(' ');
+            }
+            out.append(parts == null ? c : joinParts(parts));
+        }
+        return out.toString();
+    }
+
+    /** 조각을 빈칸으로 잇는다 — 숫자만 조각은 앞 조각에 붙인다. */
+    static String joinParts(List<String> parts) {
+        StringBuilder b = new StringBuilder();
+        for (String p : parts) {
+            if (!b.isEmpty() && !digitsOnly(p)) {
+                b.append(' ');
+            }
+            b.append(p);
+        }
+        return b.toString();
     }
 
     /** 낱말 칸에 넣을 값 — 앞뒤 빈칸을 지우고 200자로 자른다. 비면 null. */
