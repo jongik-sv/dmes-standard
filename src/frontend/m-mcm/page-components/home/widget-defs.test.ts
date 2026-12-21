@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { notifyWidgetDefsChanged } from "@/lib/widget-defs-events";
+
 import {
   INITIAL_DEFS_STATE,
   defsReducer,
   fetchWidgetDefs,
   homeItemsFromRows,
   pickHomeDefault,
+  resetWidgetDefsShareForTest,
   typeTitlesOf,
   type DefsState,
 } from "./widget-defs";
@@ -26,11 +29,13 @@ function sent(i = 0): { url: string; method: string; body: { meta: Record<string
 }
 
 beforeEach(() => {
+  resetWidgetDefsShareForTest();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -227,5 +232,54 @@ describe("defsReducer (registryStatus)", () => {
     const ready: DefsState = defsReducer(INITIAL_DEFS_STATE, { type: "loaded", rawDefs: defs, homeDefault: home });
     expect(defsReducer(ready, { type: "retry" }).rawDefs).toBe(ready.rawDefs);
     expect(defsReducer(ready, { type: "failed" }).rawDefs).toBe(ready.rawDefs);
+  });
+});
+
+describe("fetchWidgetDefs 함께 쓰기 — 포털 등록부·홈 화면이 같은 요청을 두 번 보내지 않는다", () => {
+  const ok = (id: string) => ({ meta: { success: true }, data: { result: { defs: [{ widgetId: id }], homeDefault: null } } });
+
+  it("진행 중인 요청은 함께 쓴다 — 두 번 불러도 요청은 하나", async () => {
+    reply(ok("a"));
+    const [x, y] = await Promise.all([fetchWidgetDefs(), fetchWidgetDefs()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(x).toBe(y);
+  });
+
+  it("성공 직후(2초 안)에 부르면 같은 결과를 다시 쓰고, 2초가 지나면 새로 받는다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T09:00:00Z"));
+    reply(ok("a"));
+    await fetchWidgetDefs();
+    vi.setSystemTime(new Date("2026-12-21T09:00:01.5Z"));
+    expect((await fetchWidgetDefs()).rawDefs).toEqual([{ widgetId: "a" }]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date("2026-12-21T09:00:02.5Z"));
+    reply(ok("b"));
+    expect((await fetchWidgetDefs()).rawDefs).toEqual([{ widgetId: "b" }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("실패는 남기지 않는다 — 다시 시도하면 새로 보낸다", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("network"));
+    await expect(fetchWidgetDefs()).rejects.toThrow();
+    reply(ok("a"));
+    expect((await fetchWidgetDefs()).rawDefs).toEqual([{ widgetId: "a" }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("위젯관리 변경 알림을 받으면 남은 결과를 버리고, 알림을 들은 두 쪽은 새 요청 하나를 함께 쓴다", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    reply(ok("a"));
+    await fetchWidgetDefs();
+    reply(ok("b"));
+    const seen: Promise<unknown>[] = [];
+    // 화면 쪽 구독(포털 등록부·홈) — 모듈의 비우기 구독보다 뒤에 붙는다
+    window.addEventListener("mcm:widget-defs-changed", () => seen.push(fetchWidgetDefs()));
+    window.addEventListener("mcm:widget-defs-changed", () => seen.push(fetchWidgetDefs()));
+    notifyWidgetDefsChanged();
+    const [x, y] = (await Promise.all(seen)) as Awaited<ReturnType<typeof fetchWidgetDefs>>[];
+    expect(x.rawDefs).toEqual([{ widgetId: "b" }]);
+    expect(x).toBe(y);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
