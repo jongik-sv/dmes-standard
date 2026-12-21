@@ -280,6 +280,8 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 | `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` | 120 · 8192 (5개 묶음 답이 2048 에서 잘림, 12-21 실측) |
 | `mdm.llm.batch-size` | `MDM_LLM_BATCH_SIZE` | 5(한 번 호출에 낱말 5개) |
 | `mdm.llm.thinking-param` · `thinking-style`(구현 때 더함) | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` (`AI_PANEL_THINKING_PARAM` · `AI_PANEL_THINKING_STYLE`) | true · `chat-template` |
+| `mdm.llm.model-choices`(모델 고르기) | `MDM_LLM_MODEL_CHOICES` | 빈 값. 기본과 같은 주소·키로 고를 다른 모델 이름, 쉼표 목록 |
+| `mdm.llm.profiles[n].*`(모델 고르기) | `MDM_LLM_PROFILES_0_ID` · `_LABEL` · `_BASE_URL` · `_MODEL` · `_API_KEY` · `_THINKING_PARAM` · `_THINKING_STYLE` | 없음. 다른 주소의 모델(사내 모델 등). 생각 칸이 비면 기본 값 |
 
 - 로컬은 `.run.env`(AI_PANEL_* 이미 있음), u12 는 서버 `be.env`. 키 값은 저장소에 넣지 않는다.
 - 구현(2026-12-21): 설정은 mdm `application.yml` 의 `mdm.llm` 묶음에 `${MDM_LLM_X:${AI_PANEL_X:기본}}` 로 둔다. `MdmLlmConfig`(`common/llm`)가 창구 빈 `MdmLlm` 을 만든다.
@@ -291,6 +293,12 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 - 생각 칸 설정(`thinking-param`·`thinking-style`)은 같은 서버의 요청 모양이라 AI 채팅창 값을 읽는다.
 - 보내는 자료는 기존 컬럼 설명·컬럼명·용어(업무 메타데이터)다. AI_PANEL_* 가 외부 모델(집에서 쓰는 Claude 등)을 가리키면 이 자료가 회사 밖으로 나간다. 사내 모델만 쓰려면 `MDM_LLM_*` 를 따로 지정한다. 화면 [유추] 옆에 지금 모델 이름을 보인다.
 - 꺼져 있으면 [유추] 단추가 흐려지고 「LLM 설정이 없습니다」를 보인다. KURE·사람 입력만으로도 끝까지 진행할 수 있다.
+- 모델 고르기(2026-12-21 사용자): 탭 ② 에서 유추할 모델을 고른다.
+  - 목록 순서: 기본 모델(`mdm.llm.model`) → `model-choices`(기본 주소·키, 기본과 같은 이름은 뺌) → `profiles`(다른 주소). 기본 주소·모델이 비면 `profiles` 만 두고 첫 것이 기본이다. ID 가 겹치면 뒤의 것을 건너뛴다.
+  - 모델 ID: 기본·`model-choices` 는 모델 이름, `profiles` 는 `id`.
+  - 창구(`LlmClient`)는 모델마다 처음 고를 때 만들고 다시 쓴다(`MdmLlmModels`). 빈으로 내놓지 않는다. 시간 제한·최대 토큰·묶음 수는 `mdm.llm` 값을 같이 쓴다.
+  - 화면에는 ID·이름·모델 이름·기본 여부만 보낸다. 주소·키는 보내지 않는다.
+  - `profiles` 는 키 때문에 `application.yml` 에 두지 않고 환경 변수로만 넣는다.
 
 ### 9.2 호출 방식
 
@@ -308,14 +316,19 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 
 | 동작(메서드) | 요청 | 반환 | 권한 |
 |---|---|---|---|
-| `inferStart`(`start`) | `{candIds?, all?}`(`LgcInferStartRequest`) | `{jobId, queued, skipped, left}` | 표준 관리자 |
-| `inferStatus`(`status`) | — | `{enabled, model, running, jobId, done, left, failed, skipped, current}` | 없음(읽기) |
+| `inferStart`(`start`) | `{candIds?, all?, modelId?}`(`LgcInferStartRequest`) | `{jobId, queued, skipped, left, modelId, model}` | 표준 관리자 |
+| `inferStatus`(`status`) | — | `{enabled, model, modelId, defaultModel, models[{id, label, model, isDefault}], running, jobId, done, left, failed, skipped, current}` | 없음(읽기) |
 | `inferStop`(`stop`) | — | `{stopped}` | 표준 관리자 |
 
   - 대상: `all` 은 유추 전(`NEW`)만 넣는다. 고른 대상은 유추 전·유추됨만 넣는다. 유추됨은 다시 유추해 `AI_JSON` 을 덮고 상태는 유추됨으로 둔다. 확인함·등록 끝·보류·반려는 빼고 `skipped` 로 센다.
   - 쓰기는 `CAND_STAT IN ('NEW','INFERRED')` 인 행만 고친다. LLM 을 기다리는 사이 사람이 확인·반려한 대상은 덮지 않는다(`skipped` 로 셈).
   - 감사 칸: 실행기 스레드에는 요청 문맥이 없다. 그래서 `start` 때 시작한 사람의 감사 값을 잡아 두고, 쓰기는 JDBC `UPDATE` 로 그 값을 넣는다.
   - LLM 이 꺼져 있으면 `start` 는 `MDM021`(입력값 오류)을 낸다. 문구와 상세 코드는 `LLM_DISABLED` 이다. `status.enabled` = false, `model` = null.
+  - 모델: `modelId` 가 비면 기본 모델이다. 목록에 없는 ID 는 `MDM021`, 상세 코드 `LLM_MODEL_UNKNOWN`.
+    - 줄의 대상마다 `(candId, modelId)` 를 둔다. 도는 중에 다른 모델로 넣어도 대상마다 고른 모델로 부른다.
+    - 묶음은 같은 모델의 잇단 대상만 모은다. 한 묶음에 두 모델을 섞지 않는다.
+    - `AI_JSON.model` 은 실제로 부른 모델 이름이다.
+    - `status.model`·`modelId` 는 지금 부르는 묶음의 모델, 쉬는 중이면 기본 모델이다. `defaultModel` 은 기본 모델 ID 다.
   - 이어 붙이기: 도는 중에 다시 시작하면 같은 `jobId` 뒤에 붙는다. 이미 줄에 있거나 처리 중인 대상은 다시 넣지 않는다.
   - 멈춤: 남은 줄을 비운다. 지금 부르는 묶음은 끝까지 가서 저장한다.
   - 실패 단위는 묶음이다. 아래 경우에는 그 묶음 낱말마다 `INFER_ERR` 를 남긴다.

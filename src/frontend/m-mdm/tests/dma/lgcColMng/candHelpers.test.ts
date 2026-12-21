@@ -18,10 +18,12 @@ import {
   isAbbrGroup,
   isStrongKure,
   mergeChecks,
+  modelOptions,
   nextPollDelay,
   normalizeCandRow,
   normalizeCandView,
   parseParts,
+  pickModelId,
   registeredPercent,
   registerLines,
   registerTargets,
@@ -256,6 +258,28 @@ describe("일괄 등록", () => {
       { candId: 3, word: "유무", ok: true, message: "등록함" },
       { candId: 9, word: "#9", ok: false, message: "XV-104 대표 용어 없음" },
     ]);
+  });
+});
+
+describe("모델 고르기", () => {
+  const models = [
+    { id: "m1", label: "m1", model: "m1", isDefault: true },
+    { id: "inhouse", label: "사내 모델", model: "qwen3", isDefault: false },
+  ];
+
+  it("선택지 — 기본에 (기본), 이름과 모델 이름이 다르면 둘 다", () => {
+    expect(modelOptions(models)).toEqual([
+      { value: "m1", label: "m1 (기본)" },
+      { value: "inhouse", label: "사내 모델 · qwen3" },
+    ]);
+  });
+
+  it("고른 값이 목록에 없으면 기본, 목록이 비면 null(서버 기본)", () => {
+    expect(pickModelId("inhouse", { models, defaultModel: "m1" })).toBe("inhouse");
+    expect(pickModelId("gone", { models, defaultModel: "m1" })).toBe("m1");
+    expect(pickModelId(null, { models, defaultModel: null })).toBe("m1");
+    expect(pickModelId("m1", { models: [], defaultModel: null })).toBeNull();
+    expect(pickModelId(null, null)).toBeNull();
   });
 });
 

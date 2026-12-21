@@ -15,7 +15,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo,
 
 import { ContentBody, ContentPanel, PanelFrame, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, Input, NoticeBox, ProgressBar, useBusy } from "@dk-oasis/shared/form";
+import { Badge, Button, Input, NoticeBox, ProgressBar, Select, useBusy } from "@dk-oasis/shared/form";
 import { CardFrame, CardGroup, MutedText } from "@dk-oasis/shared/card";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { Tabs } from "@dk-oasis/shared/tabs";
@@ -51,6 +51,8 @@ import {
   goalText,
   inferDoneText,
   inferProgressText,
+  modelOptions,
+  pickModelId,
   isStatKey,
   nextPollDelay,
   registerLines,
@@ -207,6 +209,8 @@ export const CandTab = memo(
 
     // ── 유추 작업·반복 작업 ──────────────────────────────────────────────
     const [infer, setInfer] = useState<InferStatus | null>(null);
+    /** 고른 유추 모델 ID — 화면을 다시 열면 기본 모델로 돌아간다(사용자별 저장 도우미가 없다). */
+    const [chosenModel, setChosenModel] = useState<string | null>(null);
     const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const wasRunning = useRef(false);
     const [progress, setProgress] = useState<Progress | null>(null);
@@ -358,12 +362,14 @@ export const CandTab = memo(
 
     const llmOn = infer?.enabled === true;
     const running = infer?.running === true;
+    const modelId = pickModelId(chosenModel, infer);
+    const modelOpts = useMemo(() => modelOptions(infer?.models ?? []), [infer?.models]);
 
     const startInfer = useCallback(
       (target: { candIds: number[] } | { all: true }) =>
         run("infer", async () => {
           try {
-            const r = await inferStart(target);
+            const r = await inferStart(target, modelId);
             if (r.enabled === false) {
               showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
               return;
@@ -381,7 +387,7 @@ export const CandTab = memo(
             fail(e);
           }
         }),
-      [fail, restartPoll, run, showMessage],
+      [fail, modelId, restartPoll, run, showMessage],
     );
 
     const inferChecked = useCallback(() => {
@@ -793,8 +799,20 @@ export const CandTab = memo(
               </Button>
             </span>
             <div style={ROW} data-testid="lgc-cand-run-buttons">
-              <span data-testid="lgc-cand-model">
-                <MutedText>{infer == null ? LLM_OFF_TEXT : llmOn ? `모델: ${infer.model ?? "—"}` : LLM_OFF_TEXT}</MutedText>
+              <span data-testid="lgc-cand-model" style={ROW}>
+                {infer == null || !llmOn ? (
+                  <MutedText>{LLM_OFF_TEXT}</MutedText>
+                ) : running || modelOpts.length === 0 ? (
+                  // 도는 중에는 그 작업의 모델을 보인다. 옛 서버(모델 목록 없음)는 모델 이름만
+                  <MutedText>{`모델: ${infer.model ?? "—"}${running ? " (유추 중)" : ""}`}</MutedText>
+                ) : (
+                  <>
+                    <MutedText>모델</MutedText>
+                    <span style={{ minWidth: 180 }}>
+                      <Select value={modelId ?? ""} options={modelOpts} onChange={setChosenModel} disabled={busy || !can.infer} aria-label="유추 모델" />
+                    </span>
+                  </>
+                )}
               </span>
               <Button aiPress="confirm" disabled={inferOff} onClick={inferChecked}>
                 선택 유추 실행

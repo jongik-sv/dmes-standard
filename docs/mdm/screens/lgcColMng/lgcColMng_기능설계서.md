@@ -198,7 +198,7 @@ moduleGroup: dma
 | B-010 | ① | 맵핑 / 맵핑 해제(고른 행 또는 COLUMN_NAME 전체) | `mapSave`·`mapCancel` | 편집 |
 | B-011 | ① | 낱말 의미 유사도 보기 | `tokenSim` | 조회 |
 | B-012 | 등록 대상 | 등록 대상 목록 / 여러 건 맵핑 저장 | `targetSearch` / `mapSaveBatch` | 조회 / 편집 |
-| B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop` | LLM(진행 보기 `inferStatus` 는 조회) |
+| B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop`. 단추 옆 「모델」 고르기(`inferStatus.models`, 기본 모델이 처음 값)의 `modelId` 를 같이 보낸다. 상세 [유추 다시]도 같은 모델 | LLM(진행 보기 `inferStatus` 는 조회) |
 | B-102 | ② | 확인 저장 | `candSave` | 조회 이상(담당자도) |
 | B-103 | ② | 유추 값 그대로 확인 | `candSave`(유추 값을 확정 값으로) | 〃 |
 | B-104 | ② | 등록 / 확인함 일괄 등록 | `candRegister` | 편집 |
@@ -238,8 +238,8 @@ moduleGroup: dma
 | `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
 | `candAliasQuick` | `candId`, `termId` | `candId`·`termId`·`warnings`·`synonymWarnings`·`resplit` | OASIS |
 | `candAliasCancel` | `candId` | `candId`·`stat`(그 전 상태)·`warnings`·`resplit` | OASIS |
-| `inferStart` · `boundaryStart` | `candIds[]` 또는 `all` | 작업 ID | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2) |
-| `inferStatus` · `inferStop` | 없음 | `enabled`·`model`·`running`·`jobId`·`done`·`left`·`failed`·`skipped`·`current` | OASIS(메모리) |
+| `inferStart` · `boundaryStart` | `candIds[]` 또는 `all`, `modelId`(없으면 기본 모델) | 작업 ID·`modelId`·`model` | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2) |
+| `inferStatus` · `inferStop` | 없음 | `enabled`·`model`·`modelId`·`defaultModel`·`models[{id, label, model, isDefault}]`·`running`·`jobId`·`done`·`left`·`failed`·`skipped`·`current` | OASIS(메모리) |
 | `refUpload` | `srcName`, `rows[]`(최대 5,000), `first`, `last` | `deleted`·`inserted`·`skipped`·`total`·`done` — §6.7 | OASIS(묶음마다) |
 | `compoundSuggest` | `minRatio`(기본 0.7), `minRows`(기본 3) | `rows[]`(`word`·`abbrGroup`·`parts[]`·`hitRows`·`totalRows`·`existingTermId`·`candId`·`candStat`) | OASIS(읽기) |
 | `compoundAdd` | `termName`, `abbrGroup`(예: `SHT_CNT`), `definition`(없어도 됨) | `termId`·`abbr`·`parts[]`·`removedAliasFrom[]`·`candId`·`resplit` | OASIS |
@@ -446,4 +446,5 @@ moduleGroup: dma
 | GAP-004 | 탭 ③의 타입 동률·길이 단계 | 설계 §14 기본값 |
 | GAP-006 | 분해는 용어 대상 낱말을 임시 용어로 쓰지 않는다 | 등록 전에 「분해 끝」이 되지 않게 한다. 용어 등록 뒤 다시 분해 |
 | GAP-007 | 반려 낱말 빼기는 빈칸으로 나뉜 덩어리만 | 낱말 안쪽 글자는 그대로. 필요하면 다듬기 규칙으로 |
+| GAP-008 | 고른 유추 모델은 화면 상태에만 둔다 | 사용자별 저장 공통 도우미가 없다. 탭을 다시 열면 기본 모델 |
 | GAP-005 | 강제 연결 표시 칸 | 맵핑 규칙에 칸이 없다(V23). 감사 칸과 `propDiff` 로 본다. 필요하면 새 V 로 칸 추가 |

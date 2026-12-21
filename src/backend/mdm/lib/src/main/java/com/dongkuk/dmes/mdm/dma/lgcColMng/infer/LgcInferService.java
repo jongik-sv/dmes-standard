@@ -4,6 +4,7 @@ import com.dongkuk.dmes.mcm.widget.chat.llm.LlmException;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
 import com.dongkuk.dmes.mdm.common.llm.MdmLlm;
+import com.dongkuk.dmes.mdm.common.llm.MdmLlmModels;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
 import com.dongkuk.dmes.mdm.common.support.MdmClockConfig;
 import com.dongkuk.dmes.mdm.common.support.MdmErrors;
@@ -54,6 +55,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       지금 부르는 묶음은 끝까지 간다.</li>
  *   <li>진행은 메모리에만 둔다. 서버를 다시 켜면 작업은 사라지고 남은 낱말은 유추 전이라 다시 시작하면 된다.</li>
  *   <li>감사 칸은 시작한 사람 값이다 — 실행기 스레드에는 요청 문맥이 없어 시작 때 잡아 둔다.</li>
+ *   <li>모델 고르기(2026-12-21): 줄의 대상마다 시작 때 고른 모델 ID 를 같이 둔다. 묶음은 같은 모델의 잇단 대상만 모은다(한 묶음에 두 모델을
+ *       섞지 않는다). {@code AI_JSON.model} 은 실제로 부른 모델 이름이다.</li>
  * </ul>
  */
 @Service
@@ -67,6 +70,7 @@ public class LgcInferService {
     private static final DateTimeFormatter AT = DateTimeFormatter.ofPattern(MdmTemporalBinder.TEXT_PATTERN);
 
     private final MdmLlm llm;
+    private final MdmLlmModels models;
     private final LgcInferStore store;
     private final TransactionTemplate readTx;
     private final TransactionTemplate writeTx;
@@ -88,24 +92,33 @@ public class LgcInferService {
     private int skipped;
     private int inFlight;
     private String current;
+    /** 지금 부르는 묶음의 모델 ID — 없으면 null. */
+    private String currentModelId;
 
-    /** 줄의 대상 하나 — 시작한 사람의 감사 값을 함께 둔다. */
-    record Item(long candId, AuditStamp stamp) {
+    /** 줄의 대상 하나 — 시작한 사람의 감사 값과 고른 모델 ID 를 함께 둔다. */
+    record Item(long candId, AuditStamp stamp, String modelId) {
     }
 
     @Autowired
-    public LgcInferService(MdmLlm llm, LgcInferStore store, PlatformTransactionManager transactionManager, MdmStdAdminGuard guard,
-                           MdmNativeAuditSupport audit, Clock clock) {
-        this(llm, store, transactionManager, guard, audit, clock, Executors.newSingleThreadExecutor(r -> {
+    public LgcInferService(MdmLlm llm, MdmLlmModels models, LgcInferStore store, PlatformTransactionManager transactionManager,
+                           MdmStdAdminGuard guard, MdmNativeAuditSupport audit, Clock clock) {
+        this(llm, models, store, transactionManager, guard, audit, clock, Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "mdm-lgc-infer");
             t.setDaemon(true);
             return t;
         }));
     }
 
+    /** 모델 하나({@code llm})만 고를 수 있는 실행기(시험용). */
     LgcInferService(MdmLlm llm, LgcInferStore store, PlatformTransactionManager transactionManager, MdmStdAdminGuard guard,
                     MdmNativeAuditSupport audit, Clock clock, ExecutorService executor) {
+        this(llm, MdmLlmModels.single(llm), store, transactionManager, guard, audit, clock, executor);
+    }
+
+    LgcInferService(MdmLlm llm, MdmLlmModels models, LgcInferStore store, PlatformTransactionManager transactionManager,
+                    MdmStdAdminGuard guard, MdmNativeAuditSupport audit, Clock clock, ExecutorService executor) {
         this.llm = llm;
+        this.models = models == null ? MdmLlmModels.single(llm) : models;
         this.store = store;
         this.readTx = new TransactionTemplate(transactionManager);
         this.readTx.setReadOnly(true);
@@ -118,13 +131,19 @@ public class LgcInferService {
 
     /**
      * 유추 시작(설계 §9.2 {@code inferStart}). 표준 관리자만. 고른 대상은 유추 전·유추됨만(유추됨은 다시 유추), {@code all} 은 유추 전 전체.
+     * {@code modelId} 는 고를 수 있는 모델 ID({@link #status} 의 {@code models}), 비면 기본 모델. 목록에 없으면 MDM021({@code LLM_MODEL_UNKNOWN}).
      *
-     * @return {@code {jobId, queued, skipped, left}} — queued = 이번에 줄에 넣은 수, skipped = 고른 대상 중 유추할 수 없는 상태라 뺀 수
+     * @return {@code {jobId, queued, skipped, left, modelId, model}} — queued = 이번에 줄에 넣은 수, skipped = 고른 대상 중 유추할 수 없는
+     *         상태라 뺀 수
      */
     public Map<String, Object> start(LgcInferStartRequest r) {
         guard.requireStdAdmin();
-        if (!llm.enabled()) {
+        if (!models.enabled()) {
             throw llmDisabled();
+        }
+        String modelId = models.resolveId(r == null ? null : r.getModelId());
+        if (modelId == null) {
+            throw modelUnknown(r.getModelId());
         }
         boolean all = r != null && Boolean.TRUE.equals(r.getAll());
         List<Long> requested = all || r == null || r.getCandIds() == null ? List.of()
@@ -145,7 +164,7 @@ public class LgcInferService {
             }
             for (Long id : fresh) {
                 pending.add(id);
-                queue.addLast(new Item(id, stamp));
+                queue.addLast(new Item(id, stamp, modelId));
             }
             if (!running && !queue.isEmpty()) {
                 running = true;
@@ -162,17 +181,37 @@ public class LgcInferService {
             out.put("queued", fresh.size());
             out.put("skipped", all ? 0 : requested.size() - ids.size());
             out.put("left", queue.size() + inFlight);
+            out.put("modelId", modelId);
+            out.put("model", models.choice(modelId).model());
         }
-        log.info("[lgcInfer] start — jobId={} queued={} all={}", out.get("jobId"), out.get("queued"), all);
+        log.info("[lgcInfer] start — jobId={} queued={} all={} model={}", out.get("jobId"), out.get("queued"), all, modelId);
         return out;
     }
 
-    /** 진행 상태(설계 §9.2 {@code inferStatus}). 화면이 몇 초마다 부른다. 권한 가드 없음(읽기). */
+    /**
+     * 진행 상태(설계 §9.2 {@code inferStatus}). 화면이 몇 초마다 부른다. 권한 가드 없음(읽기). {@code model}·{@code modelId} 는 지금 부르는 묶음의
+     * 모델, 쉬는 중이면 기본 모델이다. {@code models} = 고를 수 있는 모델 {@code [{id, label, model, isDefault}]}(주소·키는 싣지 않음),
+     * {@code defaultModel} = 기본 모델 ID.
+     */
     public Map<String, Object> status() {
         Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> choices = new ArrayList<>();
+        for (MdmLlmModels.Choice c : models.choices()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", c.id());
+            m.put("label", c.label());
+            m.put("model", c.model());
+            m.put("isDefault", c.isDefault());
+            choices.add(m);
+        }
         synchronized (lock) {
-            out.put("enabled", llm.enabled());
-            out.put("model", llm.model());
+            String shownId = currentModelId != null ? currentModelId : models.defaultId();
+            MdmLlmModels.Choice shown = shownId == null ? null : models.choice(shownId);
+            out.put("enabled", models.enabled());
+            out.put("model", shown == null ? null : shown.model());
+            out.put("modelId", shownId);
+            out.put("defaultModel", models.defaultId());
+            out.put("models", choices);
             out.put("running", running);
             out.put("jobId", jobId);
             out.put("done", done);
@@ -201,6 +240,11 @@ public class LgcInferService {
         return out;
     }
 
+    static RuntimeException modelUnknown(String modelId) {
+        return MdmErrors.of(MdmErrorCode.INVALID_INPUT, "고를 수 없는 LLM 모델입니다(LLM_MODEL_UNKNOWN): " + modelId,
+                List.of(new MdmCheckIssue("LLM_MODEL_UNKNOWN", "고를 수 없는 LLM 모델입니다: " + modelId, "modelId", null)));
+    }
+
     static RuntimeException llmDisabled() {
         return MdmErrors.of(MdmErrorCode.INVALID_INPUT, "LLM 설정이 없습니다(LLM_DISABLED)",
                 List.of(new MdmCheckIssue("LLM_DISABLED", "LLM 설정이 없습니다", null, null)));
@@ -213,16 +257,24 @@ public class LgcInferService {
             while (true) {
                 List<Item> batch = new ArrayList<>();
                 synchronized (lock) {
-                    while (batch.size() < llm.batchSize() && !queue.isEmpty()) {
-                        batch.add(queue.pollFirst());
+                    // 같은 모델의 잇단 대상만 한 묶음 — 모델이 바뀌면 다음 묶음으로 넘긴다
+                    Item first = queue.peekFirst();
+                    if (first != null) {
+                        MdmLlm firstLlm = models.get(first.modelId());
+                        int size = firstLlm != null ? firstLlm.batchSize() : llm.batchSize();
+                        while (batch.size() < size && !queue.isEmpty() && Objects.equals(queue.peekFirst().modelId(), first.modelId())) {
+                            batch.add(queue.pollFirst());
+                        }
                     }
                     if (batch.isEmpty()) {
                         running = false;
                         current = null;
+                        currentModelId = null;
                         inFlight = 0;
                         return;
                     }
                     inFlight = batch.size();
+                    currentModelId = first.modelId();
                 }
                 Counts c;
                 try {
@@ -237,6 +289,7 @@ public class LgcInferService {
                     skipped += c.skipped();
                     inFlight = 0;
                     current = null;
+                    currentModelId = null;
                     batch.forEach(i -> pending.remove(i.candId()));
                 }
             }
@@ -245,6 +298,7 @@ public class LgcInferService {
                 running = false;
                 inFlight = 0;
                 current = null;
+                currentModelId = null;
                 queue.forEach(i -> pending.remove(i.candId()));
                 queue.clear();
             }
@@ -259,8 +313,9 @@ public class LgcInferService {
     record Counts(int done, int failed, int skipped) {
     }
 
-    /** 묶음 하나: 읽기 트랜잭션 → (연결 없이) LLM 호출 → 쓰기 트랜잭션. */
+    /** 묶음 하나: 읽기 트랜잭션 → (연결 없이) LLM 호출 → 쓰기 트랜잭션. 묶음의 대상은 모두 같은 모델이다. */
     Counts runBatch(List<Item> batch) {
+        MdmLlm chosen = models.get(batch.get(0).modelId());
         List<Long> ids = batch.stream().map(Item::candId).toList();
         Map<Long, AuditStamp> stamps = batch.stream().collect(Collectors.toMap(Item::candId, Item::stamp, (a, b) -> a));
         List<LgcInferInput> inputs = readTx.execute(s -> store.loadInputs(ids));
@@ -277,7 +332,10 @@ public class LgcInferService {
         String batchErr = null;
         Map<String, JsonNode> items = Map.of();
         try {
-            LlmReply reply = llm.complete(LgcInferPrompt.system(), LgcInferPrompt.user(inputs));
+            if (chosen == null) {
+                throw new LlmException("고를 수 없는 모델: " + batch.get(0).modelId());
+            }
+            LlmReply reply = chosen.complete(LgcInferPrompt.system(), LgcInferPrompt.user(inputs));
             String stop = reply.stopReason();
             if ("length".equalsIgnoreCase(stop) || "max_tokens".equalsIgnoreCase(stop)) {
                 batchErr = "답이 잘렸습니다(max-tokens)";
@@ -293,7 +351,7 @@ public class LgcInferService {
         } catch (RuntimeException e) {
             batchErr = "유추 실패(" + e.getClass().getSimpleName() + ")";
         }
-        String model = llm.model();
+        String model = chosen == null ? batch.get(0).modelId() : chosen.model();
         String at = LocalDateTime.ofInstant(Instant.now(clock), MdmClockConfig.KST).format(AT);
         String err = batchErr;
         Map<String, JsonNode> got = items;

@@ -12,6 +12,7 @@ import com.dongkuk.dmes.mcm.widget.chat.llm.LlmClient;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
 import com.dongkuk.dmes.mdm.common.llm.MdmLlm;
+import com.dongkuk.dmes.mdm.common.llm.MdmLlmModels;
 import com.dongkuk.dmes.mdm.common.security.MdmCurrentUser;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
 import com.dongkuk.dmes.mdm.common.support.MdmClockConfig;
@@ -26,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +35,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -380,9 +383,98 @@ class LgcInferServiceTest {
         assertEquals(List.of("ALIAS_CLASH"), codes);
     }
 
+    // ── 모델 고르기 ──────────────────────────────────────────────
+
+    @Test
+    void status_에_고를_모델_목록과_기본_모델() {
+        List<String> calls = new CopyOnWriteArrayList<>();
+        MdmLlm a = recording("model-a", calls);
+        Map<String, MdmLlm> map = new LinkedHashMap<>();
+        map.put("model-a", a);
+        map.put("model-b", recording("model-b", calls));
+        service = service(a, MdmLlmModels.of(map), true, Executors.newSingleThreadExecutor());
+
+        Map<String, Object> st = service.status();
+        assertEquals("model-a", st.get("defaultModel"));
+        assertEquals("model-a", st.get("model"), "쉬는 중이면 기본 모델");
+        assertEquals("[{id=model-a, label=model-a, model=model-a, isDefault=true}, {id=model-b, label=model-b, model=model-b, isDefault=false}]",
+                st.get("models").toString());
+    }
+
+    @Test
+    void 목록에_없는_모델은_LLM_MODEL_UNKNOWN() {
+        store.add(1, "가", "NEW");
+        service = service(llm(this::answer, 5), true);
+        BusinessException e = assertThrows(BusinessException.class, () -> service.start(new LgcInferStartRequest(List.of(1L), false, "gpt-x")));
+        assertTrue(e.getMessage().contains("LLM_MODEL_UNKNOWN"), e.getMessage());
+        assertTrue(e.getMessage().startsWith(MdmErrorCode.INVALID_INPUT.defaultMessage()));
+        assertEquals("NEW", store.stat(1));
+        assertEquals(0, service.status().get("left"));
+    }
+
+    @Test
+    void 작업마다_고른_모델로_부르고_한_묶음에_두_모델을_섞지_않으며_AI_JSON_model_은_부른_모델() throws Exception {
+        for (long id = 1; id <= 4; id++) {
+            store.add(id, "w" + id, "NEW");
+        }
+        List<String> calls = new CopyOnWriteArrayList<>();
+        MdmLlm a = recording("model-a", calls);
+        Map<String, MdmLlm> map = new LinkedHashMap<>();
+        map.put("model-a", a);
+        map.put("model-b", recording("model-b", calls));
+        // 실행기를 막아 두고 세 번 넣는다 — 줄 = 1(a), 2·3(b), 4(기본 a)
+        ExecutorService ex = Executors.newSingleThreadExecutor();
+        CountDownLatch gate = new CountDownLatch(1);
+        ex.execute(() -> await(gate));
+        service = service(a, MdmLlmModels.of(map), true, ex);
+
+        Map<String, Object> r1 = service.start(new LgcInferStartRequest(List.of(1L), false, "model-a"));
+        assertEquals("model-a", r1.get("modelId"));
+        service.start(new LgcInferStartRequest(List.of(2L, 3L), false, "model-b"));
+        service.start(new LgcInferStartRequest(List.of(4L), false, null));
+        gate.countDown();
+        awaitIdle();
+
+        assertEquals(List.of("model-a:w1", "model-b:w2,w3", "model-a:w4"), calls);
+        assertEquals("model-a", JSON.readTree(store.ai(1)).get("model").asText());
+        assertEquals("model-b", JSON.readTree(store.ai(2)).get("model").asText());
+        assertEquals("model-b", JSON.readTree(store.ai(3)).get("model").asText());
+        assertEquals("model-a", JSON.readTree(store.ai(4)).get("model").asText());
+    }
+
+    @Test
+    void 도는_중_status_model_은_지금_묶음의_모델() throws Exception {
+        store.add(1, "가", "NEW");
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch called = new CountDownLatch(1);
+        MdmLlm a = llm(this::answer, 5);
+        LlmClient slow = (system, messages, tools) -> {
+            called.countDown();
+            await(release);
+            return LlmReply.ofText(answer(words(messages.get(0).text())));
+        };
+        Map<String, MdmLlm> map = new LinkedHashMap<>();
+        map.put("fake-model", a);
+        map.put("slow", new MdmLlm(slow, "slow-model", 5, true));
+        service = service(a, MdmLlmModels.of(map), true, Executors.newSingleThreadExecutor());
+
+        service.start(new LgcInferStartRequest(null, true, "slow"));
+        assertTrue(called.await(5, TimeUnit.SECONDS));
+        Map<String, Object> st = service.status();
+        assertEquals("slow-model", st.get("model"));
+        assertEquals("slow", st.get("modelId"));
+        release.countDown();
+        awaitIdle();
+        assertEquals("fake-model", service.status().get("model"));
+    }
+
     // ── 도구 ─────────────────────────────────────────────────────
 
     private LgcInferService service(MdmLlm llm, boolean admin) {
+        return service(llm, MdmLlmModels.single(llm), admin, Executors.newSingleThreadExecutor());
+    }
+
+    private LgcInferService service(MdmLlm llm, MdmLlmModels models, boolean admin, ExecutorService executor) {
         MdmStdAdminGuard guard = new MdmStdAdminGuard(new MdmCurrentUser() {
             @Override
             public String userId() {
@@ -394,9 +486,17 @@ class LgcInferServiceTest {
                 return admin ? Set.of(MdmRoles.STD_ADMIN) : Set.of("SYSADMIN");
             }
         });
-        return new LgcInferService(llm, store, new RecordingTm(events), guard,
-                () -> new AuditStamp("u1", "svc", "pgm", Instant.now()), Clock.system(MdmClockConfig.KST),
-                Executors.newSingleThreadExecutor());
+        return new LgcInferService(llm, models, store, new RecordingTm(events), guard,
+                () -> new AuditStamp("u1", "svc", "pgm", Instant.now()), Clock.system(MdmClockConfig.KST), executor);
+    }
+
+    /** 모델 이름을 남기는 가짜 LLM — 부를 때마다 「모델:낱말,낱말」 을 calls 에 넣는다. */
+    private MdmLlm recording(String model, List<String> calls) {
+        LlmClient client = (system, messages, tools) -> {
+            calls.add(model + ":" + String.join(",", words(messages.get(0).text())));
+            return LlmReply.ofText(answer(words(messages.get(0).text())));
+        };
+        return new MdmLlm(client, model, 5, true);
     }
 
     /** 사용자 글의 자료 덩어리에서 낱말을 읽어 답을 만드는 가짜 LLM. */

@@ -3,9 +3,11 @@ package com.dongkuk.dmes.mdm.common.llm;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** mdm LLM 창구 설정(설계 §9.1) — 실제 서버는 부르지 않는다. */
@@ -48,6 +50,94 @@ class MdmLlmConfigTest {
         assertEquals(5, p.getBatchSize());
         p.setApiKey("secret-value");
         assertFalse(p.toString().contains("secret-value"));
+    }
+
+    // ── 모델 고르기 ─────────────────────────────────────────────
+
+    @Test
+    void 모델_목록은_기본_다음_model_choices_다음_profiles_이고_기본과_같은_이름은_뺀다() {
+        MdmLlmProperties p = props();
+        p.setModelChoices(" m2 , m1, ,m3");
+        p.setProfiles(List.of(profile("inhouse", "사내 모델", "http://10.0.0.1/v1", "qwen", "k1"),
+                profile("m2", "겹침", "http://x/v1", "y", ""), profile("", "빈 ID", "http://x/v1", "z", ""),
+                profile("noUrl", "", "", "z", "")));
+        MdmLlm def = MdmLlmConfig.create(p);
+        MdmLlmModels models = MdmLlmConfig.models(p, def);
+
+        assertTrue(models.enabled());
+        assertEquals("m1", models.defaultId());
+        assertEquals(List.of("m1", "m2", "m3", "inhouse"), models.choices().stream().map(MdmLlmModels.Choice::id).toList());
+        MdmLlmModels.Choice inhouse = models.choice("inhouse");
+        assertEquals("사내 모델", inhouse.label());
+        assertEquals("qwen", inhouse.model());
+        assertFalse(inhouse.isDefault());
+        assertTrue(models.choice("m1").isDefault());
+        assertEquals("m3", models.choice("m3").label(), "이름이 없으면 ID");
+        // 화면에 나가는 값에 주소·키가 없다
+        assertFalse(models.choices().toString().contains("10.0.0.1"));
+        assertFalse(models.choices().toString().contains("k1"));
+    }
+
+    @Test
+    void 창구는_처음_고를_때_만들고_다시_쓴다_기본은_기본_빈() {
+        MdmLlmProperties p = props();
+        p.setModelChoices("m2");
+        p.setBatchSize(3);
+        MdmLlm def = MdmLlmConfig.create(p);
+        MdmLlmModels models = MdmLlmConfig.models(p, def);
+
+        assertSame(def, models.get(null), "빈 ID 는 기본");
+        assertSame(def, models.get("m1"));
+        MdmLlm m2 = models.get("m2");
+        assertEquals("m2", m2.model());
+        assertEquals(3, m2.batchSize());
+        assertSame(m2, models.get("m2"), "한 번 만든 창구를 다시 쓴다");
+        assertNull(models.get("nope"));
+        assertNull(models.resolveId("nope"));
+        assertEquals("m1", models.resolveId(" "));
+    }
+
+    @Test
+    void profile_생각_칸은_비면_기본_값() {
+        MdmLlmProperties p = props();
+        p.setThinkingParam(true);
+        MdmLlmProperties.Profile pr = profile("x", "", "http://x/v1", "xm", "");
+        pr.setThinkingParam(false);
+        p.setProfiles(List.of(pr, profile("y", "", "http://y/v1", "ym", "")));
+        MdmLlmModels models = MdmLlmConfig.models(p, MdmLlmConfig.create(p));
+        assertFalse(models.get("x").noThinking());
+        assertTrue(models.get("y").noThinking());
+        assertTrue(pr.toString().contains("(없음)"));
+    }
+
+    @Test
+    void 꺼져_있으면_빈_목록_기본이_없으면_profile_만() {
+        assertFalse(MdmLlmConfig.models(new MdmLlmProperties(), MdmLlm.disabled()).enabled());
+
+        MdmLlmProperties p = props();
+        p.setBaseUrl("");
+        p.setModelChoices("m2");
+        p.setProfiles(List.of(profile("inhouse", "", "http://10.0.0.1/v1", "qwen", "")));
+        MdmLlmModels models = MdmLlmConfig.models(p, MdmLlmConfig.create(p));
+        assertEquals(List.of("inhouse"), models.choices().stream().map(MdmLlmModels.Choice::id).toList(), "기본 주소가 없으면 model-choices 도 없다");
+        assertEquals("inhouse", models.defaultId());
+        assertTrue(models.choice("inhouse").isDefault());
+
+        MdmLlmProperties q = props();
+        q.setApiKey("secret-value");
+        q.setProfiles(List.of(profile("a", "", "http://a/v1", "am", "profile-secret")));
+        assertFalse(q.toString().contains("profile-secret"));
+        assertTrue(q.toString().contains("modelChoices="));
+    }
+
+    private static MdmLlmProperties.Profile profile(String id, String label, String url, String model, String key) {
+        MdmLlmProperties.Profile p = new MdmLlmProperties.Profile();
+        p.setId(id);
+        p.setLabel(label);
+        p.setBaseUrl(url);
+        p.setModel(model);
+        p.setApiKey(key);
+        return p;
     }
 
     private static MdmLlmProperties props() {

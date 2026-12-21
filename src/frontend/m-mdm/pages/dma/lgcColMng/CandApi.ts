@@ -17,6 +17,7 @@ import type {
   CandSearchResult,
   CandView,
   CompoundSuggest,
+  InferModel,
   InferStartResult,
   InferStatus,
 } from "./CandTypes";
@@ -86,9 +87,21 @@ export function candAdd(words: string[]): Promise<Record<string, unknown>> {
   return call("candAdd", { words });
 }
 
-/** 유추 시작(B-101) — 고른 대상 또는 유추 전 전체. 곧바로 작업 ID 를 돌려준다. */
-export function inferStart(target: { candIds: number[] } | { all: true }): Promise<InferStartResult> {
-  return call<InferStartResult>("inferStart", target);
+/** 유추 시작(B-101) — 고른 대상 또는 유추 전 전체. 곧바로 작업 ID 를 돌려준다. `modelId` 가 있으면 그 모델로 유추한다(없으면 기본 모델). */
+export function inferStart(target: { candIds: number[] } | { all: true }, modelId?: string | null): Promise<InferStartResult> {
+  return call<InferStartResult>("inferStart", modelId ? { ...target, modelId } : target);
+}
+
+function inferModels(v: unknown): InferModel[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((m): m is Record<string, unknown> => m != null && typeof m === "object" && typeof (m as Record<string, unknown>).id === "string")
+    .map((m) => ({
+      id: String(m.id),
+      label: typeof m.label === "string" && m.label !== "" ? m.label : String(m.id),
+      model: typeof m.model === "string" ? m.model : String(m.id),
+      isDefault: m.isDefault === true,
+    }));
 }
 
 /** 유추 작업 상태 — 화면이 2초마다 부른다. */
@@ -97,6 +110,9 @@ export async function inferStatus(): Promise<InferStatus> {
   return {
     enabled: r.enabled === true,
     model: r.model ?? null,
+    modelId: r.modelId ?? null,
+    models: inferModels(r.models),
+    defaultModel: r.defaultModel ?? null,
     running: r.running === true,
     jobId: r.jobId ?? null,
     done: num(r.done),

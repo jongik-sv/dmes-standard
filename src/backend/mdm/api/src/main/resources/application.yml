@@ -103,6 +103,9 @@ mdm:
     batch-size: ${MDM_LLM_BATCH_SIZE:5}                 # 한 번 호출에 넣는 낱말 수
     thinking-param: ${MDM_LLM_THINKING_PARAM:${AI_PANEL_THINKING_PARAM:true}}   # 생각 끔 칸을 보낼지 — 모르는 서버면 false
     thinking-style: ${MDM_LLM_THINKING_STYLE:${AI_PANEL_THINKING_STYLE:chat-template}}
+    model-choices: ${MDM_LLM_MODEL_CHOICES:}           # 기본과 같은 주소·키로 고를 다른 모델, 쉼표 목록(용어 대상 유추 화면에서 고름)
+    # profiles: 다른 주소의 모델(사내 모델 등). 여기 두지 않고 환경 변수로만 넣는다(키 때문). 칸 = id·label·base-url·model·api-key·
+    #   thinking-param·thinking-style. 예) MDM_LLM_PROFILES_0_ID, MDM_LLM_PROFILES_0_BASE_URL, MDM_LLM_PROFILES_0_MODEL ...
 
 # ── 로깅 ──
 # OASIS 메서드 해석(Try binding·Strategy) 요청마다 남는 INFO 를 끈다 — analog 가 쓰는 문구(Task·Process·Service·Invoking class)는 이 패키지에서 나오지 않는다(버리는 규칙 'has bound by name' 만 해당).

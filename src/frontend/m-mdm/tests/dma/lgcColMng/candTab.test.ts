@@ -324,6 +324,43 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(last("candAliasCancel")).toEqual({ candId: 1 });
   });
 
+  it("모델 고르기 — inferStatus.models 로 선택지, 기본 모델이 골라져 있고, 고른 모델을 inferStart·[유추 다시] 에 싣고, 도는 중에는 그 작업 모델", async () => {
+    status = {
+      ...status,
+      model: "claude-haiku-5-5",
+      modelId: "claude-haiku-5-5",
+      defaultModel: "claude-haiku-5-5",
+      models: [
+        { id: "claude-haiku-5-5", label: "claude-haiku-5-5", model: "claude-haiku-5-5", isDefault: true },
+        { id: "claude-sonnet-5-5", label: "claude-sonnet-5-5", model: "claude-sonnet-5-5", isDefault: false },
+        { id: "inhouse", label: "사내 모델", model: "qwen3", isDefault: false },
+      ],
+    };
+    await render();
+    const sel = container.querySelector('[aria-label="유추 모델"]') as unknown as HTMLSelectElement;
+    expect(sel.value).toBe("claude-haiku-5-5");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["claude-haiku-5-5 (기본)", "claude-sonnet-5-5", "사내 모델 · qwen3"]);
+
+    // 기본 모델은 그대로 — modelId 를 같이 보낸다
+    await check([1]);
+    await click("선택 유추 실행");
+    expect(last("inferStart")).toEqual({ candIds: [1], modelId: "claude-haiku-5-5" });
+    status = { ...status, running: true, model: "claude-haiku-5-5" };
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(container.querySelector('[data-testid="lgc-cand-model"]')?.textContent).toContain("모델: claude-haiku-5-5 (유추 중)");
+    expect(container.querySelector('[aria-label="유추 모델"]')).toBeNull();
+
+    status = { ...status, running: false, done: 1, left: 0, current: null };
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 2100));
+    });
+    for (let i = 0; i < 3; i += 1) await flush();
+    await selectValue(container.querySelector('[aria-label="유추 모델"]') as unknown as HTMLSelectElement, "inhouse");
+    await openRow(1);
+    await click("유추 다시", detail());
+    expect(last("inferStart")).toEqual({ candIds: [1], modelId: "inhouse" });
+  });
+
   it("선택 유추 — 체크한 ID 로 inferStart, 도는 동안 진행 글, 끝나면 목록 다시 조회(고치던 칸은 남음)", async () => {
     await render();
     await openRow(1);

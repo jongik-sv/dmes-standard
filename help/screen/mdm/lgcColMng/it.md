@@ -291,6 +291,26 @@ flowchart TD
 6. 분해는 화면 첫 호출이 늘 `restart = true` 라 누를 때마다 `NEW`·`TERM_WAIT`·`SPLIT` 전체를 다시 분해합니다. 용어 사전은 호출마다 다시 읽습니다.
 7. 다듬기·분해에는 동시 실행을 막는 잠금이 없습니다. 여러 사람이 동시에 실행하지 않도록 운영으로 맞춥니다.
 
+## 용어 대상 유추 LLM 설정
+
+탭 ② 내용 유추는 mdm 이 LLM 을 직접 호출합니다(`common/llm/MdmLlmConfig`). 값은 서버 환경 변수로 넣습니다. 키 값은 저장소에 넣지 않습니다.
+
+| 설정(`mdm.llm.*`) | 환경 변수 | 내용 |
+|---|---|---|
+| `enabled` · `base-url` · `model` · `api-key` | `MDM_LLM_ENABLED` · `MDM_LLM_BASE_URL` · `MDM_LLM_MODEL` · `MDM_LLM_API_KEY` | 기본 모델. 없으면 `AI_PANEL_*` 값을 사용 |
+| `timeout-sec` · `max-tokens` · `batch-size` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` · `MDM_LLM_BATCH_SIZE` | 모든 모델에 같이 적용 |
+| `thinking-param` · `thinking-style` | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` | 생각 끔 칸. 없으면 `AI_PANEL_*` |
+| `model-choices` | `MDM_LLM_MODEL_CHOICES` | 화면에서 고를 다른 모델 이름, 쉼표 목록. 기본 모델과 같은 주소·키로 호출 |
+| `profiles[n].id` · `label` · `base-url` · `model` · `api-key` · `thinking-param` · `thinking-style` | `MDM_LLM_PROFILES_0_ID` · `MDM_LLM_PROFILES_0_LABEL` · `MDM_LLM_PROFILES_0_BASE_URL` · `MDM_LLM_PROFILES_0_MODEL` · `MDM_LLM_PROFILES_0_API_KEY` · `MDM_LLM_PROFILES_0_THINKING_PARAM` · `MDM_LLM_PROFILES_0_THINKING_STYLE` | 다른 주소의 모델(예: 사내 모델). 두 번째는 `_1_`. 생각 칸이 비면 기본 값 |
+
+- 화면 「모델」 목록 순서는 기본 모델, `model-choices`, `profiles` 입니다. 기본 모델과 같은 이름, 겹친 ID 는 뺍니다. `id`·`base-url`·`model` 이 빈 `profiles` 항목은 건너뜁니다.
+- 모델 ID 는 기본 모델·`model-choices` 는 모델 이름, `profiles` 는 `id` 입니다.
+- `model-choices` 는 기본 `base-url` 로 호출합니다. 그 주소가 받지 않는 모델 이름을 넣으면 유추가 실패합니다(`INFER_ERR`).
+- 화면에는 ID, 이름, 모델 이름만 보냅니다. 주소와 키는 보내지 않습니다(`MdmLlmModels.Choice`).
+- 모델마다 호출 부품은 처음 고를 때 만들고 다시 사용합니다. 설정을 바꾸면 mdm 을 다시 켜야 합니다.
+- 목록에 없는 모델 ID 로 `inferStart` 를 호출하면 `MDM021`, 상세 코드 `LLM_MODEL_UNKNOWN` 입니다.
+- 실제로 호출한 모델은 `TB_MDM_TERM_CAND.AI_JSON` 의 `model` 에 남습니다.
+
 ## 처음 값과 권한
 
 | 파일 | 하는 일 |

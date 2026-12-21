@@ -21,6 +21,7 @@ import {
   type CandStatKey,
   type CandView,
   type CompoundSuggest,
+  type InferModel,
   type InferStatus,
   type KureRow,
 } from "./CandTypes";
@@ -319,6 +320,22 @@ export function inferProgressText(s: Pick<InferStatus, "done" | "left" | "failed
   if (has(s.current)) parts.push(`지금 「${s.current}」`);
   if (s.failed > 0) parts.push(`실패 ${s.failed.toLocaleString()}`);
   return parts.join(" · ");
+}
+
+/** 모델 고르기 선택지 — 기본 모델에 「(기본)」. 이름과 모델 이름이 다르면 둘 다 보인다. */
+export function modelOptions(models: readonly InferModel[]): Array<{ value: string; label: string }> {
+  return models.map((m) => {
+    const name = m.label && m.label !== m.model ? `${m.label} · ${m.model}` : m.model || m.id;
+    return { value: m.id, label: m.isDefault ? `${name} (기본)` : name };
+  });
+}
+
+/** 고른 모델 ID — 고른 값이 목록에 있으면 그 값, 아니면 기본 모델(목록이 비면 null, 서버 기본). */
+export function pickModelId(chosen: string | null | undefined, s: Pick<InferStatus, "models" | "defaultModel"> | null | undefined): string | null {
+  const models = s?.models ?? [];
+  if (models.length === 0) return null;
+  if (chosen && models.some((m) => m.id === chosen)) return chosen;
+  return s?.defaultModel && models.some((m) => m.id === s.defaultModel) ? s.defaultModel : (models.find((m) => m.isDefault)?.id ?? models[0].id);
 }
 
 /** 다음 상태 조회까지 기다릴 시간 — 도는 동안만. 끝났으면 null. */

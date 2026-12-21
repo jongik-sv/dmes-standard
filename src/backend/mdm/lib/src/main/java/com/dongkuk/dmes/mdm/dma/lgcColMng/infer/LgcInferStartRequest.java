@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * {@code lgcColMng} 용어 대상 내용 유추 시작 요청(설계 §9.2 {@code inferStart}). 고른 대상({@code candIds}) 또는 유추 전 전체({@code all}).
- * 둘 다 오면 {@code all} 이 이긴다.
+ * 둘 다 오면 {@code all} 이 이긴다. {@code modelId} 는 고른 모델({@code inferStatus.models[].id}), 비면 기본 모델.
  */
 public class LgcInferStartRequest {
 
@@ -12,6 +12,8 @@ public class LgcInferStartRequest {
     private List<Long> candIds;
     /** true 면 유추 전({@code CAND_STAT='NEW'}) 전체. */
     private Boolean all;
+    /** 고른 모델 ID. 비면 기본 모델. 목록에 없으면 MDM021({@code LLM_MODEL_UNKNOWN}). */
+    private String modelId;
 
     public LgcInferStartRequest() {
         // 바인딩용
@@ -22,9 +24,16 @@ public class LgcInferStartRequest {
         this.all = all;
     }
 
+    public LgcInferStartRequest(List<Long> candIds, Boolean all, String modelId) {
+        this(candIds, all);
+        this.modelId = modelId;
+    }
+
     public List<Long> getCandIds() { return candIds; }
     public Boolean getAll() { return all; }
+    public String getModelId() { return modelId; }
 
     public void setCandIds(List<Long> v) { this.candIds = v; }
     public void setAll(Boolean v) { this.all = v; }
+    public void setModelId(String v) { this.modelId = v; }
 }

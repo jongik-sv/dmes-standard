@@ -223,10 +223,23 @@ export interface CandFixPayload {
   partAbbrs: string[];
 }
 
-/** `inferStatus` 응답. */
+/** 고를 수 있는 LLM 모델 하나(`inferStatus.models`). 주소·키는 오지 않는다. */
+export interface InferModel {
+  id: string;
+  label: string;
+  model: string;
+  isDefault: boolean;
+}
+
+/** `inferStatus` 응답. `model`·`modelId` 는 지금 도는 묶음의 모델, 쉬는 중이면 기본 모델. */
 export interface InferStatus {
   enabled: boolean;
   model: string | null;
+  modelId: string | null;
+  /** 고를 수 있는 모델. 옛 서버면 빈 목록. */
+  models: InferModel[];
+  /** 기본 모델 ID. */
+  defaultModel: string | null;
   running: boolean;
   jobId: string | null;
   done: number;
@@ -242,6 +255,9 @@ export interface InferStartResult {
   /** 고른 대상 중 유추할 수 없는 상태라 뺀 수. */
   skipped?: number | null;
   enabled?: boolean | null;
+  /** 이번에 넣은 대상의 모델. */
+  modelId?: string | null;
+  model?: string | null;
 }
 
 /** `candRegister` 결과 한 줄. */
