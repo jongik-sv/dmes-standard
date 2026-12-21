@@ -35,6 +35,13 @@ public class LgcColReader {
     static final String MAP_PER_ROW = "(SELECT R.LGC_COL_ID, MIN(R.RULE_ID) RULE_ID, MIN(R.COL_ID) COL_ID, MIN(R.RULE_STAT) RULE_STAT"
             + " FROM TB_MDM_COL_MAP_RULE R GROUP BY R.LGC_COL_ID)";
 
+    /**
+     * COLUMN_NAME 묶음의 맵핑 상태(G 의 칸으로) — 맵핑 없음 null, 사전 컬럼이 둘 이상이면 {@code MIXED}, 초안 규칙이 하나라도 있으면
+     * {@code DRAFT}, 모두 확정이면 {@code CONFIRMED}.
+     */
+    static final String MAP_STAT_SQL = "CASE WHEN A.MAPPED_CNT = 0 THEN NULL WHEN A.MAP_COL_CNT > 1 THEN 'MIXED'"
+            + " WHEN A.MAP_DRAFT_CNT > 0 THEN 'DRAFT' ELSE 'CONFIRMED' END";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public LgcColReader(JdbcTemplate jdbc) {
@@ -98,20 +105,32 @@ public class LgcColReader {
         String whereSql = where.isEmpty() ? "" : "WHERE  " + String.join("\nAND    ", where) + "\n";
         // 등록 대상 — 묶음 조건(대상 행이 하나라도 있는지)
         String regTarget = code(req.getRegTarget());
-        String groupWhere = "";
+        List<String> groupCond = new ArrayList<>();
         if (regTarget != null) {
-            groupWhere = switch (regTarget) {
-                case "Y" -> "WHERE  A.TGT_CNT > 0";
-                case "N" -> "WHERE  A.TGT_CNT = 0";
+            groupCond.add(switch (regTarget) {
+                case "Y" -> "A.TGT_CNT > 0";
+                case "N" -> "A.TGT_CNT = 0";
                 default -> throw com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid("등록 대상 조건은 Y·N 중 하나입니다: " + regTarget);
-            };
+            });
         }
+        // 맵핑 상태 — 묶음 조건(맵핑 없음·초안·확정·여러 사전 컬럼)
+        String mapStat = code(req.getMapStat());
+        if (mapStat != null) {
+            groupCond.add(switch (mapStat) {
+                case "UNMAPPED" -> "A.MAPPED_CNT = 0";
+                case "DRAFT", "CONFIRMED", "MIXED" -> "(" + MAP_STAT_SQL + ") = '" + mapStat + "'";
+                default -> throw com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid(
+                        "맵핑 상태 조건은 ALL·UNMAPPED·DRAFT·CONFIRMED·MIXED 중 하나입니다: " + mapStat);
+            });
+        }
+        String groupWhere = groupCond.isEmpty() ? "" : "WHERE  " + String.join(" AND ", groupCond);
         String rankCase = rankCase();
         String sql = """
                 WITH F AS (
                 SELECT A.COLUMN_NAME, A.COMMENTS, A.CLEAN_CMT, A.PROP_LOGICAL, A.PROP_PHYS, A.PLACEHOLDER_YN, A.PROC_STAT
                      , A.EXCL_CAND_YN, A.REG_TGT_YN
                      , M.COL_ID MAP_COL_ID
+                     , M.RULE_STAT MAP_RULE_STAT
                      , %s TYPE_TEXT
                      , %s STAT_RANK
                 FROM   TB_MDM_LGC_COL A
@@ -136,15 +155,17 @@ public class LgcColReader {
                      , COUNT(DISTINCT A.MAP_COL_ID) MAP_COL_CNT
                      , MIN(A.MAP_COL_ID) MAP_COL_ID
                      , SUM(CASE A.REG_TGT_YN WHEN 'Y' THEN 1 ELSE 0 END) TGT_CNT
+                     , SUM(CASE A.MAP_RULE_STAT WHEN 'DRAFT' THEN 1 ELSE 0 END) MAP_DRAFT_CNT
                 FROM   F A
                 GROUP BY A.COLUMN_NAME)
                 , H AS (
                 SELECT A.*
                      , %s GRP_STAT
                      , CASE WHEN A.STAT_CNT > 1 THEN 'Y' ELSE 'N' END MIXED_YN
+                     , %s MAP_STAT
                 FROM   G A
                 %s)
-                """.formatted(TYPE_TEXT, rankCase, MAP_PER_ROW, whereSql, stateDecode(), groupWhere);
+                """.formatted(TYPE_TEXT, rankCase, MAP_PER_ROW, whereSql, stateDecode(), MAP_STAT_SQL, groupWhere);
         return new Filter(sql, p);
     }
 
@@ -180,7 +201,7 @@ public class LgcColReader {
         String sql = f.withSql() + """
                 SELECT A.COLUMN_NAME, A.TBL_CNT, A.DESC_CNT, A.REP_CMT, A.REP_CLEAN, A.REP_LOGICAL, A.REP_PHYS, A.PHYS_CNT
                      , A.PLACEHOLDER_YN, A.REP_TYPE, A.TYPE_CNT, A.GRP_STAT, A.MIXED_YN, A.EXCL_CAND_CNT
-                     , A.MAPPED_CNT, A.MAP_COL_CNT, A.MAP_COL_ID, A.TGT_CNT
+                     , A.MAPPED_CNT, A.MAP_COL_CNT, A.MAP_COL_ID, A.TGT_CNT, A.MAP_STAT
                 FROM   H A
                 %sORDER BY A.TBL_CNT DESC, A.COLUMN_NAME
                 OFFSET :off ROWS FETCH NEXT :size ROWS ONLY""".formatted(stat);
@@ -211,6 +232,7 @@ public class LgcColReader {
         m.put("mapColId", mapColCnt == 1 ? rs.getLong("MAP_COL_ID") : null);
         int tgt = rs.getInt("TGT_CNT");
         m.put("regTarget", tgt == 0 ? "N" : tgt == rs.getInt("TBL_CNT") ? "Y" : "PART");
+        m.put("mapStat", rs.getString("MAP_STAT"));
         return m;
     }
 
@@ -355,7 +377,7 @@ public class LgcColReader {
                      , A.CLEAN_DONE_YN, A.DATA_TYPE, A.DATA_LEN, A.DATA_SCALE
                      , %s TYPE_TEXT
                      , A.NULL_YN, A.PK_SEQ, A.TYPE_SRC, A.PROC_STAT, A.SPLIT_DONE_YN, A.PROP_LOGICAL, A.PROP_PHYS
-                     , A.PLACEHOLDER_YN, A.EXCL_CAND_YN, A.EXCL_RSN, A.MEMO, A.LOAD_ID%s
+                     , A.PLACEHOLDER_YN, A.EXCL_CAND_YN, A.EXCL_RSN, A.MEMO, A.LOAD_ID, A.REG_TGT_YN%s
                      , M.RULE_ID MAP_RULE_ID, M.COL_ID MAP_COL_ID, M.RULE_STAT MAP_STAT, C.COLUMN_NAME DICT_NAME, C.PHYS_NAME DICT_PHYS
                 FROM   TB_MDM_LGC_COL A
                 LEFT JOIN %s M ON M.LGC_COL_ID = A.LGC_COL_ID
@@ -389,6 +411,7 @@ public class LgcColReader {
             m.put("exclRsn", rs.getString("EXCL_RSN"));
             m.put("memo", rs.getString("MEMO"));
             m.put("loadId", rs.getLong("LOAD_ID"));
+            m.put("regTarget", "Y".equals(rs.getString("REG_TGT_YN")));
             // 사전 맵핑(TB_MDM_COL_MAP_RULE) — 없으면 모두 null
             m.put("colId", rs.getObject("MAP_COL_ID", Long.class));
             m.put("colName", rs.getString("DICT_NAME"));

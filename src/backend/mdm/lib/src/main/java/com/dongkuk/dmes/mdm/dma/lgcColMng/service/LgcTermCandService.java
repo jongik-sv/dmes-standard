@@ -1,0 +1,767 @@
+package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
+
+import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
+
+import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandSearchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColBatchRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCompoundRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcRefUploadRequest;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.infer.LgcInferService;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.infer.LgcInferStartRequest;
+import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
+import com.dongkuk.dmes.mdm.dma.naming.TermEntry;
+import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
+import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
+import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveRequest;
+import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveResult;
+import com.dongkuk.dmes.mdm.dma.termMng.service.TermMngService;
+import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 기존 컬럼 관리({@code lgcColMng}) 「② 용어 대상·내용 유추」 탭 OASIS 진입 서비스(설계 §8, 기능설계서 §4·§6.2, P2).
+ *
+ * <p>BPMN {@code services/dma/lgcColMng.bpmn} 의 용어 대상 분기({@code cand*}·{@code refUpload}·{@code compound*}·{@code infer*})와 1:1 이다.
+ * 읽기({@code candSearch}·{@code candView}·{@code compoundSuggest}·{@code inferStatus})와 확인 저장({@code candSave}, 담당자도 — 기능설계서
+ * B-102·§7.3)은 서버 역할 검사가 없다. 나머지 쓰기는 표준 관리자만이다({@link MdmStdAdminGuard}).
+ *
+ * <p>용어 사전은 용어 관리 경로로만 바꾼다 — 별칭 {@link TermMngService#aliasOf}, 동의어 {@link TermMngService#synonymOf}, 새 용어·합성어
+ * {@link TermMngService#save}, 별칭 빼기 {@link TermMngService#removeAlias}. 등록·반려·되돌리기 뒤에는 그 대상에 걸린 기존 컬럼만 다시
+ * 분해한다({@link LgcCandCollector#resplit}).
+ *
+ * <p>LLM 유추는 {@link LgcInferService} 실행기가 OASIS 동작 밖에서 돈다(설계 §9.2). 여기서는 넣기·상태·멈춤만 넘긴다.
+ *
+ * <p><b>{@code @Transactional} 을 붙이지 않는다</b>(OASIS 이름 바인딩). 트랜잭션은 OASIS 가 동작 단위로 건다. {@code candRegister} 만 대상마다
+ * 새 트랜잭션(REQUIRES_NEW)을 열어 한 대상 실패가 다른 대상을 되돌리지 않게 한다({@code mapSaveBatch} 와 같다).
+ */
+@Service("lgcTermCandService")
+public class LgcTermCandService {
+
+    private static final Logger log = LoggerFactory.getLogger(LgcTermCandService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    static final int DEFAULT_PAGE_SIZE = 200;
+    static final int MAX_PAGE_SIZE = 1000;
+    static final int DEFAULT_COLLECT_CHUNK = 1000;
+    static final int MAX_COLLECT_CHUNK = 5000;
+    static final int SOURCE_LIMIT = 20;
+    static final int MAX_REF_ROWS = 5000;
+    static final double DEFAULT_MIN_RATIO = 0.7d;
+    static final int DEFAULT_MIN_ROWS = 3;
+    /** 등록 전 상태 — 확정 값 저장·보류를 받는다. */
+    static final Set<String> EDITABLE = Set.of(LgcCandRules.NEW, LgcCandRules.INFERRED, LgcCandRules.CONFIRMED, LgcCandRules.HOLD);
+
+    private final LgcTermCandStore store;
+    private final LgcCandCollector collector;
+    private final TermMngService termMngService;
+    private final MdmTermRepository termRepository;
+    private final LgcTokenSimilarity tokenSimilarity;
+    private final LgcInferService inferService;
+    private final MdmStdAdminGuard guard;
+    private final TransactionTemplate itemTx;
+
+    public LgcTermCandService(LgcTermCandStore store, LgcCandCollector collector, TermMngService termMngService,
+                              MdmTermRepository termRepository, LgcTokenSimilarity tokenSimilarity, LgcInferService inferService,
+                              MdmStdAdminGuard guard, PlatformTransactionManager transactionManager) {
+        this.store = store;
+        this.collector = collector;
+        this.termMngService = termMngService;
+        this.termRepository = termRepository;
+        this.tokenSimilarity = tokenSimilarity;
+        this.inferService = inferService;
+        this.guard = guard;
+        this.itemTx = new TransactionTemplate(transactionManager);
+        this.itemTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    // ── action: candCollect ───────────────────────────────────────────
+
+    /**
+     * 이미 분해한 행에서 용어 대상을 모은다(뒤늦게 모으기, 설계 §8.1 ①). 대상 = 정방향 분해에 숫자 아닌 모르는 낱말이 있고 걸린 대상이 하나도
+     * 없는 행, 행 ID 순 {@code chunkSize}(기본 1,000, 최대 5,000)행. 화면이 {@code done} 까지 반복 호출한다. {@code restart} 면 열린 대상의
+     * 연결을 모두 지우고 처음부터 다시 잇는다(대상 행·값은 남는다). 이미 이은 행은 다시 보지 않으므로 몇 번 불러도 같다.
+     */
+    public Map<String, Object> candCollect(LgcColBatchRequest request) {
+        guard.requireStdAdmin();
+        Integer size = request == null ? null : request.getChunkSize();
+        int chunk = size == null || size <= 0 ? DEFAULT_COLLECT_CHUNK : Math.min(size, MAX_COLLECT_CHUNK);
+        int cleared = 0;
+        if (request != null && Boolean.TRUE.equals(request.getRestart())) {
+            cleared = store.deleteAllOpenLinks();
+        }
+        List<LgcTermCandStore.RowSplit> rows = store.pendingCollect(chunk);
+        LgcCandCollector.Collected c = collector.link(rows);
+        int remaining = store.pendingCollectCount();
+        // 안전 — 낱말을 하나도 잇지 못한 묶음이면(분해 결과 모양이 어긋난 행) 더 돌지 않는다
+        boolean stuck = !rows.isEmpty() && c.linked() == 0;
+        log.info("[lgcColMng] candCollect — rows={} linked={} newCands={} remaining={} cleared={} stuck={}", rows.size(), c.linked(),
+                c.newCands(), remaining, cleared, stuck);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("processed", rows.size());
+        out.put("linked", c.linked());
+        out.put("newCands", c.newCands());
+        out.put("remaining", stuck ? 0 : remaining);
+        out.put("stuck", stuck ? remaining : 0);
+        out.put("done", remaining == 0 || stuck);
+        return out;
+    }
+
+    // ── action: candAdd ───────────────────────────────────────────────
+
+    /**
+     * 사람이 고른 낱말을 용어 대상으로 넣는다([용어 대상으로]). 이미 있는 대상은 그대로 두고, {@code lgcColIds} 가 오면 그 행에 잇는다.
+     * {@code added} = 새로 만든 대상 수, {@code linked} = 새로 이은 연결 수.
+     */
+    public Map<String, Object> candAdd(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        List<String> words = request == null || request.getWords() == null ? List.of()
+                : request.getWords().stream().map(LgcCandRules::wordOf).filter(Objects::nonNull).distinct().toList();
+        if (words.isEmpty()) {
+            throw invalid("용어 대상으로 넣을 낱말을 주세요");
+        }
+        LgcTermCandStore.Ensured e = store.ensureCands(words);
+        List<Long> rowIds = LgcCandRules.longs(request.getLgcColIds());
+        List<LgcTermCandStore.Link> links = new ArrayList<>();
+        for (String w : words) {
+            Long candId = e.ids().get(w.toUpperCase(java.util.Locale.ROOT));
+            rowIds.forEach(id -> links.add(new LgcTermCandStore.Link(candId, id, 0)));
+        }
+        int linked = store.insertLinks(links);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("added", e.created());
+        out.put("linked", linked);
+        out.put("candIds", words.stream().map(w -> e.ids().get(w.toUpperCase(java.util.Locale.ROOT))).toList());
+        return out;
+    }
+
+    // ── action: candSearch ────────────────────────────────────────────
+
+    /**
+     * 용어 대상 목록 한 쪽(기본 200, 걸린 행 많은 순) — 상태·검색어 조건, 상태별 수, 진행(남은 한글 낱말·용어 대기 행). 행마다 유추 값·확정
+     * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다.
+     */
+    public Map<String, Object> candSearch(LgcCandSearchRequest request) {
+        LgcCandSearchRequest req = request == null ? new LgcCandSearchRequest() : request;
+        String stat = LgcColReader.code(req.getStat());
+        if (stat != null && !LgcCandRules.STATS.contains(stat)) {
+            throw invalid("상태 조건이 올바르지 않습니다: " + stat);
+        }
+        String keyword = req.getKeyword() == null || req.getKeyword().isBlank() ? null : req.getKeyword().trim();
+        int pageSize = req.getPageSize() == null || req.getPageSize() <= 0 ? DEFAULT_PAGE_SIZE : Math.min(req.getPageSize(), MAX_PAGE_SIZE);
+        int page = req.getPage() == null || req.getPage() < 1 ? 1 : req.getPage();
+
+        List<Map<String, Object>> raw = store.page(stat, keyword, (page - 1) * pageSize, pageSize);
+        TermDictionary dict = raw.isEmpty() ? null : TermDictionaryLoader.load(termRepository);
+        Map<String, Long> candAbbrs = raw.isEmpty() ? Map.of() : store.openCandAbbrs();
+        List<Map<String, Object>> rows = new ArrayList<>(raw.size());
+        for (Map<String, Object> r : raw) {
+            Map<String, Object> ai = asMap(parseJson((String) r.get("aiJson")));
+            Map<String, Object> fix = asMap(parseJson((String) r.get("fixJson")));
+            Map<String, Object> m = new LinkedHashMap<>();
+            long candId = (Long) r.get("candId");
+            m.put("candId", candId);
+            m.put("word", r.get("word"));
+            m.put("stat", r.get("stat"));
+            m.put("srcColCnt", r.get("srcColCnt"));
+            m.put("srcRowCnt", r.get("srcRowCnt"));
+            m.put("srcDescCnt", r.get("srcDescCnt"));
+            m.put("aiTermName", ai == null ? null : ai.get("termName"));
+            m.put("aiAbbr", ai == null ? null : ai.get("engAbbr"));
+            m.put("aiAction", ai == null ? null : ai.get("action"));
+            m.put("aiConfidence", ai == null ? null : ai.get("confidence"));
+            m.put("fixAction", fix == null ? null : fix.get("action"));
+            m.put("fixTermName", fix == null ? null : fix.get("termName"));
+            m.put("fixAbbr", fix == null ? null : fix.get("engAbbr"));
+            m.put("termId", r.get("termId"));
+            m.put("inferErr", r.get("inferErr"));
+            m.put("memo", r.get("memo"));
+            m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes(effective(fix, ai), dict, candAbbrs, candId)
+                    : List.of());
+            rows.add(m);
+        }
+        Map<String, Integer> counts = store.statCounts(keyword);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", rows);
+        out.put("totalCount", stat == null ? counts.get("ALL") : counts.getOrDefault(stat, 0));
+        out.put("page", page);
+        out.put("pageSize", pageSize);
+        out.put("counts", counts);
+        out.put("progress", store.progress());
+        return out;
+    }
+
+    // ── action: candView ──────────────────────────────────────────────
+
+    /**
+     * 용어 대상 상세(기능설계서 §4.2) — 대상·유추 값·확정 값, 걸린 기존 컬럼(최대 20)과 수, KURE 비슷한 용어 5개({@code kure}, 인코더가 꺼지면 빈
+     * 목록이고 {@code kureEnabled=false}),
+     * 참고 사전의 같은 단어·유의어, 자동 검사(확정 값, 없으면 유추 값 기준).
+     */
+    public Map<String, Object> candView(LgcCandRequest request) {
+        LgcTermCandStore.Cand cand = requireCand(request == null ? null : request.getCandId());
+        Map<String, Object> ai = asMap(parseJson(cand.aiJson()));
+        Map<String, Object> fix = asMap(parseJson(cand.fixJson()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Object> c = new LinkedHashMap<>();
+        c.put("candId", cand.candId());
+        c.put("word", cand.word());
+        c.put("stat", cand.stat());
+        c.put("prevStat", cand.prevStat());
+        c.put("termId", cand.termId());
+        c.put("inferErr", cand.inferErr());
+        c.put("memo", cand.memo());
+        if (cand.termId() != null) {
+            termRepository.findById(cand.termId()).ifPresent(t -> {
+                c.put("termName", t.getTermName());
+                c.put("termAbbr", t.getEngAbbr());
+            });
+        }
+        out.put("cand", c);
+        out.put("ai", ai);
+        out.put("fix", fix);
+        out.put("sources", store.sources(cand.candId(), SOURCE_LIMIT));
+        out.putAll(store.sourceCounts(cand.candId()));
+        Map<String, Object> kure = kure(cand.word());
+        out.put("kure", kure.get("rows"));
+        out.put("kureEnabled", kure.get("encoderEnabled"));
+        out.put("kureModel", kure.get("model"));
+        out.put("refs", store.refsMatching(cand.word()));
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        out.put("checks", LgcCandRules.checks(effective(fix, ai), dict, store.openCandAbbrs(), cand.candId()));
+        return out;
+    }
+
+    /** KURE 비슷한 용어 5개 — {@link LgcTokenSimilarity}(용어 관리 2차 의미 추천과 같은 계산). 인코더가 꺼지면 빈 목록. */
+    private Map<String, Object> kure(String word) {
+        Map<String, Object> token = new LinkedHashMap<>();
+        token.put("seq", 1);
+        token.put("surface", word);
+        Map<String, Object> scored = tokenSimilarity.score(List.of(token));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (scored.get("tokens") instanceof List<?> l && !l.isEmpty() && l.get(0) instanceof Map<?, ?> t
+                && t.get("candidates") instanceof List<?> cands) {
+            for (Object o : cands) {
+                if (o instanceof Map<?, ?> m) {
+                    Map<String, Object> k = new LinkedHashMap<>();
+                    k.put("termId", m.get("termId"));
+                    k.put("termName", m.get("termName"));
+                    k.put("abbr", m.get("abbr"));
+                    k.put("score", m.get("score"));
+                    rows.add(k);
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", rows);
+        out.put("encoderEnabled", scored.get("encoderEnabled"));
+        out.put("model", scored.get("model"));
+        return out;
+    }
+
+    // ── action: candSave ──────────────────────────────────────────────
+
+    /**
+     * 확정 값 저장 → 확인함(기능설계서 B-102·B-103). 담당자도 한다(역할 검사 없음, §7.3). {@code accept} 면 유추 값을 그대로 확정 값으로 쓴다.
+     * 유추 값과 다른 칸은 {@code edited}(「사람 수정」)에 남는다. 등록 끝·반려 대상은 막는다. 검사가 걸려도 저장은 한다(등록에서 막는다).
+     */
+    public Map<String, Object> candSave(LgcCandRequest request) {
+        LgcCandRequest req = request == null ? new LgcCandRequest() : request;
+        LgcTermCandStore.Cand cand = requireCand(req.getCandId());
+        if (!EDITABLE.contains(cand.stat())) {
+            throw invalid("등록 끝·반려한 용어 대상은 확정 값을 바꿀 수 없습니다. 먼저 되돌리세요: " + cand.word());
+        }
+        Map<String, Object> ai = asMap(parseJson(cand.aiJson()));
+        Map<String, Object> raw;
+        if (Boolean.TRUE.equals(req.getAccept())) {
+            if (ai == null) {
+                throw invalid("유추 값이 없습니다: " + cand.word());
+            }
+            raw = ai;
+        } else {
+            raw = req.getFix();
+        }
+        Map<String, Object> fix = LgcCandRules.normalizeFix(raw);
+        fix.put("edited", LgcCandRules.editedFields(fix, ai));
+        fix.put("accepted", Boolean.TRUE.equals(req.getAccept()));
+        fix.put("at", Instant.now().toString());
+        store.saveFix(cand.candId(), toJson(fix));
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("candId", cand.candId());
+        out.put("stat", LgcCandRules.CONFIRMED);
+        out.put("fix", fix);
+        out.put("checks", LgcCandRules.checks(fix, dict, store.openCandAbbrs(), cand.candId()));
+        return out;
+    }
+
+    // ── action: candHold·candReject·candRelease ───────────────────────
+
+    /** 보류 — 등록 전 대상만. 사유는 메모. 그 전 상태는 되돌리기 때 쓴다. */
+    public Map<String, Object> candHold(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        List<Long> ids = requireIds(request);
+        int n = store.moveStat(ids, List.of(LgcCandRules.NEW, LgcCandRules.INFERRED, LgcCandRules.CONFIRMED), LgcCandRules.HOLD,
+                request.getMemo() == null || request.getMemo().isBlank() ? null : request.getMemo().trim(), true);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("changed", n);
+        return out;
+    }
+
+    /**
+     * 반려(용어 아님, 조치 {@code NOT_TERM}) — 등록 끝이 아닌 대상. 반려한 낱말은 분해 입력에서 빠진다. 걸린 기존 컬럼만 다시 분해한다.
+     */
+    public Map<String, Object> candReject(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        List<Long> ids = requireIds(request);
+        int n = store.moveStat(ids, EDITABLE, LgcCandRules.REJECTED, null, false);
+        LgcCandCollector.Resplit r = n == 0 ? new LgcCandCollector.Resplit(0, 0, 0, 0) : collector.resplit(store.linkedRowIds(ids));
+        log.info("[lgcColMng] candReject — cands={} rejected={} resplit={}", ids.size(), n, r.rows());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("changed", n);
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    /** 되돌리기 — 보류·반려 대상을 그 전 상태로. 반려를 풀면 걸린 기존 컬럼을 다시 분해한다(낱말이 다시 용어 대상이 된다). */
+    public Map<String, Object> candRelease(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        List<Long> ids = requireIds(request);
+        List<Long> rejected = ids.stream().map(store::find).flatMap(java.util.Optional::stream)
+                .filter(c -> LgcCandRules.REJECTED.equals(c.stat())).map(LgcTermCandStore.Cand::candId).toList();
+        int n = store.restorePrev(ids, List.of(LgcCandRules.HOLD, LgcCandRules.REJECTED));
+        LgcCandCollector.Resplit r = rejected.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0)
+                : collector.resplit(store.linkedRowIds(rejected));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("changed", n);
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    // ── action: candRegister ──────────────────────────────────────────
+
+    /**
+     * 확인함 대상을 용어 사전에 등록(설계 §8.1 ⑦) — 대상마다 새 트랜잭션. 조치별로 용어 관리 경로를 부른다: 별칭 {@code aliasOf}, 동의어
+     * {@code synonymOf}, 새 용어·합성어 {@code save}, 용어 아님은 반려. 막는 검사(XV-103~107)가 걸리면 그 대상만 실패한다. 등록 끝이 되면
+     * 걸린 기존 컬럼만 다시 분해한다.
+     *
+     * <ul>
+     *   <li>새 용어: 의미 번호는 확정 값 {@code senseNo}, 없으면 1. 낱말이 용어명과 다르면 낱말을 그 용어의 별칭으로 같이 넣는다(다시 분해가
+     *       그 낱말을 찾게).</li>
+     *   <li>합성어: 구성 용어는 구성 약어로 사전에서 찾는다. 정의가 비면 「구성 용어: 시트 + 수」.</li>
+     * </ul>
+     */
+    public Map<String, Object> candRegister(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        List<Long> ids = requireIds(request);
+        List<Map<String, Object>> results = new ArrayList<>(ids.size());
+        int ok = 0;
+        for (Long id : ids) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("candId", id);
+            try {
+                Map<String, Object> done = itemTx.execute(st -> registerOne(id));
+                r.putAll(done);
+                r.put("ok", true);
+                ok++;
+            } catch (RuntimeException e) {
+                r.put("ok", false);
+                r.put("termId", null);
+                r.put("message", e.getMessage());
+                r.put("code", LgcColMngService.errorCode(e));
+                r.put("resplit", 0);
+            }
+            results.add(r);
+        }
+        log.info("[lgcColMng] candRegister — cands={} ok={} fail={}", ids.size(), ok, ids.size() - ok);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("results", results);
+        out.put("okCount", ok);
+        out.put("failCount", ids.size() - ok);
+        return out;
+    }
+
+    private Map<String, Object> registerOne(long candId) {
+        LgcTermCandStore.Cand cand = requireCand(candId);
+        if (!LgcCandRules.CONFIRMED.equals(cand.stat())) {
+            throw invalid("확인함 상태인 용어 대상만 등록합니다(지금 " + cand.stat() + "): " + cand.word());
+        }
+        Map<String, Object> fix = asMap(parseJson(cand.fixJson()));
+        if (fix == null) {
+            throw invalid("확정 값이 없습니다: " + cand.word());
+        }
+        fix = LgcCandRules.normalizeFix(fix);
+        String action = (String) fix.get("action");
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (LgcCandRules.NOT_TERM.equals(action)) {
+            store.moveStat(List.of(candId), List.of(LgcCandRules.CONFIRMED), LgcCandRules.REJECTED, null, false);
+            out.put("termId", null);
+            out.put("message", "반려(용어 아님)");
+            out.put("resplit", collector.resplit(store.linkedRowIds(List.of(candId))).rows());
+            return out;
+        }
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        List<Map<String, Object>> checks = LgcCandRules.checks(fix, dict, store.openCandAbbrs(), candId);
+        if (LgcCandRules.blocked(checks)) {
+            throw invalid(LgcCandRules.failMessage(checks));
+        }
+        TermSaveResult saved = switch (action) {
+            case LgcCandRules.ALIAS -> termMngService.aliasOf((Long) fix.get("repTermId"), cand.word());
+            case LgcCandRules.SYNONYM -> termMngService.synonymOf((Long) fix.get("repTermId"), cand.word());
+            case LgcCandRules.NEW_TERM -> termMngService.save(newTermRequest(cand.word(), fix));
+            default -> termMngService.save(compoundRequest(cand.word(), (String) fix.get("termName"),
+                    partIds(castList(fix.get("partAbbrs")), dict), (String) fix.get("definition"), (Integer) fix.get("senseNo")));
+        };
+        if (!saved.isSaved() || saved.getTermId() == null) {
+            throw invalid("용어를 저장하지 못했습니다(영향 확인 필요): " + cand.word());
+        }
+        store.register(candId, saved.getTermId(), null);
+        LgcCandCollector.Resplit r = collector.resplit(store.linkedRowIds(List.of(candId)));
+        out.put("termId", saved.getTermId());
+        out.put("message", warningText(saved));
+        out.put("warnings", saved.getWarnings());
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    private static TermSaveRequest newTermRequest(String word, Map<String, Object> fix) {
+        TermSaveRequest r = new TermSaveRequest();
+        String termName = (String) fix.get("termName");
+        r.setTermName(termName);
+        r.setSenseNo(fix.get("senseNo") == null ? 1 : (Integer) fix.get("senseNo"));
+        r.setDefinition((String) fix.get("definition"));
+        r.setEngName((String) fix.get("engName"));
+        r.setEngAbbr((String) fix.get("engAbbr"));
+        if (!TermSurfaces.key(word).equals(TermSurfaces.key(termName)) && !word.contains(",")) {
+            r.setAliases(word);
+        }
+        return r;
+    }
+
+    private static TermSaveRequest compoundRequest(String word, String termName, List<TermEntry> parts, String definition, Integer senseNo) {
+        TermSaveRequest r = new TermSaveRequest();
+        r.setTermName(termName);
+        r.setSenseNo(senseNo == null ? 1 : senseNo);
+        r.setDefinition(definition == null || definition.isBlank()
+                ? "구성 용어: " + parts.stream().map(TermEntry::termName).collect(Collectors.joining(" + ")) : definition);
+        r.setPartIds(parts.stream().map(t -> String.valueOf(t.termId())).collect(Collectors.joining(",")));
+        if (word != null && !TermSurfaces.key(word).equals(TermSurfaces.key(termName)) && !word.contains(",")) {
+            r.setAliases(word);
+        }
+        return r;
+    }
+
+    private static List<TermEntry> partIds(List<String> abbrs, TermDictionary dict) {
+        List<TermEntry> out = new ArrayList<>();
+        for (String a : abbrs) {
+            TermEntry t = dict.byAbbr(a);
+            if (t == null) {
+                throw invalid("사전에 없는 구성 약어: " + a);
+            }
+            out.add(t);
+        }
+        return out;
+    }
+
+    private static String warningText(TermSaveResult saved) {
+        List<String> all = new ArrayList<>(saved.getWarnings() == null ? List.of() : saved.getWarnings());
+        if (saved.getSynonymWarnings() != null) {
+            all.addAll(saved.getSynonymWarnings());
+        }
+        return all.isEmpty() ? null : String.join(" ", all);
+    }
+
+    // ── action: candAliasQuick·candAliasCancel ────────────────────────
+
+    /**
+     * [별칭으로 등록](KURE 행, 설계 §8.1 ③) — 확인 단계 없이 낱말을 용어 {@code termId} 의 별칭으로 더하고 대상을 등록 끝으로 둔다(어느 상태에서든,
+     * 등록 끝 빼고). 확정 값에 「별칭·대표 용어」를 남긴다(등록 취소가 본다). 걸린 기존 컬럼을 다시 분해한다.
+     */
+    public Map<String, Object> candAliasQuick(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        LgcCandRequest req = request == null ? new LgcCandRequest() : request;
+        LgcTermCandStore.Cand cand = requireCand(req.getCandId());
+        if (LgcCandRules.REGISTERED.equals(cand.stat())) {
+            throw invalid("이미 등록한 용어 대상입니다: " + cand.word());
+        }
+        if (req.getTermId() == null) {
+            throw invalid("별칭을 더할 용어를 고르세요");
+        }
+        TermSaveResult saved = termMngService.aliasOf(req.getTermId(), cand.word());
+        Map<String, Object> fix = new LinkedHashMap<>();
+        fix.put("action", LgcCandRules.ALIAS);
+        fix.put("repTermId", req.getTermId());
+        fix.put("quick", true);
+        fix.put("at", Instant.now().toString());
+        store.register(cand.candId(), req.getTermId(), toJson(fix));
+        LgcCandCollector.Resplit r = collector.resplit(store.linkedRowIds(List.of(cand.candId())));
+        log.info("[lgcColMng] candAliasQuick — candId={} word={} termId={} resplit={}", cand.candId(), cand.word(), req.getTermId(), r.rows());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("candId", cand.candId());
+        out.put("termId", req.getTermId());
+        out.put("warnings", saved.getWarnings());
+        out.put("synonymWarnings", saved.getSynonymWarnings());
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    /**
+     * [등록 취소](설계 §8.1 ③) — 별칭으로 등록한 대상만. 그 용어 별칭에서 낱말을 빼고({@link TermMngService#removeAlias}) 대상을 그 전 상태로
+     * 되돌린 뒤 걸린 기존 컬럼을 다시 분해한다.
+     */
+    public Map<String, Object> candAliasCancel(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        LgcTermCandStore.Cand cand = requireCand(request == null ? null : request.getCandId());
+        Map<String, Object> fix = asMap(parseJson(cand.fixJson()));
+        if (!LgcCandRules.REGISTERED.equals(cand.stat()) || cand.termId() == null || fix == null
+                || !LgcCandRules.ALIAS.equals(fix.get("action"))) {
+            throw invalid("별칭으로 등록한 용어 대상만 등록 취소할 수 있습니다: " + cand.word());
+        }
+        TermSaveResult removed = termMngService.removeAlias(cand.termId(), cand.word());
+        if (Boolean.TRUE.equals(fix.get("quick"))) {
+            store.clearFix(cand.candId()); // [별칭으로 등록]이 넣은 값 — 사람 확정 값이 아니다
+        }
+        store.restorePrev(List.of(cand.candId()), List.of(LgcCandRules.REGISTERED));
+        LgcCandCollector.Resplit r = collector.resplit(store.linkedRowIds(List.of(cand.candId())));
+        LgcTermCandStore.Cand after = store.find(cand.candId()).orElse(cand);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("candId", cand.candId());
+        out.put("stat", after.stat());
+        out.put("warnings", removed.getWarnings());
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    // ── action: refUpload ─────────────────────────────────────────────
+
+    /**
+     * 참고 단어 사전 올리기(기능설계서 B-106) — 첫 묶음({@code first})이 그 출처의 행을 지우고, 묶음마다 행을 더한다. 단어가 빈 행은 건너뛴다.
+     * 참고 자료일 뿐이다(분해·등록·약어 판단에 쓰지 않음, 설계 §2).
+     */
+    public Map<String, Object> refUpload(LgcRefUploadRequest request) {
+        guard.requireStdAdmin();
+        LgcRefUploadRequest req = request == null ? new LgcRefUploadRequest() : request;
+        String src = req.getSrcName() == null || req.getSrcName().isBlank() ? null : req.getSrcName().trim();
+        if (src == null) {
+            throw invalid("참고 사전 출처 이름을 주세요");
+        }
+        List<Map<String, Object>> rawRows = req.getRows() == null ? List.of() : req.getRows();
+        if (rawRows.size() > MAX_REF_ROWS) {
+            throw invalid("한 번에 " + MAX_REF_ROWS + "행까지 올릴 수 있습니다: " + rawRows.size());
+        }
+        int deleted = Boolean.TRUE.equals(req.getFirst()) ? store.deleteRefs(src) : 0;
+        List<Map<String, String>> rows = new ArrayList<>();
+        int skipped = 0;
+        for (Map<String, Object> r : rawRows) {
+            Map<String, String> m = LgcCandRules.refRow(r);
+            if (m == null) {
+                skipped++;
+            } else {
+                rows.add(m);
+            }
+        }
+        int inserted = store.insertRefs(src, rows);
+        boolean last = Boolean.TRUE.equals(req.getLast());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("srcName", src);
+        out.put("deleted", deleted);
+        out.put("inserted", inserted);
+        out.put("skipped", skipped);
+        out.put("total", store.countRefs(src));
+        out.put("done", last);
+        return out;
+    }
+
+    // ── action: compoundSuggest·compoundAdd ───────────────────────────
+
+    /** 추천 합성어(설계 §8.2) — 열린 용어 대상 낱말이 걸린 기존 컬럼에서 그때그때 계산한다({@link LgcCandRules#compoundSuggest}). */
+    public Map<String, Object> compoundSuggest(LgcCompoundRequest request) {
+        double ratio = request == null || request.getMinRatio() == null ? DEFAULT_MIN_RATIO
+                : Math.max(0d, Math.min(1d, request.getMinRatio()));
+        int minRows = request == null || request.getMinRows() == null || request.getMinRows() < 1 ? DEFAULT_MIN_ROWS : request.getMinRows();
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        List<Map<String, Object>> rows = LgcCandRules.compoundSuggest(store.openSrcRows(), dict, ratio, minRows);
+        for (Map<String, Object> r : rows) {
+            store.findByWord((String) r.get("word")).ifPresent(c -> {
+                r.put("candId", c.candId());
+                r.put("candStat", c.stat());
+            });
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", rows);
+        out.put("minRatio", ratio);
+        out.put("minRows", minRows);
+        return out;
+    }
+
+    /**
+     * 합성어 직접 추가(설계 §8.2) — 용어명과 약어 묶음만 넣으면 구성 용어를 약어로 찾아 합성어로 저장한다({@code termMng} 합성어 저장, D-172).
+     * 그 낱말이 다른 용어의 별칭이면 거기서 뺀다. 같은 낱말의 용어 대상이 있으면 등록 끝으로 둔다. 다듬은 설명에 그 낱말이 든 행을 다시
+     * 분해한다.
+     */
+    public Map<String, Object> compoundAdd(LgcCompoundRequest request) {
+        guard.requireStdAdmin();
+        LgcCompoundRequest req = request == null ? new LgcCompoundRequest() : request;
+        String termName = req.getTermName() == null || req.getTermName().isBlank() ? null : req.getTermName().trim();
+        if (termName == null) {
+            throw invalid("합성어 용어명을 주세요");
+        }
+        List<String> abbrs = LgcCandRules.partAbbrs(req.getAbbrGroup());
+        if (abbrs.size() < 2) {
+            throw invalid("약어 묶음은 조각이 2개 이상이어야 합니다: " + req.getAbbrGroup());
+        }
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        List<TermEntry> parts = partIds(abbrs, dict);
+        String key = TermSurfaces.key(termName);
+        List<Map<String, Object>> removedFrom = new ArrayList<>();
+        for (TermEntry t : dict.all()) {
+            if (TermDictionary.aliasWords(t).stream().anyMatch(a -> TermSurfaces.key(a).equals(key))) {
+                termMngService.removeAlias(t.termId(), termName);
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("termId", t.termId());
+                m.put("termName", t.termName());
+                removedFrom.add(m);
+            }
+        }
+        TermSaveResult saved = termMngService.save(compoundRequest(null, termName, parts, req.getDefinition(), null));
+        if (!saved.isSaved() || saved.getTermId() == null) {
+            throw invalid("합성어를 저장하지 못했습니다: " + termName);
+        }
+        Long candId = store.findByWord(termName).filter(c -> !LgcCandRules.REGISTERED.equals(c.stat())).map(c -> {
+            Map<String, Object> fix = new LinkedHashMap<>();
+            fix.put("action", LgcCandRules.COMPOUND);
+            fix.put("termName", termName);
+            fix.put("partAbbrs", abbrs);
+            fix.put("at", Instant.now().toString());
+            store.register(c.candId(), saved.getTermId(), toJson(fix));
+            return c.candId();
+        }).orElse(null);
+        List<Long> rowIds = new ArrayList<>(store.idsContaining(termName));
+        if (candId != null) {
+            rowIds.addAll(store.linkedRowIds(List.of(candId)));
+        }
+        LgcCandCollector.Resplit r = collector.resplit(rowIds.stream().distinct().toList());
+        log.info("[lgcColMng] compoundAdd — termName={} abbr={} termId={} removedFrom={} resplit={}", termName, String.join("_", abbrs),
+                saved.getTermId(), removedFrom.size(), r.rows());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("termId", saved.getTermId());
+        out.put("abbr", String.join("_", abbrs));
+        out.put("parts", parts.stream().map(t -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("termId", t.termId());
+            m.put("termName", t.termName());
+            m.put("abbr", t.engAbbr());
+            return m;
+        }).toList());
+        out.put("removedAliasFrom", removedFrom);
+        out.put("candId", candId);
+        out.put("warnings", saved.getWarnings());
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    // ── action: inferStart·inferStatus·inferStop ──────────────────────
+
+    /** 유추 시작 — {@link LgcInferService#start} 로 넘긴다(표준 관리자, LLM 꺼짐이면 막음). */
+    public Map<String, Object> inferStart(LgcInferStartRequest request) {
+        guard.requireStdAdmin();
+        return inferService.start(request);
+    }
+
+    /** 유추 진행 — {@link LgcInferService#status}. 읽기라 담당자도 본다. */
+    public Map<String, Object> inferStatus(LgcCandRequest request) {
+        return inferService.status();
+    }
+
+    /** 유추 멈춤 — {@link LgcInferService#stop}(표준 관리자). */
+    public Map<String, Object> inferStop(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        return inferService.stop();
+    }
+
+    // ── 공통 ─────────────────────────────────────────────────────────
+
+    private LgcTermCandStore.Cand requireCand(Long candId) {
+        if (candId == null) {
+            throw invalid("용어 대상을 고르세요");
+        }
+        return store.find(candId).orElseThrow(() -> invalid("용어 대상을 찾을 수 없습니다: " + candId));
+    }
+
+    private static List<Long> requireIds(LgcCandRequest request) {
+        List<Long> ids = request == null ? List.of() : LgcCandRules.longs(request.getCandIds());
+        if (ids.isEmpty() && request != null && request.getCandId() != null) {
+            ids = List.of(request.getCandId());
+        }
+        if (ids.isEmpty()) {
+            throw invalid("용어 대상을 고르세요");
+        }
+        return ids;
+    }
+
+    /** 검사에 쓰는 값 — 확정 값, 없으면 유추 값(다듬어서). 둘 다 없거나 조치가 없으면 null. */
+    static Map<String, Object> effective(Map<String, Object> fix, Map<String, Object> ai) {
+        Map<String, Object> v = fix != null ? fix : ai;
+        if (v == null || v.get("action") == null) {
+            return null;
+        }
+        try {
+            return LgcCandRules.normalizeFix(v);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static List<String> failedCodes(Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, long candId) {
+        if (v == null || dict == null) {
+            return List.of();
+        }
+        return LgcCandRules.checks(v, dict, candAbbrs, candId).stream().filter(c -> !Boolean.TRUE.equals(c.get("ok")))
+                .map(c -> (String) c.get("code")).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> castList(Object v) {
+        return v instanceof List<?> l ? (List<String>) l : List.of();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> asMap(Object v) {
+        return v instanceof Map<?, ?> m ? (Map<String, Object>) m : null;
+    }
+
+    static String toJson(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("JSON 변환 실패", e);
+        }
+    }
+
+    static Object parseJson(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return JSON.readValue(json, Object.class);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+}

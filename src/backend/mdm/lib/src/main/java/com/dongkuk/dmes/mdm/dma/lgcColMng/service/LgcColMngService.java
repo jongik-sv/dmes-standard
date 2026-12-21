@@ -63,7 +63,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>컬럼 사전({@code TB_MDM_COLUMN})에는 기존 컬럼 정보를 쓰지 않는다(설계 §2). 사람이 고른 맵핑({@code mapSave})이 새 사전 컬럼을 만들 때만
  * {@link ColumnMngService#save} 를 그대로 불러 논리명·물리명만 넣는다. 기존 → 사전 연결은 맵핑 규칙({@code TB_MDM_COL_MAP_RULE})만 갖는다.
- * 용어 대상({@code TB_MDM_TERM_CAND})은 만들지 않는다 — P2 몫이다.
+ * 분해({@code split}·{@code editClean})가 끝나면 모르는 낱말을 용어 대상({@code TB_MDM_TERM_CAND})으로 모은다({@link LgcCandCollector}, P2).
+ * 반려한 낱말(용어 아님)은 분해 입력에서 뺀다. 용어 대상 동작은 {@code lgcTermCandService} 가 맡는다.
  */
 @Service("lgcColMngService")
 public class LgcColMngService {
@@ -88,18 +89,20 @@ public class LgcColMngService {
     private final MdmStdAdminGuard guard;
     private final ColumnMngService columnMngService;
     private final LgcTokenSimilarity tokenSimilarity;
+    private final LgcCandCollector candCollector;
     /** {@code mapSaveBatch} 항목마다 따로 여는 트랜잭션 — OASIS 동작 트랜잭션과 떼어 한 항목 실패가 다른 항목을 되돌리지 않게 한다. */
     private final TransactionTemplate itemTx;
 
     public LgcColMngService(LgcColReader reader, LgcColWriter writer, MdmTermRepository termRepository, MdmStdAdminGuard guard,
                             ColumnMngService columnMngService, LgcTokenSimilarity tokenSimilarity,
-                            PlatformTransactionManager transactionManager) {
+                            LgcCandCollector candCollector, PlatformTransactionManager transactionManager) {
         this.reader = reader;
         this.writer = writer;
         this.termRepository = termRepository;
         this.guard = guard;
         this.columnMngService = columnMngService;
         this.tokenSimilarity = tokenSimilarity;
+        this.candCollector = candCollector;
         this.itemTx = new TransactionTemplate(transactionManager);
         this.itemTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -252,6 +255,8 @@ public class LgcColMngService {
                 }
             }
         }
+        int tgt = (int) rows.stream().filter(r -> Boolean.TRUE.equals(r.get("regTarget"))).count();
+        out.put("regTarget", tgt == 0 ? "N" : tgt == rows.size() ? "Y" : "PART");
         out.put("tableCnt", rows.size());
         out.put("descCnt", descs.stream().filter(d -> d.get("cleanCmt") != null || d.get("comments") != null).count());
         out.put("groupStat", groupStat);
@@ -260,6 +265,7 @@ public class LgcColMngService {
         out.put("rep", rep);
         out.put("descs", descs);
         out.put("refs", reader.refsOf(words));
+        out.put("candWords", candWords(descs));
         out.put("nextAction", nextAction(groupStat, unknown));
         String phys = (String) rep.get("propPhys");
         boolean placeholder = Boolean.TRUE.equals(rep.get("placeholder")) || (phys != null && phys.contains(NamingRules.PLACEHOLDER));
@@ -335,6 +341,39 @@ public class LgcColMngService {
         d.put("placeholder", withSplit.get("placeholder"));
         d.put("split", parseJson((String) withSplit.get("splitJson")));
         return d;
+    }
+
+    /**
+     * 상세 설명 묶음의 분해 낱말 중 용어 대상이 있는 낱말 — {@code [{word, candId, candStat}]}(낱말 첫 등장 순). 분해 칩에서 「용어 대상」 표시와
+     * 대상 탭 이동에 쓴다.
+     */
+    private List<Map<String, Object>> candWords(List<Map<String, Object>> descs) {
+        Map<String, Map<String, Object>> tokens = new LinkedHashMap<>();
+        for (Map<String, Object> d : descs) {
+            if (d.get("split") instanceof Map<?, ?> m && m.get("tokens") instanceof List<?> list) {
+                for (Object o : list) {
+                    if (o instanceof Map<?, ?> t && t.get("surface") != null && !Boolean.TRUE.equals(t.get("numeric"))) {
+                        String w = t.get("surface").toString();
+                        Map<String, Object> tm = new LinkedHashMap<>();
+                        tm.put("surface", w);
+                        tokens.putIfAbsent(w.toUpperCase(Locale.ROOT), tm);
+                    }
+                }
+            }
+        }
+        List<Map<String, Object>> list = new ArrayList<>(tokens.values());
+        candCollector.markCands(list);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> t : list) {
+            if (t.get("candId") != null) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("word", t.get("surface"));
+                m.put("candId", t.get("candId"));
+                m.put("candStat", t.get("candStat"));
+                out.add(m);
+            }
+        }
+        return out;
     }
 
     /** D-006 다음 할 일 한 줄. */
@@ -463,7 +502,8 @@ public class LgcColMngService {
     /**
      * 용어 대조(분해) 배치(설계 §7.2) — 다듬은 설명 종류 {@code chunkSize}(기본 500)개를 {@link ColumnNameComposer#forward} 로 분해해 그 설명의
      * 행 모두에 쓴다. 설명이 없으면(다듬은 결과가 비어도) 기존 컬럼명을 역분해한 가안이다. 모르는 낱말이 있으면 용어 대기, 없으면 분해 끝.
-     * 다듬기가 안 끝난 행은 대상이 아니다({@code notCleaned}). 컬럼 사전·용어 대상은 만들지 않는다(P1). LLM 은 쓰지 않는다.
+     * 다듬기가 안 끝난 행은 대상이 아니다({@code notCleaned}). 모르는 낱말은 용어 대상으로 모으고 걸린 컬럼을 잇는다({@code newCands} = 새 대상 수,
+     * 설계 §8.1 ①). 반려한 낱말은 분해 입력에서 뺀다. 컬럼 사전은 만들지 않는다. LLM 은 쓰지 않는다.
      */
     public Map<String, Object> split(LgcColBatchRequest request) {
         guard.requireStdAdmin();
@@ -474,11 +514,13 @@ public class LgcColMngService {
         List<LgcColWriter.SplitUnit> units = writer.pendingSplitUnits(chunk);
         int termWaitRows = 0;
         int splitRows = 0;
+        int newCands = 0;
         if (!units.isEmpty()) {
             ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
+            List<String> drop = candCollector.rejectedWords();
             List<LgcColWriter.SplitApplied> applied = new ArrayList<>(units.size());
             for (LgcColWriter.SplitUnit u : units) {
-                LgcSplitResult r = compose(composer, u.cleanCmt(), u.columnName());
+                LgcSplitResult r = compose(composer, u.cleanCmt(), u.columnName(), drop);
                 applied.add(new LgcColWriter.SplitApplied(u, r, toJson(r.json())));
             }
             int[] counts = writer.applySplit(applied);
@@ -489,6 +531,8 @@ public class LgcColMngService {
                     splitRows += counts[i];
                 }
             }
+            newCands = candCollector.relinkCleanCmts(units.stream().map(LgcColWriter.SplitUnit::cleanCmt)
+                    .filter(Objects::nonNull).distinct().toList()).newCands();
         }
         int remaining = writer.pendingSplitUnitCount();
         int notCleaned = writer.notCleanedForSplit();
@@ -498,7 +542,7 @@ public class LgcColMngService {
         out.put("processed", units.size());
         out.put("termWaitRows", termWaitRows);
         out.put("splitRows", splitRows);
-        out.put("newCands", 0);
+        out.put("newCands", newCands);
         out.put("remaining", remaining);
         out.put("notCleaned", notCleaned);
         out.put("done", remaining == 0);
@@ -507,8 +551,17 @@ public class LgcColMngService {
 
     /** 설명이 있으면 정방향, 없거나 분해 토큰이 없으면 기존 컬럼명 역분해. */
     static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName) {
-        if (cleanCmt != null && !cleanCmt.isBlank()) {
-            NameComposition c = composer.forward(cleanCmt, ComposeOptions.migration(java.util.Map.of()));
+        return compose(composer, cleanCmt, columnName, List.of());
+    }
+
+    /**
+     * {@link #compose(ColumnNameComposer, String, String)} 에 반려한 낱말 빼기를 더한 것 — 반려 낱말(용어 아님)은 분해 입력에서 뺀다
+     * ({@link LgcCandRules#dropWords}, 설계 §8.1 ⑦). 다 빠지면 역분해다.
+     */
+    static LgcSplitResult compose(ColumnNameComposer composer, String cleanCmt, String columnName, List<String> drop) {
+        String input = LgcCandRules.dropWords(cleanCmt, drop);
+        if (input != null && !input.isBlank()) {
+            NameComposition c = composer.forward(input, ComposeOptions.migration(java.util.Map.of()));
             if (!c.tokens().isEmpty()) {
                 return LgcSplitResult.of(c);
             }
@@ -544,12 +597,13 @@ public class LgcColMngService {
             updated = writer.setEditedClean(ids, v);
         }
         ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
+        List<String> drop = candCollector.rejectedWords();
         Map<String, LgcSplitResult> cache = new HashMap<>();
         int termWaitRows = 0;
         int splitRows = 0;
         for (LgcColWriter.EditTarget t : writer.editTargets(ids)) {
             String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName()));
+            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName(), drop));
             writer.applySplitToRow(t.lgcColId(), r, toJson(r.json()));
             if (r.placeholder()) {
                 termWaitRows++;
@@ -557,8 +611,10 @@ public class LgcColMngService {
                 splitRows++;
             }
         }
+        int newCands = candCollector.relink(ids).newCands();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("updated", updated);
+        out.put("newCands", newCands);
         out.put("termWaitRows", termWaitRows);
         out.put("splitRows", splitRows);
         out.put("rows", afterEdit(writer.editTargets(ids), cache));
@@ -650,6 +706,19 @@ public class LgcColMngService {
         out.put("columnName", columnName);
         out.put("cleanCmt", group.get("cleanCmt"));
         out.putAll(tokenSimilarity.score(tokens instanceof List<?> l ? l : List.of()));
+        if (out.get("tokens") instanceof List<?> scored) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> marked = (List<Map<String, Object>>) scored;
+            // 숫자 낱말 표시는 분해 결과에서 옮긴다 — 용어 대상 표시는 숫자를 보지 않는다
+            if (tokens instanceof List<?> src) {
+                for (int i = 0; i < marked.size() && i < src.size(); i++) {
+                    if (src.get(i) instanceof Map<?, ?> t) {
+                        marked.get(i).putIfAbsent("numeric", Boolean.TRUE.equals(t.get("numeric")));
+                    }
+                }
+            }
+            candCollector.markCands(marked);
+        }
         return out;
     }
 

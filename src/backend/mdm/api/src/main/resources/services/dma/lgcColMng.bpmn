@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_lgcColMng" targetNamespace="http://bpmn.io/schema/bpmn" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
   <bpmn:process id="lgcColMng" name="기존 컬럼 관리" isExecutable="true">
-    <bpmn:documentation>lgcColMng — 기존 컬럼 관리 「① 기존 컬럼」·「③ 컬럼 사전 대응」 탭(P1·P3 사람 맵핑). To-Be only 신규 화면.
-정본: docs/mdm/screens/lgcColMng/lgcColMng_기능설계서.md §6.2, 설계 docs/superpowers/specs/2026-12-21-legacy-column-migration-design.md §5~§7·§12.1
+    <bpmn:documentation>lgcColMng — 기존 컬럼 관리 「① 기존 컬럼」·「② 용어 대상·내용 유추」·「③ 컬럼 사전 대응」 탭(P1·P2·P3 사람 맵핑). To-Be only 신규 화면.
+정본: docs/mdm/screens/lgcColMng/lgcColMng_기능설계서.md §6.2, 설계 docs/superpowers/specs/2026-12-21-legacy-column-migration-design.md §5~§9·§12.1
 
 action=search -&gt; searchTask (lgcColMngService.search) READ
 action=tables -&gt; tablesTask (lgcColMngService.tables) READ
@@ -22,7 +22,24 @@ action=targetAdd -&gt; targetAddTask (lgcColMngService.targetAdd) EDIT — 서�
 action=targetRemove -&gt; targetRemoveTask (lgcColMngService.targetRemove) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
 action=mapSave -&gt; mapSaveTask (lgcColMngService.mapSave) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
 action=mapSaveBatch -&gt; mapSaveBatchTask (lgcColMngService.mapSaveBatch) EDIT — 항목마다 새 트랜잭션, 서버가 MDM_STD_ADMIN 역할을 다시 본다
-action=mapCancel -&gt; mapCancelTask (lgcColMngService.mapCancel) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다</bpmn:documentation>
+action=mapCancel -&gt; mapCancelTask (lgcColMngService.mapCancel) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=candCollect -&gt; candCollectTask (lgcTermCandService.candCollect) EDIT — 이미 분해한 행에서 모르는 낱말을 용어 대상으로 모음(chunkSize·restart → processed·linked·newCands·remaining·done)
+action=candAdd -&gt; candAddTask (lgcTermCandService.candAdd) EDIT — 낱말을 용어 대상으로 넣고 고른 기존 컬럼에 이음(added·linked·candIds)
+action=candSearch -&gt; candSearchTask (lgcTermCandService.candSearch) READ — 상태·검색어, 걸린 행 많은 순(rows·totalCount·counts·progress)
+action=candView -&gt; candViewTask (lgcTermCandService.candView) READ — 대상·유추 값·확정 값·걸린 컬럼·KURE·참고 사전·자동 검사
+action=candSave -&gt; candSaveTask (lgcTermCandService.candSave) CONFIRM_SAVE — 담당자도(역할 검사 없음), 확인함으로
+action=candHold -&gt; candHoldTask (lgcTermCandService.candHold) EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다
+action=candReject -&gt; candRejectTask (lgcTermCandService.candReject) EDIT — 용어 아님, 걸린 컬럼 다시 분해
+action=candRelease -&gt; candReleaseTask (lgcTermCandService.candRelease) EDIT — 보류·반려를 그 전 상태로
+action=candRegister -&gt; candRegisterTask (lgcTermCandService.candRegister) EDIT — 대상마다 새 트랜잭션, 조치별 용어 관리 경로, 걸린 컬럼 다시 분해
+action=candAliasQuick -&gt; candAliasQuickTask (lgcTermCandService.candAliasQuick) EDIT — KURE 행 [별칭으로 등록], 확인 단계 없음
+action=candAliasCancel -&gt; candAliasCancelTask (lgcTermCandService.candAliasCancel) EDIT — 용어 별칭에서 빼고 그 전 상태로
+action=refUpload -&gt; refUploadTask (lgcTermCandService.refUpload) EDIT — 첫 묶음이 그 출처 행을 지우고 다시 넣음
+action=compoundSuggest -&gt; compoundSuggestTask (lgcTermCandService.compoundSuggest) READ(편집 권한) — 걸린 컬럼명 약어 묶음으로 계산
+action=compoundAdd -&gt; compoundAddTask (lgcTermCandService.compoundAdd) EDIT — 약어 묶음으로 구성 용어를 찾아 합성어 저장, 다시 분해
+action=inferStart -&gt; inferStartTask (lgcTermCandService.inferStart) LLM — 유추 실행기에 넣고 바로 끝남(설계 §9.2)
+action=inferStatus -&gt; inferStatusTask (lgcTermCandService.inferStatus) READ — 실행기 진행(메모리)
+action=inferStop -&gt; inferStopTask (lgcTermCandService.inferStop) LLM — 남은 줄을 비움</bpmn:documentation>
     <bpmn:startEvent id="start" name="시작">
       <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
     </bpmn:startEvent>
@@ -52,6 +69,23 @@ action=mapCancel -&gt; mapCancelTask (lgcColMngService.mapCancel) EDIT — 서�
       <bpmn:outgoing>flow_mapSave</bpmn:outgoing>
       <bpmn:outgoing>flow_mapSaveBatch</bpmn:outgoing>
       <bpmn:outgoing>flow_mapCancel</bpmn:outgoing>
+      <bpmn:outgoing>flow_candCollect</bpmn:outgoing>
+      <bpmn:outgoing>flow_candAdd</bpmn:outgoing>
+      <bpmn:outgoing>flow_candSearch</bpmn:outgoing>
+      <bpmn:outgoing>flow_candView</bpmn:outgoing>
+      <bpmn:outgoing>flow_candSave</bpmn:outgoing>
+      <bpmn:outgoing>flow_candHold</bpmn:outgoing>
+      <bpmn:outgoing>flow_candReject</bpmn:outgoing>
+      <bpmn:outgoing>flow_candRelease</bpmn:outgoing>
+      <bpmn:outgoing>flow_candRegister</bpmn:outgoing>
+      <bpmn:outgoing>flow_candAliasQuick</bpmn:outgoing>
+      <bpmn:outgoing>flow_candAliasCancel</bpmn:outgoing>
+      <bpmn:outgoing>flow_refUpload</bpmn:outgoing>
+      <bpmn:outgoing>flow_compoundSuggest</bpmn:outgoing>
+      <bpmn:outgoing>flow_compoundAdd</bpmn:outgoing>
+      <bpmn:outgoing>flow_inferStart</bpmn:outgoing>
+      <bpmn:outgoing>flow_inferStatus</bpmn:outgoing>
+      <bpmn:outgoing>flow_inferStop</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:serviceTask id="searchTask" name="기존 컬럼 목록 조회" camunda:class="lgcColMngService">
       <bpmn:documentation>READ — COLUMN_NAME 묶음 한 쪽(200행)·상태별 수·테이블 묶음·마지막 적재 회차. 응답 result.rows/totalCount/stateCounts/rowStateCounts/tblGroups/lastLoads.</bpmn:documentation>
@@ -369,6 +403,295 @@ action=mapCancel -&gt; mapCancelTask (lgcColMngService.mapCancel) EDIT — 서�
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="flow_mapCancel" name="mapCancel" sourceRef="actionGateway" targetRef="mapCancelTask" />
     <bpmn:sequenceFlow id="flow_mapCancel_end" sourceRef="mapCancelTask" targetRef="end_mapCancel" />
+    <bpmn:serviceTask id="candCollectTask" name="용어 대상 모으기" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 이미 분해한 행에서 모르는 낱말을 용어 대상으로 모음(chunkSize·restart → processed·linked·newCands·remaining·done)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candCollect" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcColBatchRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candCollect</bpmn:incoming>
+      <bpmn:outgoing>flow_candCollect_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candCollect" name="용어 대상 모으기 완료">
+      <bpmn:incoming>flow_candCollect_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candCollect" name="candCollect" sourceRef="actionGateway" targetRef="candCollectTask" />
+    <bpmn:sequenceFlow id="flow_candCollect_end" sourceRef="candCollectTask" targetRef="end_candCollect" />
+    <bpmn:serviceTask id="candAddTask" name="용어 대상 직접 넣기" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 낱말을 용어 대상으로 넣고 고른 기존 컬럼에 이음(added·linked·candIds)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candAdd" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candAdd</bpmn:incoming>
+      <bpmn:outgoing>flow_candAdd_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candAdd" name="용어 대상 직접 넣기 완료">
+      <bpmn:incoming>flow_candAdd_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candAdd" name="candAdd" sourceRef="actionGateway" targetRef="candAddTask" />
+    <bpmn:sequenceFlow id="flow_candAdd_end" sourceRef="candAddTask" targetRef="end_candAdd" />
+    <bpmn:serviceTask id="candSearchTask" name="용어 대상 목록" camunda:class="lgcTermCandService">
+      <bpmn:documentation>READ — 상태·검색어, 걸린 행 많은 순(rows·totalCount·counts·progress)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candSearch" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandSearchRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candSearch</bpmn:incoming>
+      <bpmn:outgoing>flow_candSearch_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candSearch" name="용어 대상 목록 완료">
+      <bpmn:incoming>flow_candSearch_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candSearch" name="candSearch" sourceRef="actionGateway" targetRef="candSearchTask" />
+    <bpmn:sequenceFlow id="flow_candSearch_end" sourceRef="candSearchTask" targetRef="end_candSearch" />
+    <bpmn:serviceTask id="candViewTask" name="용어 대상 상세" camunda:class="lgcTermCandService">
+      <bpmn:documentation>READ — 대상·유추 값·확정 값·걸린 컬럼·KURE·참고 사전·자동 검사</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candView" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candView</bpmn:incoming>
+      <bpmn:outgoing>flow_candView_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candView" name="용어 대상 상세 완료">
+      <bpmn:incoming>flow_candView_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candView" name="candView" sourceRef="actionGateway" targetRef="candViewTask" />
+    <bpmn:sequenceFlow id="flow_candView_end" sourceRef="candViewTask" targetRef="end_candView" />
+    <bpmn:serviceTask id="candSaveTask" name="확정 값 저장" camunda:class="lgcTermCandService">
+      <bpmn:documentation>CONFIRM_SAVE — 담당자도(역할 검사 없음), 확인함으로</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candSave" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candSave</bpmn:incoming>
+      <bpmn:outgoing>flow_candSave_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candSave" name="확정 값 저장 완료">
+      <bpmn:incoming>flow_candSave_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candSave" name="candSave" sourceRef="actionGateway" targetRef="candSaveTask" />
+    <bpmn:sequenceFlow id="flow_candSave_end" sourceRef="candSaveTask" targetRef="end_candSave" />
+    <bpmn:serviceTask id="candHoldTask" name="용어 대상 보류" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 서버가 MDM_STD_ADMIN 역할을 다시 본다</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candHold" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candHold</bpmn:incoming>
+      <bpmn:outgoing>flow_candHold_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candHold" name="용어 대상 보류 완료">
+      <bpmn:incoming>flow_candHold_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candHold" name="candHold" sourceRef="actionGateway" targetRef="candHoldTask" />
+    <bpmn:sequenceFlow id="flow_candHold_end" sourceRef="candHoldTask" targetRef="end_candHold" />
+    <bpmn:serviceTask id="candRejectTask" name="용어 대상 반려" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 용어 아님, 걸린 컬럼 다시 분해</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candReject" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candReject</bpmn:incoming>
+      <bpmn:outgoing>flow_candReject_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candReject" name="용어 대상 반려 완료">
+      <bpmn:incoming>flow_candReject_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candReject" name="candReject" sourceRef="actionGateway" targetRef="candRejectTask" />
+    <bpmn:sequenceFlow id="flow_candReject_end" sourceRef="candRejectTask" targetRef="end_candReject" />
+    <bpmn:serviceTask id="candReleaseTask" name="용어 대상 되돌리기" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 보류·반려를 그 전 상태로</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candRelease" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candRelease</bpmn:incoming>
+      <bpmn:outgoing>flow_candRelease_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candRelease" name="용어 대상 되돌리기 완료">
+      <bpmn:incoming>flow_candRelease_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candRelease" name="candRelease" sourceRef="actionGateway" targetRef="candReleaseTask" />
+    <bpmn:sequenceFlow id="flow_candRelease_end" sourceRef="candReleaseTask" targetRef="end_candRelease" />
+    <bpmn:serviceTask id="candRegisterTask" name="용어 대상 등록" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 대상마다 새 트랜잭션, 조치별 용어 관리 경로, 걸린 컬럼 다시 분해</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candRegister" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candRegister</bpmn:incoming>
+      <bpmn:outgoing>flow_candRegister_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candRegister" name="용어 대상 등록 완료">
+      <bpmn:incoming>flow_candRegister_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candRegister" name="candRegister" sourceRef="actionGateway" targetRef="candRegisterTask" />
+    <bpmn:sequenceFlow id="flow_candRegister_end" sourceRef="candRegisterTask" targetRef="end_candRegister" />
+    <bpmn:serviceTask id="candAliasQuickTask" name="별칭으로 바로 등록" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — KURE 행 [별칭으로 등록], 확인 단계 없음</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candAliasQuick" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candAliasQuick</bpmn:incoming>
+      <bpmn:outgoing>flow_candAliasQuick_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candAliasQuick" name="별칭으로 바로 등록 완료">
+      <bpmn:incoming>flow_candAliasQuick_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candAliasQuick" name="candAliasQuick" sourceRef="actionGateway" targetRef="candAliasQuickTask" />
+    <bpmn:sequenceFlow id="flow_candAliasQuick_end" sourceRef="candAliasQuickTask" targetRef="end_candAliasQuick" />
+    <bpmn:serviceTask id="candAliasCancelTask" name="별칭 등록 취소" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 용어 별칭에서 빼고 그 전 상태로</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="candAliasCancel" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_candAliasCancel</bpmn:incoming>
+      <bpmn:outgoing>flow_candAliasCancel_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_candAliasCancel" name="별칭 등록 취소 완료">
+      <bpmn:incoming>flow_candAliasCancel_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_candAliasCancel" name="candAliasCancel" sourceRef="actionGateway" targetRef="candAliasCancelTask" />
+    <bpmn:sequenceFlow id="flow_candAliasCancel_end" sourceRef="candAliasCancelTask" targetRef="end_candAliasCancel" />
+    <bpmn:serviceTask id="refUploadTask" name="참고 사전 올리기" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 첫 묶음이 그 출처 행을 지우고 다시 넣음</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="refUpload" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcRefUploadRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_refUpload</bpmn:incoming>
+      <bpmn:outgoing>flow_refUpload_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_refUpload" name="참고 사전 올리기 완료">
+      <bpmn:incoming>flow_refUpload_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_refUpload" name="refUpload" sourceRef="actionGateway" targetRef="refUploadTask" />
+    <bpmn:sequenceFlow id="flow_refUpload_end" sourceRef="refUploadTask" targetRef="end_refUpload" />
+    <bpmn:serviceTask id="compoundSuggestTask" name="추천 합성어" camunda:class="lgcTermCandService">
+      <bpmn:documentation>READ(편집 권한) — 걸린 컬럼명 약어 묶음으로 계산</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="compoundSuggest" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCompoundRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_compoundSuggest</bpmn:incoming>
+      <bpmn:outgoing>flow_compoundSuggest_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_compoundSuggest" name="추천 합성어 완료">
+      <bpmn:incoming>flow_compoundSuggest_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_compoundSuggest" name="compoundSuggest" sourceRef="actionGateway" targetRef="compoundSuggestTask" />
+    <bpmn:sequenceFlow id="flow_compoundSuggest_end" sourceRef="compoundSuggestTask" targetRef="end_compoundSuggest" />
+    <bpmn:serviceTask id="compoundAddTask" name="합성어 직접 추가" camunda:class="lgcTermCandService">
+      <bpmn:documentation>EDIT — 약어 묶음으로 구성 용어를 찾아 합성어 저장, 다시 분해</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="compoundAdd" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCompoundRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_compoundAdd</bpmn:incoming>
+      <bpmn:outgoing>flow_compoundAdd_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_compoundAdd" name="합성어 직접 추가 완료">
+      <bpmn:incoming>flow_compoundAdd_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_compoundAdd" name="compoundAdd" sourceRef="actionGateway" targetRef="compoundAddTask" />
+    <bpmn:sequenceFlow id="flow_compoundAdd_end" sourceRef="compoundAddTask" targetRef="end_compoundAdd" />
+    <bpmn:serviceTask id="inferStartTask" name="내용 유추 시작" camunda:class="lgcTermCandService">
+      <bpmn:documentation>LLM — 유추 실행기에 넣고 바로 끝남(설계 §9.2)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="inferStart" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.infer.LgcInferStartRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_inferStart</bpmn:incoming>
+      <bpmn:outgoing>flow_inferStart_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_inferStart" name="내용 유추 시작 완료">
+      <bpmn:incoming>flow_inferStart_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_inferStart" name="inferStart" sourceRef="actionGateway" targetRef="inferStartTask" />
+    <bpmn:sequenceFlow id="flow_inferStart_end" sourceRef="inferStartTask" targetRef="end_inferStart" />
+    <bpmn:serviceTask id="inferStatusTask" name="내용 유추 진행" camunda:class="lgcTermCandService">
+      <bpmn:documentation>READ — 실행기 진행(메모리)</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="inferStatus" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_inferStatus</bpmn:incoming>
+      <bpmn:outgoing>flow_inferStatus_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_inferStatus" name="내용 유추 진행 완료">
+      <bpmn:incoming>flow_inferStatus_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_inferStatus" name="inferStatus" sourceRef="actionGateway" targetRef="inferStatusTask" />
+    <bpmn:sequenceFlow id="flow_inferStatus_end" sourceRef="inferStatusTask" targetRef="end_inferStatus" />
+    <bpmn:serviceTask id="inferStopTask" name="내용 유추 멈춤" camunda:class="lgcTermCandService">
+      <bpmn:documentation>LLM — 남은 줄을 비움</bpmn:documentation>
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="inferStop" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mdm.dma.lgcColMng.dto.LgcCandRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_inferStop</bpmn:incoming>
+      <bpmn:outgoing>flow_inferStop_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end_inferStop" name="내용 유추 멈춤 완료">
+      <bpmn:incoming>flow_inferStop_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="flow_inferStop" name="inferStop" sourceRef="actionGateway" targetRef="inferStopTask" />
+    <bpmn:sequenceFlow id="flow_inferStop_end" sourceRef="inferStopTask" targetRef="end_inferStop" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="lgcColMng">
@@ -723,6 +1046,312 @@ action=mapCancel -&gt; mapCancelTask (lgcColMngService.mapCancel) EDIT — 서�
       <bpmndi:BPMNEdge id="flow_mapCancel_end_di" bpmnElement="flow_mapCancel_end">
         <di:waypoint x="480" y="2260" />
         <di:waypoint x="560" y="2260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candCollectTask_di" bpmnElement="candCollectTask">
+        <dc:Bounds x="380" y="2340" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candCollect_di" bpmnElement="end_candCollect">
+        <dc:Bounds x="560" y="2362" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candCollect_di" bpmnElement="flow_candCollect">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2380" />
+        <di:waypoint x="380" y="2380" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candCollect_end_di" bpmnElement="flow_candCollect_end">
+        <di:waypoint x="480" y="2380" />
+        <di:waypoint x="560" y="2380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candAddTask_di" bpmnElement="candAddTask">
+        <dc:Bounds x="380" y="2460" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candAdd_di" bpmnElement="end_candAdd">
+        <dc:Bounds x="560" y="2482" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candAdd_di" bpmnElement="flow_candAdd">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2500" />
+        <di:waypoint x="380" y="2500" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candAdd_end_di" bpmnElement="flow_candAdd_end">
+        <di:waypoint x="480" y="2500" />
+        <di:waypoint x="560" y="2500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candSearchTask_di" bpmnElement="candSearchTask">
+        <dc:Bounds x="380" y="2580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candSearch_di" bpmnElement="end_candSearch">
+        <dc:Bounds x="560" y="2602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candSearch_di" bpmnElement="flow_candSearch">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2620" />
+        <di:waypoint x="380" y="2620" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candSearch_end_di" bpmnElement="flow_candSearch_end">
+        <di:waypoint x="480" y="2620" />
+        <di:waypoint x="560" y="2620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candViewTask_di" bpmnElement="candViewTask">
+        <dc:Bounds x="380" y="2700" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candView_di" bpmnElement="end_candView">
+        <dc:Bounds x="560" y="2722" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candView_di" bpmnElement="flow_candView">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2740" />
+        <di:waypoint x="380" y="2740" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="64" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candView_end_di" bpmnElement="flow_candView_end">
+        <di:waypoint x="480" y="2740" />
+        <di:waypoint x="560" y="2740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candSaveTask_di" bpmnElement="candSaveTask">
+        <dc:Bounds x="380" y="2820" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candSave_di" bpmnElement="end_candSave">
+        <dc:Bounds x="560" y="2842" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candSave_di" bpmnElement="flow_candSave">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2860" />
+        <di:waypoint x="380" y="2860" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="64" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candSave_end_di" bpmnElement="flow_candSave_end">
+        <di:waypoint x="480" y="2860" />
+        <di:waypoint x="560" y="2860" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candHoldTask_di" bpmnElement="candHoldTask">
+        <dc:Bounds x="380" y="2940" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candHold_di" bpmnElement="end_candHold">
+        <dc:Bounds x="560" y="2962" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candHold_di" bpmnElement="flow_candHold">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="2980" />
+        <di:waypoint x="380" y="2980" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="64" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candHold_end_di" bpmnElement="flow_candHold_end">
+        <di:waypoint x="480" y="2980" />
+        <di:waypoint x="560" y="2980" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candRejectTask_di" bpmnElement="candRejectTask">
+        <dc:Bounds x="380" y="3060" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candReject_di" bpmnElement="end_candReject">
+        <dc:Bounds x="560" y="3082" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candReject_di" bpmnElement="flow_candReject">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3100" />
+        <di:waypoint x="380" y="3100" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candReject_end_di" bpmnElement="flow_candReject_end">
+        <di:waypoint x="480" y="3100" />
+        <di:waypoint x="560" y="3100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candReleaseTask_di" bpmnElement="candReleaseTask">
+        <dc:Bounds x="380" y="3180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candRelease_di" bpmnElement="end_candRelease">
+        <dc:Bounds x="560" y="3202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candRelease_di" bpmnElement="flow_candRelease">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3220" />
+        <di:waypoint x="380" y="3220" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candRelease_end_di" bpmnElement="flow_candRelease_end">
+        <di:waypoint x="480" y="3220" />
+        <di:waypoint x="560" y="3220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candRegisterTask_di" bpmnElement="candRegisterTask">
+        <dc:Bounds x="380" y="3300" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candRegister_di" bpmnElement="end_candRegister">
+        <dc:Bounds x="560" y="3322" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candRegister_di" bpmnElement="flow_candRegister">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3340" />
+        <di:waypoint x="380" y="3340" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="96" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candRegister_end_di" bpmnElement="flow_candRegister_end">
+        <di:waypoint x="480" y="3340" />
+        <di:waypoint x="560" y="3340" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candAliasQuickTask_di" bpmnElement="candAliasQuickTask">
+        <dc:Bounds x="380" y="3420" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candAliasQuick_di" bpmnElement="end_candAliasQuick">
+        <dc:Bounds x="560" y="3442" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candAliasQuick_di" bpmnElement="flow_candAliasQuick">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3460" />
+        <di:waypoint x="380" y="3460" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="112" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candAliasQuick_end_di" bpmnElement="flow_candAliasQuick_end">
+        <di:waypoint x="480" y="3460" />
+        <di:waypoint x="560" y="3460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="candAliasCancelTask_di" bpmnElement="candAliasCancelTask">
+        <dc:Bounds x="380" y="3540" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_candAliasCancel_di" bpmnElement="end_candAliasCancel">
+        <dc:Bounds x="560" y="3562" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_candAliasCancel_di" bpmnElement="flow_candAliasCancel">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3580" />
+        <di:waypoint x="380" y="3580" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="120" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_candAliasCancel_end_di" bpmnElement="flow_candAliasCancel_end">
+        <di:waypoint x="480" y="3580" />
+        <di:waypoint x="560" y="3580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="refUploadTask_di" bpmnElement="refUploadTask">
+        <dc:Bounds x="380" y="3660" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_refUpload_di" bpmnElement="end_refUpload">
+        <dc:Bounds x="560" y="3682" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_refUpload_di" bpmnElement="flow_refUpload">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3700" />
+        <di:waypoint x="380" y="3700" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="72" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_refUpload_end_di" bpmnElement="flow_refUpload_end">
+        <di:waypoint x="480" y="3700" />
+        <di:waypoint x="560" y="3700" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="compoundSuggestTask_di" bpmnElement="compoundSuggestTask">
+        <dc:Bounds x="380" y="3780" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_compoundSuggest_di" bpmnElement="end_compoundSuggest">
+        <dc:Bounds x="560" y="3802" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_compoundSuggest_di" bpmnElement="flow_compoundSuggest">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3820" />
+        <di:waypoint x="380" y="3820" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="120" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_compoundSuggest_end_di" bpmnElement="flow_compoundSuggest_end">
+        <di:waypoint x="480" y="3820" />
+        <di:waypoint x="560" y="3820" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="compoundAddTask_di" bpmnElement="compoundAddTask">
+        <dc:Bounds x="380" y="3900" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_compoundAdd_di" bpmnElement="end_compoundAdd">
+        <dc:Bounds x="560" y="3922" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_compoundAdd_di" bpmnElement="flow_compoundAdd">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="3940" />
+        <di:waypoint x="380" y="3940" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_compoundAdd_end_di" bpmnElement="flow_compoundAdd_end">
+        <di:waypoint x="480" y="3940" />
+        <di:waypoint x="560" y="3940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="inferStartTask_di" bpmnElement="inferStartTask">
+        <dc:Bounds x="380" y="4020" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_inferStart_di" bpmnElement="end_inferStart">
+        <dc:Bounds x="560" y="4042" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inferStart_di" bpmnElement="flow_inferStart">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="4060" />
+        <di:waypoint x="380" y="4060" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_inferStart_end_di" bpmnElement="flow_inferStart_end">
+        <di:waypoint x="480" y="4060" />
+        <di:waypoint x="560" y="4060" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="inferStatusTask_di" bpmnElement="inferStatusTask">
+        <dc:Bounds x="380" y="4140" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_inferStatus_di" bpmnElement="end_inferStatus">
+        <dc:Bounds x="560" y="4162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inferStatus_di" bpmnElement="flow_inferStatus">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="4180" />
+        <di:waypoint x="380" y="4180" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_inferStatus_end_di" bpmnElement="flow_inferStatus_end">
+        <di:waypoint x="480" y="4180" />
+        <di:waypoint x="560" y="4180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="inferStopTask_di" bpmnElement="inferStopTask">
+        <dc:Bounds x="380" y="4260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_inferStop_di" bpmnElement="end_inferStop">
+        <dc:Bounds x="560" y="4282" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow_inferStop_di" bpmnElement="flow_inferStop">
+        <di:waypoint x="270" y="715" />
+        <di:waypoint x="270" y="4300" />
+        <di:waypoint x="380" y="4300" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="305" y="698" width="72" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_inferStop_end_di" bpmnElement="flow_inferStop_end">
+        <di:waypoint x="480" y="4300" />
+        <di:waypoint x="560" y="4300" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

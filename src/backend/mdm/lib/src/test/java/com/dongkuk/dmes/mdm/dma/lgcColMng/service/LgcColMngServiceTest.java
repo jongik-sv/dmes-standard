@@ -85,7 +85,16 @@ class LgcColMngServiceTest {
                 return Set.of(roles);
             }
         });
-        return new LgcColMngService(reader, writer, termRepository, guard, columnMngService, mock(LgcTokenSimilarity.class), txManager);
+        return new LgcColMngService(reader, writer, termRepository, guard, columnMngService, mock(LgcTokenSimilarity.class),
+                collector(), txManager);
+    }
+
+    /** 용어 대상 모으기는 HTTP 시험(LgcTermCandOasisHttpTest)이 본다 — 여기서는 빈 결과만 돌려준다. */
+    private static LgcCandCollector collector() {
+        LgcCandCollector c = mock(LgcCandCollector.class);
+        when(c.relink(org.mockito.ArgumentMatchers.anyList())).thenReturn(new LgcCandCollector.Collected(0, 0, 0));
+        when(c.relinkCleanCmts(org.mockito.ArgumentMatchers.anyList())).thenReturn(new LgcCandCollector.Collected(0, 0, 0));
+        return c;
     }
 
     private static MdmTerm term(String name, String abbr) {

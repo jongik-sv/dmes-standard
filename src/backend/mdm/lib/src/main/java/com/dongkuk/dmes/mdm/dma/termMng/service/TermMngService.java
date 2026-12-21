@@ -83,6 +83,10 @@ public class TermMngService {
     public static final String WARN_SYNONYM_CLASH = "SYNONYM_CLASH";
     /** 저장 경고 코드 — [별칭으로 등록]한 말이 이미 그 용어의 별칭이다(결정 8). 쓰지 않았다. */
     public static final String WARN_ALIAS_EXISTS = "ALIAS_EXISTS";
+    /** 저장 경고 코드 — 동의어로 더하려는 말이 이미 그 용어의 동의어다(기존 컬럼 이관 설계 §8.3). 쓰지 않았다. */
+    public static final String WARN_SYNONYM_EXISTS = "SYNONYM_EXISTS";
+    /** 저장 경고 코드 — 빼려는 별칭이 그 용어에 없다(기존 컬럼 이관 설계 §8.3). 아무것도 바꾸지 않았다. */
+    public static final String WARN_ALIAS_ABSENT = "ALIAS_ABSENT";
     /** 저장 경고 코드 — 약어가 바뀌어 이 용어를 쓰는 합성어 약어도 함께 바꿨다(D-172 결정 14). */
     public static final String WARN_COMPOUND_ABBR_CHANGED = "COMPOUND_ABBR_CHANGED";
     /** 저장 경고 코드 — 이 용어(와 연쇄로 바뀐 합성어)를 쓰는 사전 컬럼 이름도 함께 바꿨다(D-174). */
@@ -457,6 +461,92 @@ public class TermMngService {
         List<String> warnings = synonymWarnings.isEmpty() ? List.of() : List.of(WARN_SYNONYM_CLASH);
         log.info("[termMng] addAlias — termId={} word={} warnings={}", targetId, word, warnings);
         return new TermSaveResult(targetId, warnings, synonymWarnings);
+    }
+
+    /**
+     * 기존 컬럼 관리 [별칭으로 등록]·용어 대상 등록(조치 별칭) — {@link #save} 의 {@code aliasOf} 경로와 같다(결정 8). BPMN 동작이 아니고
+     * {@code lgcTermCandService} 가 부르는 안쪽 호출이다. 역할 검사는 부르는 쪽이 한다.
+     */
+    public TermSaveResult aliasOf(Long termId, String word) {
+        if (termId == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "별칭을 더할 용어가 없습니다.");
+        }
+        return addAlias(termId, word);
+    }
+
+    /**
+     * 기존 컬럼 이관 설계 §8.3 동의어 더하기 — 영문 낱말 등 다른 시스템의 말 {@code word} 를 용어 {@code termId} 의 동의어 끝에 더한다.
+     * {@link #addAlias} 와 같은 규칙이다: 한 트랜잭션 안에서 읽고 더하며(전체 저장으로 덮지 않음), 쉼표가 든 말·표기와 같은 말은 거부하고,
+     * 이미 그 용어의 동의어면 쓰지 않고 {@link #WARN_SYNONYM_EXISTS} 로 알린다. 다른 용어와 겹치면 저장하고 {@link #WARN_SYNONYM_CLASH}.
+     * 동의어는 인코딩 입력이 아니므로 다시 인코딩하지 않는다. BPMN 동작이 아니고 {@code lgcTermCandService} 가 부른다.
+     */
+    public TermSaveResult synonymOf(Long termId, String rawWord) {
+        String word = trimToNull(rawWord);
+        if (word == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "동의어로 더할 말이 없습니다.");
+        }
+        if (word.contains(",")) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "쉼표(,)가 든 말은 동의어로 더할 수 없습니다.");
+        }
+        if (termId == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "동의어를 더할 용어가 없습니다.");
+        }
+        MdmTerm target = termRepository.findById(termId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "동의어를 더할 용어를 찾을 수 없습니다."));
+        String slotProblem = NamingRules.numberSlotProblem(target.getTermName(), target.getEngAbbr(), List.of(word), List.of());
+        if (slotProblem != null) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
+        }
+        String wordKey = TermSurfaces.key(word);
+        if (wordKey.equals(TermSurfaces.key(target.getTermName()))) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE,
+                    "「" + word + "」은(는) 용어 「" + target.getTermName() + "」의 표기와 같아 동의어로 더하지 않습니다.");
+        }
+        List<String> current = readStrings(target.getSynonyms());
+        if (current.stream().anyMatch(s -> TermSurfaces.key(s).equals(wordKey))) {
+            log.info("[termMng] synonymOf — 이미 있음 termId={} word={}", termId, word);
+            return new TermSaveResult(termId, List.of(WARN_SYNONYM_EXISTS));
+        }
+        List<String> next = new ArrayList<>(current);
+        next.add(word);
+        String synonymsJson = MdmJsonLists.writeStrings(next);
+        maxBytes(synonymsJson, "동의어");
+
+        List<String> synonymWarnings = synonymClashWarnings(termId, List.of(word));
+        target.setSynonyms(synonymsJson);
+        writer.save(target, false);
+
+        List<String> warnings = synonymWarnings.isEmpty() ? List.of() : List.of(WARN_SYNONYM_CLASH);
+        log.info("[termMng] synonymOf — termId={} word={} warnings={}", termId, word, warnings);
+        return new TermSaveResult(termId, warnings, synonymWarnings);
+    }
+
+    /**
+     * 기존 컬럼 이관 설계 §8.3 별칭 빼기 — [등록 취소]. 용어 {@code termId} 의 별칭에서 {@code word} 만 뺀다(끝의 {@code (시스템)} 을 떼고
+     * 대소문자 무시로 비교). 그 별칭이 없으면 아무것도 바꾸지 않고 {@link #WARN_ALIAS_ABSENT} 로 알린다. BPMN 동작이 아니고
+     * {@code lgcTermCandService} 가 부른다.
+     */
+    public TermSaveResult removeAlias(Long termId, String rawWord) {
+        String word = trimToNull(rawWord);
+        if (word == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "뺄 별칭이 없습니다.");
+        }
+        if (termId == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "별칭을 뺄 용어가 없습니다.");
+        }
+        MdmTerm target = termRepository.findById(termId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "별칭을 뺄 용어를 찾을 수 없습니다."));
+        String wordKey = TermSurfaces.key(word);
+        List<String> current = readStrings(target.getAliases());
+        List<String> next = current.stream().filter(s -> !TermSurfaces.key(s).equals(wordKey)).toList();
+        if (next.size() == current.size()) {
+            log.info("[termMng] removeAlias — 없음 termId={} word={}", termId, word);
+            return new TermSaveResult(termId, List.of(WARN_ALIAS_ABSENT));
+        }
+        target.setAliases(MdmJsonLists.writeStrings(next));
+        writer.save(target, false);
+        log.info("[termMng] removeAlias — termId={} word={}", termId, word);
+        return new TermSaveResult(termId, List.of());
     }
 
     /**

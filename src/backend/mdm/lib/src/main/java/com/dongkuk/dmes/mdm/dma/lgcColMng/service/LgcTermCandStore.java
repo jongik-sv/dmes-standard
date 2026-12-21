@@ -1,0 +1,604 @@
+package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
+
+import static com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcColRules.cut;
+import static com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcColRules.cutBytes;
+
+import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
+import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
+import com.dongkuk.dmes.mdm.contract.common.MdmNativeAuditSupport;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.stereotype.Repository;
+
+/**
+ * 용어 대상·걸린 기존 컬럼·참고 사전 읽기·쓰기(JDBC, mdm V23 {@code TB_MDM_TERM_CAND}·{@code TB_MDM_TERM_CAND_SRC}·{@code TB_MDM_TERM_REF}).
+ * 1만 9천 행에서 나온 낱말을 다루므로 엔티티 대신 묶음 SQL 로 쓴다. 트랜잭션은 부르는 쪽(OASIS 동작 또는 항목 트랜잭션)이 건다.
+ * 감사 칸은 {@link MdmNativeAuditSupport} 값으로 직접 쓴다({@link LgcColWriter} 와 같다).
+ *
+ * <p>LLM 유추 결과({@code AI_JSON}·{@code INFER_ERR}, 유추 전 → 유추됨)는 유추 실행기({@code infer/LgcInferJdbcStore})가 쓴다. 여기서는 쓰지 않는다.
+ */
+@Repository
+public class LgcTermCandStore {
+
+    private static final String AUDIT_SET = "A.U_USR_ID = :uUsrId, A.U_AT = :uAt, A.U_SVC_ID = :uSvcId, A.U_PGM_ID = :uPgmId"
+            + ", A.VER = NVL(A.VER, 0) + 1";
+    private static final String OPEN_IN = "('NEW','INFERRED','CONFIRMED','HOLD')";
+    /** 대상 열린 상태 조건(C 별칭). */
+    private static final String OPEN_CAND = "C.CAND_STAT IN " + OPEN_IN;
+    /** 용어 대상을 모으지 않은 분해 행 — 정방향 분해에 숫자 아닌 모르는 낱말이 있고 걸린 대상이 하나도 없다({@code candCollect}). */
+    static final String COLLECT_PENDING = """
+            A.SPLIT_JSON IS NOT NULL
+            AND    A.SPLIT_DONE_YN = 'Y'
+            AND    JSON_VALUE(A.SPLIT_JSON, '$.mode') = 'FORWARD'
+            AND    JSON_EXISTS(A.SPLIT_JSON, '$.tokens[*]?(@.status == "UNKNOWN" && !(@.numeric == true))')
+            AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.LGC_COL_ID = A.LGC_COL_ID)""";
+    /** 대상마다 걸린 행·COLUMN_NAME·설명 수(제외 행 뺌). */
+    private static final String SRC_COUNTS = """
+            (SELECT S.CAND_ID, COUNT(*) ROW_CNT, COUNT(DISTINCT L.COLUMN_NAME) COL_CNT
+                  , COUNT(DISTINCT NVL(L.CLEAN_CMT, L.COMMENTS)) DESC_CNT
+             FROM   TB_MDM_TERM_CAND_SRC S
+             JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+             WHERE  L.PROC_STAT <> 'EXCLUDED'
+             GROUP BY S.CAND_ID)""";
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final MdmNativeAuditSupport auditSupport;
+    private final MdmTemporalBinder temporal;
+
+    public LgcTermCandStore(JdbcTemplate jdbc, MdmNativeAuditSupport auditSupport, MdmTemporalBinder temporal) {
+        this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.auditSupport = auditSupport;
+        this.temporal = temporal;
+    }
+
+    // ── 대상 만들기·걸린 컬럼 ────────────────────────────────────────
+
+    /** 낱말 → 대상 ID(열쇠 = 대문자 낱말), 새로 만든 수. */
+    public record Ensured(Map<String, Long> ids, int created) {
+    }
+
+    /**
+     * 낱말마다 용어 대상이 없으면 만든다(유추 전). 있는 대상은 상태·값을 건드리지 않는다. 대소문자만 다른 낱말은 같은 대상이다.
+     * 돌려주는 열쇠는 대문자 낱말이다.
+     */
+    public Ensured ensureCands(Collection<String> words) {
+        Map<String, String> wanted = new LinkedHashMap<>();
+        for (String w : words) {
+            String v = LgcCandRules.wordOf(w);
+            if (v != null) {
+                wanted.putIfAbsent(v.toUpperCase(Locale.ROOT), v);
+            }
+        }
+        Map<String, Long> ids = idsOfWords(wanted.keySet());
+        List<SqlParameterSource> inserts = new ArrayList<>();
+        AuditStamp stamp = auditSupport.currentStamp();
+        for (Map.Entry<String, String> e : wanted.entrySet()) {
+            if (!ids.containsKey(e.getKey())) {
+                inserts.add(audit(new MapSqlParameterSource("word", e.getValue()), stamp));
+            }
+        }
+        if (!inserts.isEmpty()) {
+            jdbc.batchUpdate("""
+                    INSERT INTO TB_MDM_TERM_CAND (WORD, CAND_STAT
+                         , VER, C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
+                    VALUES (:word, 'NEW'
+                         , 0, :uUsrId, :uAt, :uSvcId, :uPgmId, :uUsrId, :uAt, :uSvcId, :uPgmId)""",
+                    inserts.toArray(SqlParameterSource[]::new));
+            ids = idsOfWords(wanted.keySet());
+        }
+        return new Ensured(ids, inserts.size());
+    }
+
+    private Map<String, Long> idsOfWords(Collection<String> uppers) {
+        Map<String, Long> out = new HashMap<>();
+        List<String> list = List.copyOf(uppers);
+        for (List<String> chunk : LgcColWriter.chunks(list)) {
+            jdbc.query("""
+                    SELECT A.CAND_ID, UPPER(A.WORD) W
+                    FROM   TB_MDM_TERM_CAND A
+                    WHERE  UPPER(A.WORD) IN (:words)
+                    ORDER BY A.CAND_ID DESC""", new MapSqlParameterSource("words", chunk),
+                    rs -> {
+                        out.put(rs.getString("W"), rs.getLong("CAND_ID")); // 작은 ID 가 이긴다(DESC 로 읽어 덮음)
+                    });
+        }
+        return out;
+    }
+
+    /** 걸린 컬럼 하나. */
+    public record Link(long candId, long lgcColId, int seq) {
+    }
+
+    /** 걸린 컬럼을 더한다 — 이미 있는 (대상, 행) 은 건너뛴다(첫 순번 유지). 더한 수. */
+    public int insertLinks(List<Link> links) {
+        if (links.isEmpty()) {
+            return 0;
+        }
+        AuditStamp stamp = auditSupport.currentStamp();
+        Map<String, Link> uniq = new LinkedHashMap<>();
+        links.forEach(l -> uniq.putIfAbsent(l.candId() + ":" + l.lgcColId(), l));
+        List<SqlParameterSource> params = uniq.values().stream().map(l -> (SqlParameterSource) audit(new MapSqlParameterSource("candId", l.candId())
+                .addValue("lgcColId", l.lgcColId()).addValue("seq", Math.min(Math.max(l.seq(), 0), 99999)), stamp)).toList();
+        int[] c = jdbc.batchUpdate("""
+                INSERT INTO TB_MDM_TERM_CAND_SRC (CAND_ID, LGC_COL_ID, SEQ
+                     , VER, C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
+                SELECT :candId, :lgcColId, :seq
+                     , 0, :uUsrId, :uAt, :uSvcId, :uPgmId, :uUsrId, :uAt, :uSvcId, :uPgmId
+                FROM   DUAL
+                WHERE  NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = :candId AND S.LGC_COL_ID = :lgcColId)""",
+                params.toArray(SqlParameterSource[]::new));
+        int n = 0;
+        for (int x : c) {
+            n += Math.max(x, 0);
+        }
+        return n;
+    }
+
+    /**
+     * 행들의 열린 대상(유추 전·유추됨·확인함·보류) 연결을 지운다 — 다시 분해한 뒤 새로 잇는다. 등록 끝·반려 대상의 연결은 남긴다(등록 취소·
+     * 되돌리기 때 다시 분해할 행을 찾는다).
+     */
+    public int deleteOpenLinks(List<Long> lgcColIds) {
+        int n = 0;
+        for (List<Long> chunk : LgcColWriter.chunks(lgcColIds)) {
+            n += jdbc.update("""
+                    DELETE FROM TB_MDM_TERM_CAND_SRC S
+                    WHERE  S.LGC_COL_ID IN (:ids)
+                    AND    S.CAND_ID IN (SELECT C.CAND_ID FROM TB_MDM_TERM_CAND C WHERE %s)""".formatted(OPEN_CAND),
+                    new MapSqlParameterSource("ids", chunk));
+        }
+        return n;
+    }
+
+    /** 열린 대상의 연결을 모두 지운다 — {@code candCollect} 처음부터. */
+    public int deleteAllOpenLinks() {
+        return jdbc.update("""
+                DELETE FROM TB_MDM_TERM_CAND_SRC S
+                WHERE  S.CAND_ID IN (SELECT C.CAND_ID FROM TB_MDM_TERM_CAND C WHERE %s)""".formatted(OPEN_CAND),
+                new MapSqlParameterSource());
+    }
+
+    /** 기존 컬럼 한 행의 분해 결과. */
+    public record RowSplit(long lgcColId, String splitJson) {
+    }
+
+    /** 고른 행의 분해 결과. */
+    public List<RowSplit> rowSplits(List<Long> ids) {
+        List<RowSplit> out = new ArrayList<>();
+        for (List<Long> chunk : LgcColWriter.chunks(ids)) {
+            out.addAll(jdbc.query("""
+                    SELECT A.LGC_COL_ID, A.SPLIT_JSON
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.LGC_COL_ID IN (:ids)
+                    AND    A.SPLIT_JSON IS NOT NULL""", new MapSqlParameterSource("ids", chunk),
+                    (rs, i) -> new RowSplit(rs.getLong(1), rs.getString(2))));
+        }
+        return out;
+    }
+
+    /** 다듬은 설명이 같은 행 ID(분해 배치 단위 → 행). */
+    public List<Long> idsOfCleanCmts(List<String> cleanCmts) {
+        List<Long> out = new ArrayList<>();
+        for (List<String> chunk : LgcColWriter.chunks(cleanCmts)) {
+            out.addAll(jdbc.queryForList("""
+                    SELECT A.LGC_COL_ID
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.CLEAN_CMT IN (:c)""", new MapSqlParameterSource("c", chunk), Long.class));
+        }
+        return out;
+    }
+
+    /** 용어 대상을 아직 모으지 않은 분해 행(ID 순) {@code limit} 개. */
+    public List<RowSplit> pendingCollect(int limit) {
+        return jdbc.query("""
+                SELECT A.LGC_COL_ID, A.SPLIT_JSON
+                FROM   TB_MDM_LGC_COL A
+                WHERE  %s
+                ORDER BY A.LGC_COL_ID
+                FETCH FIRST :limit ROWS ONLY""".formatted(COLLECT_PENDING), new MapSqlParameterSource("limit", limit),
+                (rs, i) -> new RowSplit(rs.getLong(1), rs.getString(2)));
+    }
+
+    public int pendingCollectCount() {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_LGC_COL A WHERE " + COLLECT_PENDING,
+                new MapSqlParameterSource(), Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /** 반려한 낱말(용어 아님) — 분해 입력에서 뺀다. */
+    public List<String> rejectedWords() {
+        return jdbc.queryForList("SELECT A.WORD FROM TB_MDM_TERM_CAND A WHERE A.CAND_STAT = 'REJECTED'",
+                new MapSqlParameterSource(), String.class);
+    }
+
+    /** 대상에 걸린 기존 컬럼 ID. */
+    public List<Long> linkedRowIds(Collection<Long> candIds) {
+        List<Long> out = new ArrayList<>();
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            out.addAll(jdbc.queryForList("""
+                    SELECT DISTINCT S.LGC_COL_ID
+                    FROM   TB_MDM_TERM_CAND_SRC S
+                    WHERE  S.CAND_ID IN (:ids)""", new MapSqlParameterSource("ids", chunk), Long.class));
+        }
+        return out.stream().distinct().toList();
+    }
+
+    /** 다듬은 설명에 낱말이 든 행(제외 행 뺌) — 이미 아는 낱말을 합성어로 바꿀 때 다시 분해할 행. */
+    public List<Long> idsContaining(String word) {
+        return jdbc.queryForList("""
+                SELECT A.LGC_COL_ID
+                FROM   TB_MDM_LGC_COL A
+                WHERE  INSTR(UPPER(A.CLEAN_CMT), UPPER(:w)) > 0
+                AND    A.PROC_STAT <> 'EXCLUDED'""", new MapSqlParameterSource("w", word), Long.class);
+    }
+
+    // ── 대상 읽기 ────────────────────────────────────────────────────
+
+    /** 용어 대상 한 행. */
+    public record Cand(long candId, String word, String stat, String prevStat, String aiJson, String fixJson, Long termId,
+                       String inferErr, String memo) {
+    }
+
+    private static final String CAND_SELECT = """
+            SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.PREV_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO
+            FROM   TB_MDM_TERM_CAND A
+            """;
+
+    public Optional<Cand> find(long candId) {
+        return jdbc.query(CAND_SELECT + "WHERE A.CAND_ID = :id", new MapSqlParameterSource("id", candId), LgcTermCandStore::cand)
+                .stream().findFirst();
+    }
+
+    public Optional<Cand> findByWord(String word) {
+        return jdbc.query(CAND_SELECT + "WHERE UPPER(A.WORD) = UPPER(:w) ORDER BY A.CAND_ID",
+                new MapSqlParameterSource("w", word), LgcTermCandStore::cand).stream().findFirst();
+    }
+
+    private static Cand cand(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
+        return new Cand(rs.getLong("CAND_ID"), rs.getString("WORD"), rs.getString("CAND_STAT"), rs.getString("PREV_STAT"),
+                rs.getString("AI_JSON"), rs.getString("FIX_JSON"), rs.getObject("TERM_ID", Long.class), rs.getString("INFER_ERR"),
+                rs.getString("MEMO"));
+    }
+
+    /** 낱말(대소문자 무시)마다 용어 대상 ID·상태 — 열쇠는 대문자 낱말. 기존 컬럼 탭의 낱말 표시가 쓴다. */
+    public Map<String, Map<String, Object>> candsOfWords(Collection<String> words) {
+        List<String> uppers = words.stream().filter(w -> w != null && !w.isBlank()).map(w -> w.trim().toUpperCase(Locale.ROOT))
+                .distinct().toList();
+        Map<String, Map<String, Object>> out = new HashMap<>();
+        for (List<String> chunk : LgcColWriter.chunks(uppers)) {
+            jdbc.query("""
+                    SELECT A.CAND_ID, UPPER(A.WORD) W, A.CAND_STAT
+                    FROM   TB_MDM_TERM_CAND A
+                    WHERE  UPPER(A.WORD) IN (:words)
+                    ORDER BY A.CAND_ID DESC""", new MapSqlParameterSource("words", chunk), rs -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("candId", rs.getLong("CAND_ID"));
+                m.put("candStat", rs.getString("CAND_STAT"));
+                out.put(rs.getString("W"), m);
+            });
+        }
+        return out;
+    }
+
+    /** 목록 조건 — 상태·검색어(낱말·유추·확정 용어명). */
+    private static String where(String stat, String keyword, MapSqlParameterSource p) {
+        List<String> cond = new ArrayList<>();
+        if (stat != null) {
+            cond.add("A.CAND_STAT = :stat");
+            p.addValue("stat", stat);
+        }
+        if (keyword != null) {
+            cond.add("(UPPER(A.WORD) LIKE :kw ESCAPE '\\' OR UPPER(JSON_VALUE(A.AI_JSON, '$.termName')) LIKE :kw ESCAPE '\\'"
+                    + " OR UPPER(JSON_VALUE(A.FIX_JSON, '$.termName')) LIKE :kw ESCAPE '\\')");
+            p.addValue("kw", LgcColRules.likeUpper(keyword));
+        }
+        return cond.isEmpty() ? "" : "WHERE  " + String.join(" AND ", cond);
+    }
+
+    /** 목록 한 쪽 — 걸린 행 많은 순, 같으면 낱말 순. */
+    public List<Map<String, Object>> page(String stat, String keyword, int offset, int limit) {
+        MapSqlParameterSource p = new MapSqlParameterSource("off", offset).addValue("lim", limit);
+        String sql = """
+                SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO
+                     , NVL(N.ROW_CNT, 0) ROW_CNT, NVL(N.COL_CNT, 0) COL_CNT, NVL(N.DESC_CNT, 0) DESC_CNT
+                FROM   TB_MDM_TERM_CAND A
+                LEFT JOIN %s N ON N.CAND_ID = A.CAND_ID
+                %s
+                ORDER BY NVL(N.ROW_CNT, 0) DESC, A.WORD, A.CAND_ID
+                OFFSET :off ROWS FETCH NEXT :lim ROWS ONLY""".formatted(SRC_COUNTS, where(stat, keyword, p));
+        return jdbc.query(sql, p, (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("candId", rs.getLong("CAND_ID"));
+            m.put("word", rs.getString("WORD"));
+            m.put("stat", rs.getString("CAND_STAT"));
+            m.put("aiJson", rs.getString("AI_JSON"));
+            m.put("fixJson", rs.getString("FIX_JSON"));
+            m.put("termId", rs.getObject("TERM_ID", Long.class));
+            m.put("inferErr", rs.getString("INFER_ERR"));
+            m.put("memo", rs.getString("MEMO"));
+            m.put("srcRowCnt", rs.getInt("ROW_CNT"));
+            m.put("srcColCnt", rs.getInt("COL_CNT"));
+            m.put("srcDescCnt", rs.getInt("DESC_CNT"));
+            return m;
+        });
+    }
+
+    /** 상태별 수(검색어 조건만) — {@code ALL} 포함. */
+    public Map<String, Integer> statCounts(String keyword) {
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        Map<String, Integer> out = new LinkedHashMap<>();
+        out.put("ALL", 0);
+        LgcCandRules.STATS.forEach(s -> out.put(s, 0));
+        jdbc.query("SELECT A.CAND_STAT, COUNT(*) N FROM TB_MDM_TERM_CAND A " + where(null, keyword, p) + " GROUP BY A.CAND_STAT", p,
+                rs -> {
+                    out.put(rs.getString(1), rs.getInt(2));
+                    out.merge("ALL", rs.getInt(2), Integer::sum);
+                });
+        return out;
+    }
+
+    /** 진행 — 남은 낱말(열린 대상 중 한글 낱말, 걸린 행 있음)·용어 대기 행·용어 대기 설명 수. */
+    public Map<String, Integer> progress() {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        out.put("unknownLeft", count("""
+                SELECT COUNT(*) FROM TB_MDM_TERM_CAND C
+                WHERE  %s
+                AND    REGEXP_LIKE(C.WORD, '[가-힣]')
+                AND    EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""".formatted(OPEN_CAND)));
+        out.put("openCands", count("SELECT COUNT(*) FROM TB_MDM_TERM_CAND C WHERE " + OPEN_CAND));
+        out.put("colsBlocked", count("SELECT COUNT(*) FROM TB_MDM_LGC_COL A WHERE A.PROC_STAT = 'TERM_WAIT'"));
+        out.put("descsBlocked", count("""
+                SELECT COUNT(DISTINCT NVL(A.CLEAN_CMT, A.COLUMN_NAME)) FROM TB_MDM_LGC_COL A WHERE A.PROC_STAT = 'TERM_WAIT'"""));
+        return out;
+    }
+
+    private int count(String sql) {
+        Integer n = jdbc.queryForObject(sql, new MapSqlParameterSource(), Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /** 대상에 걸린 기존 컬럼(행 ID 순, 최대 {@code limit}). */
+    public List<Map<String, Object>> sources(long candId, int limit) {
+        return jdbc.query("""
+                SELECT L.LGC_COL_ID, L.SRC_SYS, L.OWNER, L.TABLE_NAME, L.COLUMN_NAME, L.COMMENTS, L.CLEAN_CMT, L.PROC_STAT, S.SEQ
+                FROM   TB_MDM_TERM_CAND_SRC S
+                JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                WHERE  S.CAND_ID = :id
+                ORDER BY CASE WHEN L.PROC_STAT = 'EXCLUDED' THEN 1 ELSE 0 END, L.COLUMN_NAME, L.OWNER, L.TABLE_NAME
+                FETCH FIRST :lim ROWS ONLY""", new MapSqlParameterSource("id", candId).addValue("lim", limit), (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("lgcColId", rs.getLong("LGC_COL_ID"));
+            m.put("srcSys", rs.getString("SRC_SYS"));
+            m.put("owner", rs.getString("OWNER"));
+            m.put("tableName", rs.getString("TABLE_NAME"));
+            m.put("columnName", rs.getString("COLUMN_NAME"));
+            m.put("comments", rs.getString("COMMENTS"));
+            m.put("cleanCmt", rs.getString("CLEAN_CMT"));
+            m.put("procStat", rs.getString("PROC_STAT"));
+            m.put("seq", rs.getInt("SEQ"));
+            return m;
+        });
+    }
+
+    /** 대상 하나의 걸린 행·COLUMN_NAME·설명 수(제외 행 뺌). */
+    public Map<String, Integer> sourceCounts(long candId) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        out.put("srcRowCnt", 0);
+        out.put("srcColCnt", 0);
+        out.put("descCount", 0);
+        jdbc.query("SELECT ROW_CNT, COL_CNT, DESC_CNT FROM " + SRC_COUNTS + " N WHERE N.CAND_ID = :id",
+                new MapSqlParameterSource("id", candId), rs -> {
+                    out.put("srcRowCnt", rs.getInt(1));
+                    out.put("srcColCnt", rs.getInt(2));
+                    out.put("descCount", rs.getInt(3));
+                });
+        return out;
+    }
+
+    /** 열린 대상의 약어(확정 값, 없으면 유추 값, 대문자) → 대상 ID — 약어 겹침 검사(XV-102). */
+    public Map<String, Long> openCandAbbrs() {
+        Map<String, Long> out = new HashMap<>();
+        jdbc.query("""
+                SELECT C.CAND_ID, UPPER(NVL(JSON_VALUE(C.FIX_JSON, '$.engAbbr'), JSON_VALUE(C.AI_JSON, '$.engAbbr'))) AB
+                FROM   TB_MDM_TERM_CAND C
+                WHERE  %s
+                AND    NVL(JSON_VALUE(C.FIX_JSON, '$.engAbbr'), JSON_VALUE(C.AI_JSON, '$.engAbbr')) IS NOT NULL
+                ORDER BY C.CAND_ID DESC""".formatted(OPEN_CAND), new MapSqlParameterSource(),
+                rs -> {
+                    out.put(rs.getString("AB"), rs.getLong("CAND_ID"));
+                });
+        return out;
+    }
+
+    /** 열린 대상 낱말이 걸린 기존 컬럼 — 추천 합성어 계산(제외 행 뺌). */
+    public List<LgcCandRules.SrcRow> openSrcRows() {
+        return jdbc.query("""
+                SELECT C.WORD, L.COLUMN_NAME, L.SPLIT_JSON
+                FROM   TB_MDM_TERM_CAND_SRC S
+                JOIN   TB_MDM_TERM_CAND C ON C.CAND_ID = S.CAND_ID
+                JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                WHERE  %s
+                AND    L.PROC_STAT <> 'EXCLUDED'
+                AND    L.SPLIT_JSON IS NOT NULL""".formatted(OPEN_CAND), new MapSqlParameterSource(),
+                (rs, i) -> new LgcCandRules.SrcRow(rs.getString(1), rs.getString(2), LgcTermCandService.parseJson(rs.getString(3))));
+    }
+
+    // ── 대상 쓰기 ────────────────────────────────────────────────────
+
+    /** 확정 값 저장 → 확인함. 보류에서 저장하면 보류가 풀린다. */
+    public int saveFix(long candId, String fixJson) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.FIX_JSON = :fix
+                     , A.CAND_STAT = 'CONFIRMED'
+                     , A.PREV_STAT = CASE WHEN A.CAND_STAT = 'HOLD' THEN NULL ELSE A.PREV_STAT END
+                     , %s
+                WHERE  A.CAND_ID = :id""".formatted(AUDIT_SET),
+                audit(new MapSqlParameterSource("id", candId).addValue("fix", fixJson, Types.CLOB)));
+    }
+
+    /**
+     * 상태를 바꾸고 바뀌기 전 상태를 {@code PREV_STAT} 에 둔다(보류·반려·등록). {@code from} 상태인 행만 바꾼다. 메모가 오면 같이 쓴다.
+     * 바뀐 수.
+     */
+    public int moveStat(Collection<Long> candIds, Collection<String> from, String to, String memo, boolean setMemo) {
+        int n = 0;
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_TERM_CAND A
+                    SET    A.PREV_STAT = A.CAND_STAT
+                         , A.CAND_STAT = :to
+                         , A.MEMO = CASE WHEN :setMemo = 'Y' THEN :memo ELSE A.MEMO END
+                         , %s
+                    WHERE  A.CAND_ID IN (:ids)
+                    AND    A.CAND_STAT IN (:from)""".formatted(AUDIT_SET),
+                    audit(new MapSqlParameterSource("ids", chunk).addValue("from", List.copyOf(from)).addValue("to", to)
+                            .addValue("setMemo", setMemo ? "Y" : "N").addValue("memo", cut(memo, 1000), Types.VARCHAR)));
+        }
+        return n;
+    }
+
+    /** 등록 끝 — 등록·대체한 용어 ID 를 쓰고, 바뀌기 전 상태를 둔다. 확정 값이 오면 같이 쓴다([별칭으로 등록]). */
+    public int register(long candId, long termId, String fixJson) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.PREV_STAT = CASE WHEN A.CAND_STAT = 'REGISTERED' THEN A.PREV_STAT ELSE A.CAND_STAT END
+                     , A.CAND_STAT = 'REGISTERED'
+                     , A.TERM_ID = :termId
+                     , A.FIX_JSON = NVL(:fix, A.FIX_JSON)
+                     , %s
+                WHERE  A.CAND_ID = :id""".formatted(AUDIT_SET),
+                audit(new MapSqlParameterSource("id", candId).addValue("termId", termId).addValue("fix", fixJson, Types.CLOB)));
+    }
+
+    /**
+     * 그 전 상태로 되돌린다(보류·반려 되돌리기, [등록 취소]). 그 전 상태가 없거나 보류·반려·등록 끝이면 유추 값 유무로 유추됨·유추 전.
+     * 용어 ID 는 지운다. {@code from} 상태인 행만. 바뀐 수.
+     */
+    public int restorePrev(Collection<Long> candIds, Collection<String> from) {
+        int n = 0;
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_TERM_CAND A
+                    SET    A.CAND_STAT = CASE WHEN A.PREV_STAT IN ('NEW','INFERRED','CONFIRMED') THEN A.PREV_STAT
+                                              WHEN A.FIX_JSON IS NOT NULL THEN 'CONFIRMED'
+                                              WHEN A.AI_JSON IS NOT NULL THEN 'INFERRED' ELSE 'NEW' END
+                         , A.PREV_STAT = NULL
+                         , A.TERM_ID = NULL
+                         , %s
+                    WHERE  A.CAND_ID IN (:ids)
+                    AND    A.CAND_STAT IN (:from)""".formatted(AUDIT_SET),
+                    audit(new MapSqlParameterSource("ids", chunk).addValue("from", List.copyOf(from))));
+        }
+        return n;
+    }
+
+    /** 확정 값을 지운다 — [별칭으로 등록]이 넣은 값을 [등록 취소]가 걷는다. */
+    public int clearFix(long candId) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.FIX_JSON = NULL
+                     , %s
+                WHERE  A.CAND_ID = :id""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("id", candId)));
+    }
+
+    // ── 참고 사전 ────────────────────────────────────────────────────
+
+    public int deleteRefs(String srcName) {
+        return jdbc.update("DELETE FROM TB_MDM_TERM_REF A WHERE A.SRC_NAME = :src", new MapSqlParameterSource("src", srcName));
+    }
+
+    public int insertRefs(String srcName, List<Map<String, String>> rows) {
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        AuditStamp stamp = auditSupport.currentStamp();
+        List<SqlParameterSource> params = new ArrayList<>(rows.size());
+        for (Map<String, String> r : rows) {
+            params.add(audit(new MapSqlParameterSource("src", cut(srcName, 200))
+                    .addValue("word", cut(r.get("WORD"), 200))
+                    .addValue("engName", cut(r.get("ENG_NAME"), 400), Types.VARCHAR)
+                    .addValue("abbr", cut(r.get("ABBR"), 100), Types.VARCHAR)
+                    .addValue("category", cut(r.get("CATEGORY"), 200), Types.VARCHAR)
+                    .addValue("classYn", r.get("CLASS_WORD_YN"), Types.VARCHAR)
+                    .addValue("synonyms", cutBytes(r.get("SYNONYMS"), 4000), Types.VARCHAR), stamp));
+        }
+        int[] c = jdbc.batchUpdate("""
+                INSERT INTO TB_MDM_TERM_REF (SRC_NAME, WORD, ENG_NAME, ABBR, CATEGORY, CLASS_WORD_YN, SYNONYMS
+                     , VER, C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
+                VALUES (:src, :word, :engName, :abbr, :category, :classYn, :synonyms
+                     , 0, :uUsrId, :uAt, :uSvcId, :uPgmId, :uUsrId, :uAt, :uSvcId, :uPgmId)""",
+                params.toArray(SqlParameterSource[]::new));
+        int n = 0;
+        for (int x : c) {
+            n += x < 0 ? 1 : x; // 일괄 실행이 -2(SUCCESS_NO_INFO)를 줄 수 있다
+        }
+        return n;
+    }
+
+    public int countRefs(String srcName) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_REF A WHERE A.SRC_NAME = :src",
+                new MapSqlParameterSource("src", srcName), Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * 참고 사전에서 낱말이 단어이거나 유의어에 든 항목(최대 50). 유의어는 쉼표로 나누고 괄호 주석을 떼어 맞춘다. {@code via} 는 {@code WORD} 또는
+     * {@code SYNONYM}. 약어는 참고만 한다(설계 §8.1).
+     */
+    public List<Map<String, Object>> refsMatching(String word) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        jdbc.query("""
+                SELECT A.REF_ID, A.SRC_NAME, A.WORD, A.ENG_NAME, A.ABBR, A.CATEGORY, A.CLASS_WORD_YN, A.SYNONYMS
+                FROM   TB_MDM_TERM_REF A
+                WHERE  UPPER(A.WORD) = UPPER(:w)
+                OR     INSTR(UPPER(A.SYNONYMS), UPPER(:w)) > 0
+                ORDER BY A.SRC_NAME, A.REF_ID
+                FETCH FIRST 200 ROWS ONLY""", new MapSqlParameterSource("w", word), rs -> {
+            String refWord = rs.getString("WORD");
+            String syn = rs.getString("SYNONYMS");
+            String via = refWord != null && refWord.trim().equalsIgnoreCase(word) ? "WORD"
+                    : LgcCandRules.refSynonyms(syn).stream().anyMatch(s -> s.equalsIgnoreCase(word)) ? "SYNONYM" : null;
+            if (via == null || out.size() >= 50) {
+                return;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("refId", rs.getLong("REF_ID"));
+            m.put("srcName", rs.getString("SRC_NAME"));
+            m.put("word", refWord);
+            m.put("engName", rs.getString("ENG_NAME"));
+            m.put("abbr", rs.getString("ABBR"));
+            m.put("category", rs.getString("CATEGORY"));
+            m.put("classWord", "Y".equals(rs.getString("CLASS_WORD_YN")));
+            m.put("synonyms", syn);
+            m.put("via", via);
+            out.add(m);
+        });
+        out.sort((a, b) -> "WORD".equals(a.get("via")) == "WORD".equals(b.get("via")) ? 0 : "WORD".equals(a.get("via")) ? -1 : 1);
+        return out;
+    }
+
+    // ── 공통 ─────────────────────────────────────────────────────────
+
+    private MapSqlParameterSource audit(MapSqlParameterSource p) {
+        return audit(p, auditSupport.currentStamp());
+    }
+
+    private MapSqlParameterSource audit(MapSqlParameterSource p, AuditStamp stamp) {
+        return p.addValue("uUsrId", stamp.userId(), Types.VARCHAR)
+                .addValue("uAt", temporal.toDb(stamp.at()))
+                .addValue("uSvcId", stamp.serviceId(), Types.VARCHAR)
+                .addValue("uPgmId", stamp.programId(), Types.VARCHAR);
+    }
+}

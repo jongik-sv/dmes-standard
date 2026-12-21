@@ -54,7 +54,10 @@ class MdmScreenPackageArchitectureTest {
             "dmc.codeRegPop -> dmc.codeItemEdit",
             // 기존 컬럼 이관 설계 §2·§10 — 기존 컬럼 관리의 사람 맵핑(mapSave)이 새 사전 컬럼을 컬럼 사전 저장(ColumnMngService.save,
             // BPMN dto ColumnMngSaveRequest)으로 만들어 같은 검사(용어·50자·중복)를 받는다. D-168 팝업과 같은 까닭, 저장 본문 common 추출 후보.
-            "dma.lgcColMng -> dma.columnMng");
+            "dma.lgcColMng -> dma.columnMng",
+            // 기존 컬럼 이관 설계 §8 — 용어 대상 등록(candRegister·candAliasQuick·candAliasCancel·compoundAdd)이 용어 관리 저장
+            // (TermMngService.save·aliasOf·synonymOf·removeAlias)을 그대로 불러 같은 검사(약어·동의어 충돌·합성어)를 받는다. 위와 같은 까닭.
+            "dma.lgcColMng -> dma.termMng");
 
     private static JavaClasses classes;
 

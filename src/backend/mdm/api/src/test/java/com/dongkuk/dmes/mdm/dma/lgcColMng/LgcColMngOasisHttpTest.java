@@ -182,7 +182,7 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
     // ── 다듬기·분해 ──────────────────────────────────────────────────
 
     @Test
-    void H6_다듬기와_분해_배치는_done_까지_돌고_사전과_용어_대상은_건드리지_않는다() throws Exception {
+    void H6_다듬기와_분해_배치는_done_까지_돌고_사전은_건드리지_않으며_모르는_낱말만_용어_대상으로_모은다() throws Exception {
         uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_THK", " 코일두께 "), row("MESAPUSER", "TB_M47_B", "COIL_THK", "코일두께"),
                 row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일 편차"), row("MESAPUSER", "TB_M47_A", "COIL_WTH", null));
 
@@ -204,7 +204,7 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(3, s.path("processed").asInt(), "설명 2종 + 설명 없는 컬럼명 1개: " + s);
         assertEquals(3, s.path("splitRows").asInt(), s.toString());
         assertEquals(1, s.path("termWaitRows").asInt());
-        assertEquals(0, s.path("newCands").asInt());
+        assertEquals(1, s.path("newCands").asInt(), "모르는 낱말 「편차」가 용어 대상이 된다(P2)");
         assertTrue(s.path("done").asBoolean(false));
 
         Map<String, Object> thk = jdbc.queryForMap("SELECT PROC_STAT, PROP_PHYS, PROP_LOGICAL, PLACEHOLDER_YN, SPLIT_JSON FROM TB_MDM_LGC_COL "
@@ -225,7 +225,8 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("REVERSE", json.readTree((String) wth.get("SPLIT_JSON")).path("mode").asText(), "설명 없음은 기존 물리명 역분해 가안");
 
         assertEquals(0, count("TB_MDM_COLUMN"), "P1 은 컬럼 사전에 쓰지 않는다");
-        assertEquals(0, count("TB_MDM_TERM_CAND"), "P1 은 용어 대상을 만들지 않는다");
+        assertEquals("편차", jdbc.queryForObject("SELECT WORD FROM TB_MDM_TERM_CAND", String.class), "모르는 낱말만 용어 대상(P2)");
+        assertEquals(1, count("TB_MDM_TERM_CAND_SRC"));
 
         // 다시 분해(restart) — 이미 끝난 행도 다시 계산한다
         JsonNode again = batch("split", 500, true);

@@ -231,6 +231,32 @@
 | 동의어 더하기(`synonymOf`) | 영문 낱말(다른 시스템 말)을 대표 용어 동의어 끝에 더함. 이미 있으면 경고 `SYNONYM_EXISTS`. 겹침 경고는 별칭과 같다 |
 | 별칭 빼기(`removeAlias`) | [등록 취소]. 그 용어 별칭에서 그 말만 뺀다. 없으면 아무것도 안 함 |
 
+- 두 동작은 내부 호출이다. 용어 관리 BPMN 동작으로 열지 않는다(기존 컬럼 관리 서비스만 부른다).
+
+### 8.4 동작 목록(구현 확정, 2026-12-21)
+
+BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받는다. 입력·출력 칸은 기능설계서 §6.2·§6.6 이 정본이다.
+
+| 동작 | 일 | 권한 |
+|---|---|---|
+| `candSearch` · `candView` | 목록(걸린 행 많은 순, 상태별 수, 진행) · 상세(KURE 5개, 참고 사전, 자동 검사, 걸린 컬럼 20개) | 조회 |
+| `inferStatus` | 유추 진행(메모리) | 조회 |
+| `candSave` | 확정 값 저장 → 확인함. `accept` 면 유추 값 그대로 | 확인 저장(담당자도) |
+| `candCollect` | 이미 분해한 행에서 대상 모으기(`done` 까지 반복) | 편집 |
+| `candAdd` | 고른 낱말을 대상으로 넣고 행에 잇기 | 편집 |
+| `candHold` · `candReject` · `candRelease` | 보류 · 반려(용어 아님) · 되돌리기 | 편집 |
+| `candRegister` | 조치별 등록, 대상마다 트랜잭션 따로 | 편집 |
+| `candAliasQuick` · `candAliasCancel` | [별칭으로 등록] · [등록 취소] | 편집 |
+| `refUpload` | 참고 사전 출처별 바꿔 넣기 | 편집 |
+| `compoundSuggest` · `compoundAdd` | 추천 합성어 계산 · 합성어 직접 추가 | 편집 |
+| `inferStart` · `inferStop` | 유추 넣기 · 멈춤(실행기 §9) | LLM |
+
+- 모으기 대상 = 정방향 분해의 `UNKNOWN` 토큰(숫자만 뺌). 역분해·`NO_ABBR` 는 넣지 않는다. `split`·`editClean`·다시 분해가 그때 모은다.
+- 분해는 열린 대상 낱말을 임시 용어로 쓰지 않는다. 등록 전 행이 「분해 끝」이 되지 않게 한다.
+- 반려(`NOT_TERM`)는 다듬은 설명을 바꾸지 않는다. 분해할 때 반려 낱말 덩어리(빈칸으로 나뉜 것)를 입력에서 뺀다. 1번 「다듬기에서 빼는 낱말로 기록」은 이렇게 구현했다.
+- 새 용어 등록에서 낱말이 용어명과 다르면 낱말을 그 용어의 별칭으로 같이 넣는다. 다시 분해가 그 낱말을 찾게 한다.
+- 권한: mcm V55 가 이미 채운 DB 에 `candRelease`·`candCollect`·`candAdd`·`compoundAdd` 를 더하고, `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고, `inferStatus` 를 조회로 옮긴다.
+
 ## 9. LLM 연결
 
 ### 9.1 구성
@@ -400,7 +426,7 @@
 |---|---|
 | 기존 컬럼 | `search`(COLUMN_NAME 묶음), `tables`(관련 테이블), `view`(상세·분해·참고사항·맵핑), `upload`(행 묶음), `uploadType`, `clean`(다듬기 배치), `split`(분해 배치), `hold`·`exclude`·`release`, `editClean`(다듬은 설명 고치기), `dictSearch`(사전 컬럼 찾기), `mapSave`·`mapCancel`(사람 맵핑·해제), `tokenSim`(낱말 의미 유사도) |
 | 등록 대상 | `targetAdd`·`targetRemove`, `targetSearch`, `mapSaveBatch`(§10.2) |
-| 용어 대상 | `candSearch`, `candView`(KURE 후보·참고사항·걸린 컬럼), `registerAlias`·`cancelAlias`, `inferStart`·`inferStatus`·`inferStop`, `candSave`(확인 저장), `candRegister`, `candHold`·`candReject`, `refUpload`, `compoundSuggest` |
+| 용어 대상 | `candSearch`, `candView`(KURE 후보·참고사항·걸린 컬럼), `candAliasQuick`·`candAliasCancel`, `inferStart`·`inferStatus`·`inferStop`, `candSave`(확인 저장), `candRegister`, `candHold`·`candReject`·`candRelease`, `candCollect`·`candAdd`, `refUpload`, `compoundSuggest`·`compoundAdd` (§8.4) |
 | 컬럼 사전 대응 | `mapSearch`, `mapSave`(이름 확정·사전 연결), `numReplace`·`numCancel`, `groupSame`, `domainDraft` |
 
 - 쓰기 동작은 권한 버튼으로 나눈다(조회·편집·LLM 실행). `colMapRule` 동작은 P4 착수 때 정한다.

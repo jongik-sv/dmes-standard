@@ -236,4 +236,103 @@ class TermMngSynonymTest {
         assertThrows(BusinessException.class, () -> service.save(addAlias(35L, "작업자,인부")));
         verify(repo, never()).saveAndFlush(any(MdmTerm.class));
     }
+
+    // ── 기존 컬럼 이관 설계 §8.3: 동의어 더하기·별칭 빼기(용어 대상 등록이 부르는 안쪽 호출) ──
+
+    @Test
+    void 동의어로_더하면_대상_용어의_동의어_끝에_말을_더하고_별칭은_그대로다() {
+        other(40L, "시작", "STRT", List.of("BEGIN"), List.of("개시"));
+
+        TermSaveResult result = service.synonymOf(40L, " Start ");
+
+        ArgumentCaptor<MdmTerm> saved = ArgumentCaptor.forClass(MdmTerm.class);
+        verify(repo).saveAndFlush(saved.capture());
+        assertEquals("[\"BEGIN\",\"Start\"]", saved.getValue().getSynonyms());
+        assertEquals("[\"개시\"]", saved.getValue().getAliases());
+        assertEquals(40L, result.getTermId());
+        assertEquals(List.of(), result.getWarnings());
+        verify(encoder, never()).encode(anyString());
+    }
+
+    @Test
+    void 이미_그_용어의_동의어면_쓰지_않고_SYNONYM_EXISTS_로_알린다() {
+        other(41L, "시작", "STRT", List.of("START(APS)"), List.of());
+
+        TermSaveResult result = service.synonymOf(41L, "start");
+
+        verify(repo, never()).saveAndFlush(any(MdmTerm.class));
+        assertEquals(List.of(TermMngService.WARN_SYNONYM_EXISTS), result.getWarnings());
+    }
+
+    @Test
+    void 동의어가_다른_용어에도_있으면_저장하고_겹침_경고를_돌려준다() {
+        other(42L, "시작", "STRT");
+        other(43L, "개시", "OPEN", "Start");
+
+        TermSaveResult result = service.synonymOf(42L, "Start");
+
+        verify(repo).saveAndFlush(any(MdmTerm.class));
+        assertEquals(List.of("SYNONYM_CLASH"), result.getWarnings());
+        assertEquals(1, result.getSynonymWarnings().size());
+    }
+
+    @Test
+    void 동의어는_표기와_같거나_쉼표가_있거나_용어가_없으면_거부한다() {
+        other(44L, "시작", "STRT");
+        when(repo.findById(98L)).thenReturn(Optional.empty());
+
+        assertThrows(BusinessException.class, () -> service.synonymOf(44L, "시작"));
+        assertThrows(BusinessException.class, () -> service.synonymOf(44L, "Start,Begin"));
+        assertThrows(BusinessException.class, () -> service.synonymOf(44L, " "));
+        assertThrows(BusinessException.class, () -> service.synonymOf(98L, "Start"));
+        assertThrows(BusinessException.class, () -> service.synonymOf(null, "Start"));
+        verify(repo, never()).saveAndFlush(any(MdmTerm.class));
+    }
+
+    @Test
+    void 별칭_빼기는_그_말만_빼고_다른_별칭과_동의어는_남긴다() {
+        other(45L, "근로자", "WRKR", List.of("WORKER"), List.of("노동자", "작업자(MES)"));
+
+        TermSaveResult result = service.removeAlias(45L, "작업자");
+
+        ArgumentCaptor<MdmTerm> saved = ArgumentCaptor.forClass(MdmTerm.class);
+        verify(repo).saveAndFlush(saved.capture());
+        assertEquals("[\"노동자\"]", saved.getValue().getAliases());
+        assertEquals("[\"WORKER\"]", saved.getValue().getSynonyms());
+        assertEquals(List.of(), result.getWarnings());
+    }
+
+    @Test
+    void 없는_별칭을_빼면_아무것도_바꾸지_않고_ALIAS_ABSENT_로_알린다() {
+        other(46L, "근로자", "WRKR", List.of(), List.of("노동자"));
+
+        TermSaveResult result = service.removeAlias(46L, "작업자");
+
+        verify(repo, never()).saveAndFlush(any(MdmTerm.class));
+        assertEquals(List.of(TermMngService.WARN_ALIAS_ABSENT), result.getWarnings());
+    }
+
+    @Test
+    void 마지막_별칭을_빼면_별칭_칸이_빈다() {
+        other(47L, "근로자", "WRKR", List.of(), List.of("작업자"));
+
+        service.removeAlias(47L, "작업자");
+
+        ArgumentCaptor<MdmTerm> saved = ArgumentCaptor.forClass(MdmTerm.class);
+        verify(repo).saveAndFlush(saved.capture());
+        assertEquals(null, saved.getValue().getAliases());
+    }
+
+    @Test
+    void aliasOf_는_save_의_aliasOf_경로와_같다() {
+        other(48L, "근로자", "WRKR", List.of(), List.of());
+
+        TermSaveResult result = service.aliasOf(48L, "작업자");
+
+        ArgumentCaptor<MdmTerm> saved = ArgumentCaptor.forClass(MdmTerm.class);
+        verify(repo).saveAndFlush(saved.capture());
+        assertEquals("[\"작업자\"]", saved.getValue().getAliases());
+        assertEquals(48L, result.getTermId());
+        assertThrows(BusinessException.class, () -> service.aliasOf(null, "작업자"));
+    }
 }

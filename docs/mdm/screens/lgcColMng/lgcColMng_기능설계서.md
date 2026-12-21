@@ -189,7 +189,7 @@ moduleGroup: dma
 | B-001 | ① | 엑셀 올리기 | 브라우저에서 읽어 [2,000]행씩 `upload` | 편집 |
 | B-002 | ① | 타입 파일 올리기 | `uploadType` | 편집 |
 | B-003 | ① | 설명 다듬기 | `clean` 반복(`done` 까지) | 편집 |
-| B-004 | ① | 경계 제안(LLM) | `boundaryStart`·`inferStatus` | LLM |
+| B-004 | ① | 경계 제안(LLM) | `boundaryStart`(진행은 `inferStatus`) | LLM |
 | B-005 | ① | 용어 대조 실행 | `split` 반복 | 편집 |
 | B-006 | ① | 보류 / 제외 / 되돌리기 | `hold`·`exclude`·`release` | 편집 |
 | B-007 | ① | 엑셀 내려받기 | 지금 목록 | 조회 |
@@ -198,15 +198,17 @@ moduleGroup: dma
 | B-010 | ① | 맵핑 / 맵핑 해제(고른 행 또는 COLUMN_NAME 전체) | `mapSave`·`mapCancel` | 편집 |
 | B-011 | ① | 낱말 의미 유사도 보기 | `tokenSim` | 조회 |
 | B-012 | 등록 대상 | 등록 대상 목록 / 여러 건 맵핑 저장 | `targetSearch` / `mapSaveBatch` | 조회 / 편집 |
-| B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop` | LLM |
+| B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop` | LLM(진행 보기 `inferStatus` 는 조회) |
 | B-102 | ② | 확인 저장 | `candSave` | 조회 이상(담당자도) |
 | B-103 | ② | 유추 값 그대로 확인 | `candSave`(유추 값을 확정 값으로) | 〃 |
 | B-104 | ② | 등록 / 확인함 일괄 등록 | `candRegister` | 편집 |
-| B-105 | ② | 보류 / 반려 | `candHold`·`candReject` | 편집 |
+| B-105 | ② | 보류 / 반려 / 되돌리기 | `candHold`·`candReject`·`candRelease` | 편집 |
 | B-106 | ② | 참고 사전 올리기 | `refUpload` | 편집 |
-| B-107 | ② | 추천 찾기 / 합성어 직접 추가 | `compoundSuggest` / `candSave`(조치 합성어) | 편집 |
-| GB-101 | ② | [별칭으로 등록] (KURE 행) | `registerAlias` — 확인 창 없음 | 편집 |
-| GB-102 | ② | [등록 취소] | `cancelAlias` | 편집 |
+| B-107 | ② | 추천 찾기 / 합성어 직접 추가 | `compoundSuggest` / `compoundAdd` | 편집 |
+| B-108 | ② | 용어 대상 모으기(이미 분해한 행) | `candCollect` 반복(`done` 까지) | 편집 |
+| B-109 | ① | 용어 대상으로(고른 낱말) | `candAdd` | 편집 |
+| GB-101 | ② | [별칭으로 등록] (KURE 행) | `candAliasQuick` — 확인 창 없음 | 편집 |
+| GB-102 | ② | [등록 취소] | `candAliasCancel` | 편집 |
 | B-201 | ③ | 사전에 있는 것 일괄 연결 / 새 컬럼 일괄 저장 | `mapSave` | 편집 |
 | B-202 | ③ | 같은 뜻으로 묶기 | `groupSame` | 편집 |
 | B-203 | ③ | 도메인 초안 등록 | `domainDraft` | 편집 |
@@ -227,13 +229,20 @@ moduleGroup: dma
 | `clean` · `split` | 묶음 크기 | processed·remaining·done | OASIS(묶음마다, LLM 없음) |
 | `editClean` | 기존 컬럼 ID 목록, 다듬은 설명 | 다시 분해 결과 | OASIS |
 | `hold` · `exclude` · `release` | ID 목록, 사유 | 바뀐 수 | OASIS |
-| `candSearch` · `candView` | 조건 / 대상 ID | 목록 / 상세(KURE 후보 포함) | OASIS |
-| `registerAlias` · `cancelAlias` | 대상 ID, 용어 ID | 등록 결과, 다시 분해한 컬럼 수 | OASIS |
-| `inferStart` · `boundaryStart` | 대상 ID 목록 또는 전체 | 작업 ID | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2) |
-| `inferStatus` · `inferStop` | 작업 ID | 처리·남음·실패·지금 낱말·모델 | OASIS(메모리) |
-| `candSave` · `candRegister` · `candHold` · `candReject` | 대상 ID, 확정 값 | 결과, 다시 분해 수 | OASIS |
-| `refUpload` | 출처, 행 묶음 | 적재 수 | OASIS |
-| `compoundSuggest` | 기준 비율 | 추천 행 | OASIS |
+| `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`done` — §6.6 | OASIS(묶음마다) |
+| `candAdd` | `words[]`, `lgcColIds[]`(없어도 됨) | `added`(새 대상 수)·`linked`(새 연결 수)·`candIds[]`(`words` 순) | OASIS |
+| `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
+| `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
+| `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
+| `candHold` · `candReject` · `candRelease` | `candIds[]`, `memo`(보류) | `changed`·`resplit`(반려·되돌리기) | OASIS |
+| `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
+| `candAliasQuick` | `candId`, `termId` | `candId`·`termId`·`warnings`·`synonymWarnings`·`resplit` | OASIS |
+| `candAliasCancel` | `candId` | `candId`·`stat`(그 전 상태)·`warnings`·`resplit` | OASIS |
+| `inferStart` · `boundaryStart` | `candIds[]` 또는 `all` | 작업 ID | OASIS(작업만 넣음, LLM 은 실행기 — 설계 §9.2) |
+| `inferStatus` · `inferStop` | 없음 | `enabled`·`model`·`running`·`jobId`·`done`·`left`·`failed`·`skipped`·`current` | OASIS(메모리) |
+| `refUpload` | `srcName`, `rows[]`(최대 5,000), `first`, `last` | `deleted`·`inserted`·`skipped`·`total`·`done` — §6.7 | OASIS(묶음마다) |
+| `compoundSuggest` | `minRatio`(기본 0.7), `minRows`(기본 3) | `rows[]`(`word`·`abbrGroup`·`parts[]`·`hitRows`·`totalRows`·`existingTermId`·`candId`·`candStat`) | OASIS(읽기) |
+| `compoundAdd` | `termName`, `abbrGroup`(예: `SHT_CNT`), `definition`(없어도 됨) | `termId`·`abbr`·`parts[]`·`removedAliasFrom[]`·`candId`·`resplit` | OASIS |
 | `mapSearch` · `groupSame` · `domainDraft` · `numReplace` · `numCancel` | §5 | 결과 | OASIS |
 | `dictSearch` | `keyword`, `limit`(기본 50, 최대 200) | `rows[]` 사전 컬럼(`colId`·`columnName`·`physName`·`domainId`·`domainName`·`dataType`·`length`·`scale`). 논리명·물리명 부분 일치, 대소문자 무시, 같은 물리명·논리명이 맨 앞 | OASIS |
 | `mapSave` | `lgcColIds` 또는 `columnName`, `target` = `{colId}` 또는 `{logical, phys}`, `force` | `colId`·`created`·`mapped` | OASIS |
@@ -241,7 +250,10 @@ moduleGroup: dma
 | `targetAdd` · `targetRemove` | `columnNames`, `lgcColIds` | `added` / `removed` | OASIS |
 | `targetSearch` | `keyword`, `mapStat`(`ALL`·`UNMAPPED`·`DRAFT`·`CONFIRMED`·`MIXED`), 쪽(기본 200) | 묶음 행·`totalCount`·`counts` — §6.4 | OASIS |
 | `mapSaveBatch` | `items[]` = `{lgcColIds, target, force}` | `results[]`(`index`·`ok`·`colId`·`created`·`mapped`·`message`·`code`)·`okCount`·`failCount`. `code` 는 실패 항목의 오류 코드로 OASIS 응답 `meta.code` 와 같다(예: 같은 물리명·다른 논리명 `MDM019`, 미등록 낱말 `MDM017`). 성공 항목은 null | 항목마다 따로(앞 항목은 뒤 항목이 실패해도 남음) |
-| `tokenSim` | `columnName`, `cleanCmt`(없으면 대표 설명) | `tokens[]`(`seq`·`surface`·`status`·`termId`·`termName`·`abbr`·`matchScore`·`candidates[]`)·`encoderEnabled`·`model` | OASIS(읽기) |
+| `tokenSim` | `columnName`, `cleanCmt`(없으면 대표 설명) | `tokens[]`(`seq`·`surface`·`status`·`termId`·`termName`·`abbr`·`matchScore`·`candidates[]`·`candId`·`candStat`)·`encoderEnabled`·`model`. `candId`·`candStat` 은 그 낱말의 용어 대상(없으면 null) | OASIS(읽기) |
+
+- `search` 조건에 `mapStat`(`ALL`·`UNMAPPED`·`DRAFT`·`CONFIRMED`·`MIXED`)이 있다. 행에는 묶음의 맵핑 상태 `mapStat` 을 싣는다 — 맵핑 없음 null, 사전 컬럼이 둘 이상이면 `MIXED`, 초안 규칙이 하나라도 있으면 `DRAFT`, 모두 확정이면 `CONFIRMED`.
+- `view` 는 `regTarget`(`Y`·`N`·`PART`, 목록 행과 같음)과 `candWords[]`(`word`·`candId`·`candStat`, 분해 낱말 중 용어 대상이 있는 것)를 싣는다.
 
 ### 6.3 사전 맵핑(`mapSave`·`mapCancel`)
 
@@ -286,6 +298,56 @@ moduleGroup: dma
 | `CANDIDATE` | 용어 대상(등록 전) | `CANDIDATE` |
 | `UNKNOWN` | 사전에 없음 | `UNKNOWN`·`NO_ABBR`, 고른 용어가 없는 `AMBIGUOUS` |
 | `NUMBER` | 숫자만(용어가 필요 없음) | `numeric` = true |
+
+### 6.6 용어 대상(`cand*`)
+
+- 모으기:
+  - `split`·`editClean` 과 등록 뒤 다시 분해가 그 행의 모르는 낱말을 용어 대상으로 넣고 행에 잇는다(`TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC`). 결과의 `newCands` 가 새 대상 수다.
+  - 대상 낱말 = 정방향 분해의 `UNKNOWN` 토큰(숫자만인 낱말 뺌). 역분해(설명 없음)와 `NO_ABBR`(약어만 없는 등록 용어)는 넣지 않는다.
+  - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
+- 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`checkCodes`(걸린 검사 코드, 등록 전 대상만). 걸린 행 많은 순.
+- 진행(`progress`): `unknownLeft`(걸린 행이 있는 열린 대상 중 한글 낱말 수)·`openCands`(열린 대상 수)·`colsBlocked`(용어 대기 행 수)·`descsBlocked`(용어 대기 설명 종류 수).
+- 상세(`candView`):
+  - `sources[]` = `lgcColId`·`srcSys`·`owner`·`tableName`·`columnName`·`comments`·`cleanCmt`·`seq`.
+  - `kure[]` = `termId`·`termName`·`abbr`·`score`(5개). 인코더가 꺼지면 빈 목록이고 `kureEnabled` = false.
+  - `refs[]` = 참고 사전에서 단어가 같거나 유의어에 든 행(`via` = `WORD`·`SYNONYM`).
+  - `checks[]` = `code`·`ok`·`level`(`BLOCK`·`WARN`)·`message`. 확정 값, 없으면 유추 값 기준(§8.2).
+  - `ai`·`fix` = 유추 값·확정 값(JSON 을 푼 것).
+- 확정 값(`fix`): `action`(`ALIAS`·`SYNONYM`·`NEW_TERM`·`COMPOUND`·`NOT_TERM`)·`termName`·`engAbbr`·`engName`·`definition`·`repTermId`·`partAbbrs`·`senseNo`. 저장하면 유추 값과 다른 칸 이름이 `edited` 에 남는다.
+- 등록(`candRegister`): 확인함 상태만. 막는 검사가 걸리면 그 대상만 실패한다.
+
+| 조치 | 용어 관리 경로 | 비고 |
+|---|---|---|
+| 별칭 `ALIAS` | `aliasOf` | 대표 용어에 낱말을 별칭으로 |
+| 동의어 `SYNONYM` | `synonymOf` | 대표 용어에 낱말을 동의어로 |
+| 새 용어 `NEW_TERM` | `save` | 의미 번호 없으면 1. 낱말이 용어명과 다르면 낱말을 별칭으로 같이 넣음 |
+| 합성어 `COMPOUND` | `save`(구성 용어) | 구성 용어는 구성 약어로 찾음. 정의가 비면 「구성 용어: A + B」 |
+| 용어 아님 `NOT_TERM` | 없음 | 반려 |
+
+- 반려: 반려한 낱말은 분해 입력에서 빠진다(빈칸으로 나뉜 덩어리만, 대소문자 무시). 다듬은 설명은 그대로다. 걸린 행만 다시 분해한다.
+- 되돌리기(`candRelease`): 보류·반려 대상을 그 전 상태로. 반려를 풀면 걸린 행을 다시 분해한다.
+- [별칭으로 등록](`candAliasQuick`): 어느 상태에서든(등록 끝 빼고) 바로 등록 끝. 확정 값에 `{action: ALIAS, repTermId, quick: true}` 를 남긴다. 화면은 이 값으로 [등록 취소]를 보인다.
+- [등록 취소](`candAliasCancel`): 조치가 별칭인 등록 끝 대상만. 용어 별칭에서 낱말을 빼고 그 전 상태로 돌린다. [별칭으로 등록]이 넣은 확정 값은 지운다.
+- 합성어 직접 추가(`compoundAdd`): 약어 묶음 조각(2개 이상)이 모두 사전 약어여야 한다. 그 낱말이 다른 용어의 별칭이면 거기서 뺀다. 같은 낱말의 용어 대상은 등록 끝으로 둔다. 다듬은 설명에 그 낱말이 든 행과 대상에 걸린 행을 다시 분해한다.
+- 다시 분해는 걸린 행만 한다. 「이름 확정」 이후 행은 분해 안만 바꾼다(§6.3).
+
+### 6.7 참고 사전(`refUpload`)
+
+- 참고 자료다. 분해·등록·약어 판단에 쓰지 않는다. 상세 「참고사항」에만 보인다.
+- 출처(`srcName`)별로 바꿔 넣는다. 첫 묶음(`first`)이 그 출처 행을 지운다. 단어가 빈 행은 건너뛴다.
+- 머리 글자 대응(`docs/냉연표준용어_제미나이.xlsx`, 시트 `MDM_Word_Dictionary`):
+
+| 엑셀 머리 | 칸 | 비고 |
+|---|---|---|
+| 한글 단어명 | `WORD` | 필수 |
+| 영문 풀네임 | `ENG_NAME` | |
+| 표준 약어 | `ABBR` | 「참고」로만 보임 |
+| 도메인(카테고리) | `CATEGORY` | |
+| 분류어 여부 | `CLASS_WORD_YN` | `Y`·`N` 만, 그 밖은 비움 |
+| 금지어 / 유의어 | `SYNONYMS` | 쉼표로 나눠 찾음, 괄호 주석은 뗌 |
+| No | — | 읽지 않음 |
+
+- `WORD`·`ENG_NAME`·`ABBR`·`CATEGORY`·`CLASS_WORD_YN`·`SYNONYMS` 머리 그대로도 받는다.
 ## 7. 상태
 
 ### 7.1 기존 컬럼 상태(`PROC_STAT`)
@@ -301,7 +363,9 @@ moduleGroup: dma
 유추 전 `NEW` → 유추됨 `INFERRED` → 확인함 `CONFIRMED` → 등록 끝 `REGISTERED`. 옆 상태 보류 `HOLD`, 반려 `REJECTED`.
 
 - 다시 유추해도 확정 값이 있는 칸은 덮지 않는다.
-- [별칭으로 등록]은 어느 상태에서든 바로 `REGISTERED`. [등록 취소]는 그 전 상태로.
+- 확인 저장(`candSave`)은 등록 전 상태(유추 전·유추됨·확인함·보류)에서 확인함으로. 등록 끝·반려는 먼저 되돌린다.
+- 보류는 등록 전 상태에서. 반려는 등록 끝이 아닌 상태에서. 되돌리기는 보류·반려를 그 전 상태로.
+- [별칭으로 등록]은 어느 상태에서든(등록 끝 빼고) 바로 `REGISTERED`. [등록 취소]는 그 전 상태로.
 
 ### 7.3 역할별 버튼
 
@@ -309,6 +373,12 @@ moduleGroup: dma
 |---|---|---|---|---|
 | `MDM_STD_ADMIN` | ○ | ○ | ○ | ○ |
 | `MDM_STEWARD` | ○ | ○ | × | × |
+
+- 조회: `search`·`tables`·`view`·`candSearch`·`candView`·`mapSearch`·`dictSearch`·`tokenSim`·`targetSearch`·`inferStatus`.
+- 확인 저장: `candSave`.
+- 편집: `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release`·`targetAdd`·`targetRemove`·`candRegister`·`candHold`·`candReject`·`candRelease`·`candCollect`·`candAdd`·`refUpload`·`compoundSuggest`·`compoundAdd`·`candAliasQuick`·`candAliasCancel`·`mapSave`·`mapSaveBatch`·`mapCancel`·`groupSame`·`domainDraft`·`numReplace`·`numCancel`.
+- LLM: `boundaryStart`·`inferStart`·`inferStop`.
+- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다.
 
 ## 8. 입력값 검증
 
@@ -330,6 +400,10 @@ moduleGroup: dma
 | XV-104 | 조치 별칭·동의어인데 대표 용어 없음 | 막음 |
 | XV-105 | 조치 합성어인데 구성 용어 중 미등록 | 막음 |
 | XV-106 | 용어명 빈값(새 용어·합성어) | 막음 |
+| XV-107 | 새 용어인데 정의 없음(용어 관리 필수 칸) | 막음 |
+| XV-108 | 영문명이 사전의 다른 용어와 같음 | 경고 |
+
+- 검사 코드: XV-101 `ABBR_DICT`, XV-102 `ABBR_CAND`, XV-103 `ABBR_RULE`, XV-104 `REP_TERM`, XV-105 `PARTS`, XV-106 `TERM_NAME`, XV-107 `DEFINITION`, XV-108 `ENG_NAME`, 조치 없음 `ACTION`(막음).
 
 ### 8.3 사전 대응
 
@@ -361,4 +435,6 @@ moduleGroup: dma
 | GAP-002 | 유추 작업 실행기는 서버 한 대 기준 | 서버가 늘면 작업 행 잠금 |
 | GAP-003 | 테이블 묶음 앞 조각 규칙(M47·APS …) | 적재 실측으로 확정 |
 | GAP-004 | 탭 ③의 타입 동률·길이 단계 | 설계 §14 기본값 |
+| GAP-006 | 분해는 용어 대상 낱말을 임시 용어로 쓰지 않는다 | 등록 전에 「분해 끝」이 되지 않게 한다. 용어 등록 뒤 다시 분해 |
+| GAP-007 | 반려 낱말 빼기는 빈칸으로 나뉜 덩어리만 | 낱말 안쪽 글자는 그대로. 필요하면 다듬기 규칙으로 |
 | GAP-005 | 강제 연결 표시 칸 | 맵핑 규칙에 칸이 없다(V23). 감사 칸과 `propDiff` 로 본다. 필요하면 새 V 로 칸 추가 |

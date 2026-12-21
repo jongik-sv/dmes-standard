@@ -22,6 +22,8 @@ public class LgcColSearchRequest {
     private String procStat;
     /** 등록 대상 — {@code Y}(대상 행이 하나라도 있는 묶음)·{@code N}(대상 행이 없는 묶음). 비면 전체. */
     private String regTarget;
+    /** 맵핑 상태 — {@code UNMAPPED}(맵핑 없음)·{@code DRAFT}·{@code CONFIRMED}·{@code MIXED}(사전 컬럼 여럿). 비거나 ALL 이면 전체. */
+    private String mapStat;
     /** 쪽 번호(1부터). 비면 1. */
     private Integer page;
     /** 한 쪽 행 수. 비면 200, 최대 1000. */
@@ -34,6 +36,7 @@ public class LgcColSearchRequest {
     public String getSplitFilter() { return splitFilter; }
     public String getProcStat() { return procStat; }
     public String getRegTarget() { return regTarget; }
+    public String getMapStat() { return mapStat; }
     public Integer getPage() { return page; }
     public Integer getPageSize() { return pageSize; }
 
@@ -42,6 +45,7 @@ public class LgcColSearchRequest {
     public void setTableName(String v) { this.tableName = v; }
     public void setKeyword(String v) { this.keyword = v; }
     public void setRegTarget(String v) { this.regTarget = v; }
+    public void setMapStat(String v) { this.mapStat = v; }
     public void setSplitFilter(String v) { this.splitFilter = v; }
     public void setProcStat(String v) { this.procStat = v; }
     public void setPage(Integer v) { this.page = v; }

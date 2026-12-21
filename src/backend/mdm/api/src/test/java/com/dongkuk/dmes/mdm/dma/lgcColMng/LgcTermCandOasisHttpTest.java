@@ -1,0 +1,424 @@
+package com.dongkuk.dmes.mdm.dma.lgcColMng;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.dongkuk.dmes.mdm.common.testdb.AbstractMdmSharedDbTest;
+import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+
+/**
+ * 기존 컬럼 관리({@code lgcColMng}) P2 「② 용어 대상」 — BPMN 까지 태우는 HTTP 시험(복제 PDB, {@link LgcColMngOasisHttpTest} 와 같은 방식).
+ *
+ * <p>분해가 모르는 낱말을 용어 대상으로 모으고, 확인·등록·별칭·반려·되돌리기·합성어가 용어 사전을 바꾼 뒤 걸린 기존 컬럼만 다시 분해하는지
+ * 본다. 유추(LLM)는 시작하지 않는다(진행 보기와 권한만).
+ */
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = "cactus.security.client-key=" + LgcColMngOasisHttpTest.TEST_CLIENT_KEY)
+@ActiveProfiles("local")
+class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
+
+    private static final String STD_ADMIN = "MDM_STD_ADMIN";
+    private static final String STEWARD = "MDM_STEWARD";
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    DataSource dataSource;
+
+    private final HttpClient client = HttpClient.newHttpClient();
+    private final ObjectMapper json = new ObjectMapper();
+    private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void seed() {
+        jdbc = new JdbcTemplate(dataSource);
+        for (String t : new String[] {"TB_MDM_MIG_RUN", "TB_MDM_COL_MAP_RULE", "TB_MDM_TBL_MAP", "TB_MDM_TERM_CAND_SRC",
+                "TB_MDM_TERM_CAND", "TB_MDM_TERM_REF", "TB_MDM_LGC_COL", "TB_MDM_LGC_LOAD", "TB_MDM_COLUMN_SYSTEM",
+                "TB_MDM_COLUMN", "TB_MDM_TERM"}) {
+            jdbc.update("DELETE FROM " + t);
+        }
+        insertTerm("코일", "COIL");
+        insertTerm("두께", "THK");
+        insertTerm("출고", "SHIP");
+        insertTerm("수량", "QTY");
+    }
+
+    // ── 모으기·목록·상세 ─────────────────────────────────────────────
+
+    @Test
+    void C1_분해가_모르는_낱말을_모으고_목록과_상세와_다시_모으기가_같은_대상을_낸다() throws Exception {
+        load(row("A", "TB_A", "COIL_DEV", "코일 편차"), row("A", "TB_B", "COIL_DEV", "코일 편차"), row("A", "TB_A", "COIL_THK", "코일 두께"),
+                row("A", "TB_A", "COIL_NO", "코일 12"));
+
+        assertEquals(1, count("TB_MDM_TERM_CAND"), "편차만 — 숫자 낱말은 모으지 않는다");
+        assertEquals(2, count("TB_MDM_TERM_CAND_SRC"));
+
+        JsonNode list = result(post("candSearch", STEWARD, json.createObjectNode()));
+        assertEquals(1, list.path("totalCount").asInt(), list.toString());
+        JsonNode r = list.path("rows").get(0);
+        assertEquals("편차", r.path("word").asText());
+        assertEquals("NEW", r.path("stat").asText());
+        assertEquals(2, r.path("srcRowCnt").asInt());
+        assertEquals(1, r.path("srcColCnt").asInt());
+        assertEquals(1, list.path("counts").path("NEW").asInt());
+        assertEquals(1, list.path("progress").path("unknownLeft").asInt(), list.path("progress").toString());
+        assertEquals(3, list.path("progress").path("colsBlocked").asInt(), "용어 대기 행 — 편차 2행 + 숫자만 남은 「코일 12」");
+        assertEquals(2, list.path("progress").path("descsBlocked").asInt());
+
+        long candId = r.path("candId").asLong();
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", candId)));
+        assertEquals("편차", view.path("cand").path("word").asText());
+        assertEquals(2, view.path("sources").size());
+        assertEquals("A", view.path("sources").get(0).path("owner").asText());
+        assertTrue(view.path("sources").get(0).has("srcSys"), view.path("sources").toString());
+        assertEquals("코일 편차", view.path("sources").get(0).path("cleanCmt").asText());
+        assertTrue(view.path("kure").isArray(), "인코더가 꺼져도 배열: " + view.path("kure"));
+        assertEquals("ACTION", view.path("checks").get(0).path("code").asText(), "조치가 없으면 ACTION 하나");
+
+        // 기존 컬럼 탭 — 낱말에 용어 대상 ID·상태
+        JsonNode sim = result(post("tokenSim", STEWARD, json.createObjectNode().put("columnName", "COIL_DEV")));
+        JsonNode dev = sim.path("tokens").get(1);
+        assertEquals(candId, dev.path("candId").asLong(), sim.toString());
+        assertEquals("NEW", dev.path("candStat").asText());
+        assertTrue(sim.path("tokens").get(0).path("candId").isNull());
+        JsonNode colView = result(post("view", STEWARD, json.createObjectNode().put("columnName", "COIL_DEV")));
+        assertEquals(candId, colView.path("candWords").get(0).path("candId").asLong(), colView.path("candWords").toString());
+        assertEquals("N", colView.path("regTarget").asText());
+
+        // 다시 모으기(restart) — 열린 대상의 연결을 지우고 다시 잇는다. JSON 조건이 같은 행을 찾는다
+        JsonNode c = result(post("candCollect", STD_ADMIN, json.createObjectNode().put("chunkSize", 1).put("restart", true)));
+        assertEquals(1, c.path("processed").asInt(), c.toString());
+        assertFalse(c.path("done").asBoolean(true));
+        JsonNode c2 = result(post("candCollect", STD_ADMIN, json.createObjectNode().put("chunkSize", 1)));
+        assertTrue(c2.path("done").asBoolean(false), c2.toString());
+        assertEquals(0, c2.path("newCands").asInt());
+        assertEquals(2, count("TB_MDM_TERM_CAND_SRC"));
+        assertTrue(result(post("candCollect", STD_ADMIN, json.createObjectNode())).path("done").asBoolean(false));
+    }
+
+    @Test
+    void C2_담당자는_확정_값만_저장하고_모으기_등록_유추_시작은_MDM016() throws Exception {
+        load(row("A", "TB_A", "COIL_DEV", "코일 편차"));
+        long candId = candIdOf("편차");
+
+        for (String action : new String[] {"candCollect", "candRegister", "candReject", "candAdd", "inferStart"}) {
+            JsonNode body = post(action, STEWARD, json.createObjectNode().put("candId", candId).set("candIds", ids(candId)));
+            assertFalse(body.path("meta").path("success").asBoolean(true), action + " " + body);
+            assertTrue(body.path("meta").path("message").asText().startsWith(MdmErrorCode.STD_ADMIN_ROLE_REQUIRED.defaultMessage()),
+                    action + " " + body);
+        }
+        JsonNode saved = result(post("candSave", STEWARD, saveParams(candId, fix("NEW_TERM").put("termName", "편차").put("engAbbr", "dev"))));
+        assertEquals("CONFIRMED", saved.path("stat").asText());
+        assertEquals("DEV", saved.path("fix").path("engAbbr").asText());
+        assertTrue(saved.path("checks").toString().contains("DEFINITION"), "정의 없음은 막는 검사로 보인다");
+        JsonNode st = result(post("inferStatus", STEWARD, json.createObjectNode()));
+        assertTrue(st.has("enabled") && st.has("running"), st.toString());
+    }
+
+    // ── 등록 ─────────────────────────────────────────────────────────
+
+    @Test
+    void C3_새_용어_등록은_대상마다_따로_하고_걸린_컬럼만_다시_분해한다() throws Exception {
+        load(row("A", "TB_A", "COIL_DEV", "코일 편차"), row("A", "TB_A", "COIL_GAP", "코일 간극"));
+        long dev = candIdOf("편차");
+        long gap = candIdOf("간극");
+        post("candSave", STD_ADMIN, saveParams(dev, fix("NEW_TERM").put("termName", "편차").put("engAbbr", "DEV")
+                .put("definition", "기준과 차이")));
+        post("candSave", STD_ADMIN, saveParams(gap, fix("NEW_TERM").put("termName", "간극").put("engAbbr", "GAP")));
+
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(dev, gap))));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
+        assertEquals(1, r.path("failCount").asInt());
+        JsonNode ok = r.path("results").get(0);
+        assertTrue(ok.path("ok").asBoolean(false));
+        assertEquals(1, ok.path("resplit").asInt());
+        JsonNode fail = r.path("results").get(1);
+        assertFalse(fail.path("ok").asBoolean(true));
+        assertTrue(fail.path("message").asText().contains("정의"), fail.toString());
+        assertEquals("MDM021", fail.path("code").asText());
+
+        assertEquals("REGISTERED", candStat(dev));
+        assertEquals(ok.path("termId").asLong(), jdbc.queryForObject("SELECT TERM_ID FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", Long.class, dev));
+        assertEquals("CONFIRMED", candStat(gap), "실패한 대상은 그대로");
+        assertEquals("SPLIT", statOf("COIL_DEV"));
+        assertEquals("COIL_DEV", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'COIL_DEV'", String.class));
+        assertEquals("TERM_WAIT", statOf("COIL_GAP"));
+
+        JsonNode again = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(dev))));
+        assertEquals(1, again.path("failCount").asInt(), "등록 끝은 다시 등록하지 않는다");
+    }
+
+    @Test
+    void C4_동의어_등록은_대표_용어_동의어로_넣는다() throws Exception {
+        load(row("A", "TB_A", "COIL_THK", "코일 두게"));
+        long cand = candIdOf("두게");
+        long thk = termId("두께");
+        post("candSave", STD_ADMIN, saveParams(cand, fix("SYNONYM").put("repTermId", thk)));
+
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(cand))));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
+        assertTrue(jdbc.queryForObject("SELECT SYNONYMS FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, thk).contains("두게"));
+        assertEquals("REGISTERED", candStat(cand));
+        assertEquals(thk, jdbc.queryForObject("SELECT TERM_ID FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", Long.class, cand));
+    }
+
+    @Test
+    void C5_별칭_바로_등록과_등록_취소() throws Exception {
+        load(row("A", "TB_A", "COIL_THK", "코일 두꼐"));
+        long cand = candIdOf("두꼐");
+        long thk = termId("두께");
+
+        JsonNode q = result(post("candAliasQuick", STD_ADMIN, json.createObjectNode().put("candId", cand).put("termId", thk)));
+        assertEquals(1, q.path("resplit").asInt(), q.toString());
+        assertEquals("REGISTERED", candStat(cand));
+        assertTrue(jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, thk).contains("두꼐"));
+        assertEquals("SPLIT", statOf("COIL_THK"));
+        JsonNode fix = json.readTree(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, cand));
+        assertEquals("ALIAS", fix.path("action").asText());
+        assertEquals(thk, fix.path("repTermId").asLong());
+
+        JsonNode c = result(post("candAliasCancel", STD_ADMIN, json.createObjectNode().put("candId", cand)));
+        assertEquals("NEW", c.path("stat").asText(), c.toString());
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, thk);
+        assertTrue(aliases == null || !aliases.contains("두꼐"), aliases);
+        assertEquals("TERM_WAIT", statOf("COIL_THK"));
+        assertNull(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, cand));
+
+        JsonNode refused = post("candAliasCancel", STD_ADMIN, json.createObjectNode().put("candId", cand));
+        assertFalse(refused.path("meta").path("success").asBoolean(true), "등록 끝이 아니면 취소할 것이 없다");
+    }
+
+    // ── 보류·반려·되돌리기·직접 넣기 ─────────────────────────────────
+
+    @Test
+    void C6_반려하면_낱말을_빼고_다시_분해하며_되돌리면_다시_대상이_된다() throws Exception {
+        load(row("A", "TB_A", "COIL_THK", "코일 두께 참조용"), row("A", "TB_A", "COIL_DEV", "코일 편차"));
+        long junk = candIdOf("참조용");
+        long dev = candIdOf("편차");
+
+        JsonNode rj = result(post("candReject", STD_ADMIN, json.createObjectNode().set("candIds", ids(junk))));
+        assertEquals(1, rj.path("changed").asInt());
+        assertEquals(1, rj.path("resplit").asInt());
+        assertEquals("REJECTED", candStat(junk));
+        assertEquals("SPLIT", statOf("COIL_THK"), "반려 낱말을 뺀 「코일 두께」로 분해");
+        assertEquals("코일 두께 참조용", jdbc.queryForObject("SELECT CLEAN_CMT FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'COIL_THK'",
+                String.class), "다듬은 설명은 그대로");
+
+        JsonNode hold = result(post("candHold", STD_ADMIN, json.createObjectNode().put("memo", "나중에").set("candIds", ids(dev))));
+        assertEquals(1, hold.path("changed").asInt());
+        assertEquals("HOLD", candStat(dev));
+
+        JsonNode rel = result(post("candRelease", STD_ADMIN, json.createObjectNode().set("candIds", ids(junk, dev))));
+        assertEquals(2, rel.path("changed").asInt(), rel.toString());
+        assertEquals("NEW", candStat(junk));
+        assertEquals("NEW", candStat(dev));
+        assertEquals("TERM_WAIT", statOf("COIL_THK"));
+
+        // 직접 넣기 — 새 낱말 1개, 고른 행에 잇는다
+        JsonNode add = result(post("candAdd", STD_ADMIN, json.createObjectNode()
+                .<ObjectNode>set("words", json.createArrayNode().add("코일두께").add("편차"))
+                .set("lgcColIds", json.createArrayNode().add(lgcId("TB_A", "COIL_THK")))));
+        assertEquals(1, add.path("added").asInt(), add.toString());
+        assertEquals(2, add.path("linked").asInt());
+        assertEquals(2, add.path("candIds").size());
+    }
+
+    // ── 참고 사전·합성어 ─────────────────────────────────────────────
+
+    @Test
+    void C7_참고_사전은_출처별로_바꿔_넣고_상세가_단어와_유의어로_찾는다() throws Exception {
+        load(row("A", "TB_A", "COIL_DEV", "코일 편차"));
+        ObjectNode p1 = json.createObjectNode().put("srcName", "제미나이").put("first", true).put("last", false);
+        p1.putArray("rows").addObject().put("한글 단어명", "편차").put("영문 풀네임", "Deviation").put("표준 약어", "DEV")
+                .put("분류어 여부", "N");
+        JsonNode r1 = result(post("refUpload", STD_ADMIN, p1));
+        assertEquals(1, r1.path("inserted").asInt(), r1.toString());
+        ObjectNode p2 = json.createObjectNode().put("srcName", "제미나이").put("first", false).put("last", true);
+        ArrayNode rows = p2.putArray("rows");
+        rows.addObject().put("한글 단어명", "차이").put("금지어 / 유의어", "편차, 오차");
+        rows.addObject().put("영문 풀네임", "no word");
+        JsonNode r2 = result(post("refUpload", STD_ADMIN, p2));
+        assertEquals(1, r2.path("skipped").asInt());
+        assertEquals(2, r2.path("total").asInt());
+        assertTrue(r2.path("done").asBoolean(false));
+
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", candIdOf("편차"))));
+        assertEquals(2, view.path("refs").size(), view.path("refs").toString());
+
+        JsonNode again = result(post("refUpload", STD_ADMIN, p1));
+        assertEquals(2, again.path("deleted").asInt(), "첫 묶음이 그 출처 행을 지운다");
+        assertEquals(1, again.path("total").asInt());
+    }
+
+    @Test
+    void C8_추천_합성어를_계산하고_직접_추가하면_구성_용어로_저장해_다시_분해한다() throws Exception {
+        load(row("A", "TB_A", "SHIP_QTY", "출하분"), row("A", "TB_B", "SHIP_QTY", "출하분"), row("A", "TB_C", "SHIP_QTY2", "출하분"));
+
+        JsonNode s = result(post("compoundSuggest", STD_ADMIN, json.createObjectNode()));
+        JsonNode r = s.path("rows").get(0);
+        assertEquals("출하분", r.path("word").asText(), s.toString());
+        assertEquals("SHIP_QTY", r.path("abbrGroup").asText());
+        assertEquals(3, r.path("hitRows").asInt());
+        assertEquals(2, r.path("parts").size());
+
+        JsonNode add = result(post("compoundAdd", STD_ADMIN, json.createObjectNode().put("termName", "출하분").put("abbrGroup", "SHIP_QTY")));
+        assertEquals("SHIP_QTY", add.path("abbr").asText(), add.toString());
+        assertEquals(3, add.path("resplit").asInt());
+        long termId = add.path("termId").asLong();
+        assertEquals("SHIP_QTY", jdbc.queryForObject("SELECT ENG_ABBR FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, termId));
+        assertEquals("REGISTERED", candStat(candIdOf("출하분")));
+        assertEquals("SPLIT", statOf("SHIP_QTY"));
+    }
+
+    // ── 기존 컬럼 탭 — 맵핑 상태 ─────────────────────────────────────
+
+    @Test
+    void C9_목록은_묶음별_맵핑_상태를_싣고_맵핑_상태로_거른다() throws Exception {
+        load(row("A", "TB_A", "COIL_THK", "코일 두께"), row("A", "TB_B", "COIL_THK", "코일 두께"), row("A", "TB_A", "COIL_DEV", "코일 편차"));
+        long col = insertColumn("코일 두께", "COIL_THK");
+        ObjectNode mp = json.createObjectNode();
+        mp.putArray("lgcColIds").add(lgcId("TB_A", "COIL_THK"));
+        mp.putObject("target").put("colId", col);
+        result(post("mapSave", STD_ADMIN, mp));
+
+        JsonNode all = result(post("search", STEWARD, json.createObjectNode()));
+        for (JsonNode g : all.path("rows")) {
+            if ("COIL_THK".equals(g.path("columnName").asText())) {
+                assertEquals("DRAFT", g.path("mapStat").asText(), g.toString());
+                assertTrue(g.has("tokens"));
+            } else {
+                assertTrue(g.path("mapStat").isNull(), g.toString());
+            }
+        }
+        JsonNode draft = result(post("search", STEWARD, json.createObjectNode().put("mapStat", "DRAFT")));
+        assertEquals(1, draft.path("rows").size(), draft.toString());
+        JsonNode unmapped = result(post("search", STEWARD, json.createObjectNode().put("mapStat", "UNMAPPED")));
+        assertEquals("COIL_DEV", unmapped.path("rows").get(0).path("columnName").asText());
+        assertEquals(1, unmapped.path("rows").size());
+        assertEquals(0, result(post("search", STEWARD, json.createObjectNode().put("mapStat", "MIXED"))).path("rows").size());
+    }
+
+    // ── helpers ─────────────────────────────────────────────────────────
+
+    private void load(ObjectNode... rows) throws Exception {
+        ObjectNode p = json.createObjectNode().put("fileName", "조회결과.xlsx").put("last", true);
+        ArrayNode arr = p.putArray("rows");
+        for (ObjectNode r : rows) {
+            arr.add(r);
+        }
+        result(post("upload", STD_ADMIN, p));
+        for (String action : new String[] {"clean", "split"}) {
+            for (int i = 0; i < 10; i++) {
+                JsonNode b = result(post(action, STD_ADMIN, json.createObjectNode().put("chunkSize", 500)));
+                if (b.path("done").asBoolean(false)) {
+                    break;
+                }
+            }
+        }
+    }
+
+    private ObjectNode row(String owner, String table, String column, String comments) {
+        return json.createObjectNode().put("OWNER", owner).put("TABLE_NAME", table).put("COLUMN_NAME", column).put("COMMENTS", comments);
+    }
+
+    private ObjectNode fix(String action) {
+        return json.createObjectNode().put("action", action);
+    }
+
+    private ObjectNode saveParams(long candId, ObjectNode fix) {
+        ObjectNode p = json.createObjectNode().put("candId", candId);
+        p.set("fix", fix);
+        return p;
+    }
+
+    private ArrayNode ids(long... ids) {
+        ArrayNode a = json.createArrayNode();
+        for (long id : ids) {
+            a.add(id);
+        }
+        return a;
+    }
+
+    private long candIdOf(String word) {
+        return jdbc.queryForObject("SELECT CAND_ID FROM TB_MDM_TERM_CAND WHERE WORD = ?", Long.class, word);
+    }
+
+    private String candStat(long candId) {
+        return jdbc.queryForObject("SELECT CAND_STAT FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, candId);
+    }
+
+    private long termId(String name) {
+        return jdbc.queryForObject("SELECT TERM_ID FROM TB_MDM_TERM WHERE TERM_NAME = ?", Long.class, name);
+    }
+
+    private long lgcId(String table, String column) {
+        return jdbc.queryForObject("SELECT LGC_COL_ID FROM TB_MDM_LGC_COL WHERE TABLE_NAME = ? AND COLUMN_NAME = ?", Long.class,
+                table, column);
+    }
+
+    private String statOf(String column) {
+        return jdbc.queryForObject("SELECT MIN(PROC_STAT) FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = ?", String.class, column);
+    }
+
+    private long insertColumn(String name, String phys) {
+        jdbc.update("INSERT INTO TB_MDM_COLUMN (COLUMN_NAME, PHYS_NAME) VALUES (?, ?)", name, phys);
+        return jdbc.queryForObject("SELECT COLUMN_ID FROM TB_MDM_COLUMN WHERE PHYS_NAME = ?", Long.class, phys);
+    }
+
+    private JsonNode result(JsonNode body) {
+        assertTrue(body.path("meta").path("success").asBoolean(false), body.toString());
+        return body.path("data").path("result");
+    }
+
+    private JsonNode post(String action, String role, ObjectNode params) throws IOException, InterruptedException {
+        ObjectNode body = json.createObjectNode();
+        body.putObject("meta").put("menuId", "lgcColMng");
+        body.set("params", params);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + port + "/oasis/lgcColMng/" + action))
+                .header("Content-Type", "application/json")
+                .header("X-Client-Key", effectiveClientKey())
+                .header("X-Authenticated-User", role.equals(STD_ADMIN) ? "stdadmin" : "steward")
+                .header("X-Authenticated-Role", role)
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
+                .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode(), response.body());
+        return json.readTree(response.body());
+    }
+
+    private int count(String table) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+    }
+
+    private void insertTerm(String name, String abbr) {
+        jdbc.update("INSERT INTO TB_MDM_TERM (TERM_NAME, SENSE_NO, DEFINITION, ENG_ABBR, VER) VALUES (?, 1, ?, ?, 0)",
+                name, name + " 정의", abbr);
+    }
+
+    private static String effectiveClientKey() {
+        String env = System.getenv("BACKEND_CLIENT_KEY");
+        return (env != null && !env.isBlank()) ? env : LgcColMngOasisHttpTest.TEST_CLIENT_KEY;
+    }
+}

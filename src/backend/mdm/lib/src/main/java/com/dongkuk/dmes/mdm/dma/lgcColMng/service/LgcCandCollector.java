@@ -1,0 +1,135 @@
+package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
+
+import com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer;
+import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
+import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/**
+ * 분해 결과 → 용어 대상 자동 등록(설계 §8.1 ①)과 걸린 컬럼만 다시 분해(§8.1 ⑧). {@code split}·{@code editClean}·{@code candCollect}·
+ * 용어 대상 등록·반려·되돌리기·[별칭으로 등록]·[등록 취소]·합성어 추가가 모두 이 한 곳을 지난다.
+ *
+ * <ul>
+ *   <li>모으기: 행마다 저장된 {@code SPLIT_JSON} 에서 모르는 낱말({@link LgcCandRules#candWords})을 뽑아 대상이 없으면 만들고(유추 전) 걸린
+ *       컬럼({@code TB_MDM_TERM_CAND_SRC})을 잇는다. 이미 있는 대상은 상태·값을 건드리지 않는다.</li>
+ *   <li>다시 잇기: 그 행의 열린 대상 연결을 지우고 새로 잇는다. 등록 끝·반려 대상의 연결은 남긴다(되돌릴 때 다시 분해할 행).</li>
+ *   <li>다시 분해: 지금 사전으로 분해해 행에 쓴다({@link LgcColWriter#applySplitToRow} — 이름 확정 이후 행은 상태·맵핑을 그대로 두고 분해 안만
+ *       바꾼다). 반려한 낱말은 분해 입력에서 뺀다. 그 뒤 다시 잇는다.</li>
+ * </ul>
+ * 트랜잭션은 부르는 쪽이 건다.
+ */
+@Component
+public class LgcCandCollector {
+
+    private final LgcTermCandStore store;
+    private final LgcColWriter writer;
+    private final MdmTermRepository termRepository;
+
+    public LgcCandCollector(LgcTermCandStore store, LgcColWriter writer, MdmTermRepository termRepository) {
+        this.store = store;
+        this.writer = writer;
+        this.termRepository = termRepository;
+    }
+
+    /** 모으기 결과 — 본 행·이은 연결·새 대상. */
+    public record Collected(int rows, int linked, int newCands) {
+    }
+
+    /** 행들의 열린 대상 연결을 지우고 분해 결과로 다시 잇는다. */
+    public Collected relink(List<Long> lgcColIds) {
+        if (lgcColIds.isEmpty()) {
+            return new Collected(0, 0, 0);
+        }
+        store.deleteOpenLinks(lgcColIds);
+        return link(store.rowSplits(lgcColIds));
+    }
+
+    /** 분해 배치 단위(다듬은 설명)의 행 모두를 다시 잇는다 — {@code split} 이 쓴다. */
+    public Collected relinkCleanCmts(List<String> cleanCmts) {
+        return cleanCmts.isEmpty() ? new Collected(0, 0, 0) : relink(store.idsOfCleanCmts(cleanCmts));
+    }
+
+    /** 분해 결과에서 낱말을 뽑아 대상을 만들고 잇는다(지우지 않는다). */
+    public Collected link(List<LgcTermCandStore.RowSplit> rows) {
+        Map<Long, List<LgcCandRules.Word>> byRow = new HashMap<>();
+        Set<String> words = new LinkedHashSet<>();
+        for (LgcTermCandStore.RowSplit r : rows) {
+            List<LgcCandRules.Word> ws = LgcCandRules.candWords(LgcTermCandService.parseJson(r.splitJson()));
+            if (!ws.isEmpty()) {
+                byRow.put(r.lgcColId(), ws);
+                ws.forEach(w -> words.add(w.surface()));
+            }
+        }
+        if (words.isEmpty()) {
+            return new Collected(rows.size(), 0, 0);
+        }
+        LgcTermCandStore.Ensured ensured = store.ensureCands(words);
+        List<LgcTermCandStore.Link> links = new ArrayList<>();
+        byRow.forEach((rowId, ws) -> ws.forEach(w -> {
+            Long candId = ensured.ids().get(LgcCandRules.wordOf(w.surface()).toUpperCase(Locale.ROOT));
+            if (candId != null) {
+                links.add(new LgcTermCandStore.Link(candId, rowId, w.seq()));
+            }
+        }));
+        return new Collected(rows.size(), store.insertLinks(links), ensured.created());
+    }
+
+    /** 다시 분해한 결과 — 행 수·용어 대기·분해 끝·새 대상. */
+    public record Resplit(int rows, int termWaitRows, int splitRows, int newCands) {
+    }
+
+    /**
+     * 고른 행만 지금 사전으로 다시 분해하고 다시 잇는다(용어 등록·반려·되돌리기 뒤 — 설계 §8.1 ⑧). 같은 설명은 한 번만 분해한다.
+     * 다듬기가 안 끝난 행(다듬은 설명이 없고 원문이 있는 행)도 지금 다듬은 값으로 분해한다 — 역분해 가안이 된다.
+     */
+    public Resplit resplit(List<Long> lgcColIds) {
+        if (lgcColIds.isEmpty()) {
+            return new Resplit(0, 0, 0, 0);
+        }
+        ColumnNameComposer composer = new ColumnNameComposer(TermDictionaryLoader.load(termRepository));
+        List<String> drop = store.rejectedWords();
+        Map<String, LgcSplitResult> cache = new HashMap<>();
+        int termWait = 0;
+        int split = 0;
+        List<LgcColWriter.EditTarget> targets = writer.editTargets(lgcColIds);
+        for (LgcColWriter.EditTarget t : targets) {
+            String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
+            LgcSplitResult r = cache.computeIfAbsent(key, k -> LgcColMngService.compose(composer, t.cleanCmt(), t.columnName(), drop));
+            writer.applySplitToRow(t.lgcColId(), r, LgcTermCandService.toJson(r.json()));
+            if (r.placeholder()) {
+                termWait++;
+            } else {
+                split++;
+            }
+        }
+        Collected c = relink(targets.stream().map(LgcColWriter.EditTarget::lgcColId).toList());
+        return new Resplit(targets.size(), termWait, split, c.newCands());
+    }
+
+    /**
+     * 분해 토큰 목록에 용어 대상 ID·상태({@code candId}·{@code candStat})를 붙인다 — 그 낱말의 대상이 없으면 둘 다 null. 숫자만인 낱말은 보지 않는다.
+     */
+    public void markCands(List<Map<String, Object>> tokens) {
+        List<String> words = tokens.stream().filter(t -> !Boolean.TRUE.equals(t.get("numeric")))
+                .map(t -> t.get("surface") == null ? null : t.get("surface").toString()).filter(java.util.Objects::nonNull).toList();
+        Map<String, Map<String, Object>> cands = words.isEmpty() ? Map.of() : store.candsOfWords(words);
+        for (Map<String, Object> t : tokens) {
+            Object surface = t.get("surface");
+            Map<String, Object> c = surface == null ? null : cands.get(surface.toString().trim().toUpperCase(Locale.ROOT));
+            t.put("candId", c == null ? null : c.get("candId"));
+            t.put("candStat", c == null ? null : c.get("candStat"));
+        }
+    }
+
+    /** 반려한 낱말 — 분해 입력에서 뺀다. */
+    public List<String> rejectedWords() {
+        return store.rejectedWords();
+    }
+}
