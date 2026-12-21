@@ -348,6 +348,14 @@
 - 타입 파일: `OWNER`·`TABLE_NAME`·`COLUMN_NAME`·`DATA_TYPE`·`NULLABLE`·`PK_SEQ`(CSV 또는 xlsx). 서버는 llm-wiki 를 읽을 수 없으므로 수집한 타입(16,668행)을 이 파일로 만들어 올린다. 나머지 786행은 기존 DB 조회 결과를 같은 꼴로 올린다.
 - 참고 사전: 제미나이 xlsx 시트 `MDM_Word_Dictionary` 를 출처 이름과 함께.
 
+### 13.1 DMES 자기 스키마도 대상(2026-12-21 사용자)
+
+- DMES 의 `MCMAPUSER`·`MDMAPUSER` 컬럼도 같은 화면에 적재해 사전 이름으로 맞춘다(사용자 「DMES의 MCMAPUSER, MDMAPUSER 에 대해서도 … 맵핑 대상에 올려야」, 메모리 db-column-rename-plan 과 같은 일).
+- 원천 시스템 `DMES`: 서버가 OWNER 로 정한다(`LgcColRules.DMES_OWNERS` — MCM·MDM 과 그 밖 DMES 모듈 스키마. `APSAPUSER` 는 기존 APS 와 앞 글자가 같아 빼 둠).
+- 적재 파일: `scripts/legacy-columns/dmes-columns.sql` 을 DMES DB 에서 실행(읽기만) → `dmes-columns.csv`(컬럼)·`dmes-column-types.csv`(타입, `TYPE_SRC`=DB). 로컬 L_MAIN 기준 1,740 컬럼.
+- 기존 시스템 적재와 회차가 따로라 「원본에 없음」 처리는 서로 건드리지 않는다(같은 OWNER 끼리만).
+- DMES 컬럼의 변환 규칙(P4)은 같은 DB 안 컬럼 이름 바꾸기(`ALTER TABLE … RENAME COLUMN`)와 프로그램 수정이 된다 — 따로 정한다.
+
 ## 14. 이번 범위 밖·열린 결정
 
 | 항목 | 지금 정한 것 | 나중 |

@@ -1,0 +1,34 @@
+-- DMES 자기 스키마 컬럼을 기존 컬럼 관리(lgcColMng) 적재 파일로 뽑는다(2026-12-21).
+-- 쓰는 법(읽기만 함): sqlplus 로 DMES DB 에 붙어 실행한다. 결과 CSV 2개를 화면 [엑셀 올리기]·[타입 파일 올리기]에 올린다.
+--   sqlplus -s <계정>@<DB> @scripts/legacy-columns/dmes-columns.sql
+-- 대상 스키마는 아래 IN 목록(기본 MCMAPUSER·MDMAPUSER). 원천 시스템은 서버가 OWNER 로 DMES 로 정한다(LgcColRules.srcSysOf).
+-- 사전 권한: DBA_* 를 못 읽는 계정이면 ALL_* 로 바꾼다.
+set markup csv on quote on
+set pagesize 0 embedded on feedback off heading on termout off trimspool on
+
+spool dmes-columns.csv
+SELECT C.OWNER, C.TABLE_NAME, C.COLUMN_NAME, M.COMMENTS
+FROM   DBA_TAB_COLUMNS C
+JOIN   DBA_TABLES T ON T.OWNER = C.OWNER AND T.TABLE_NAME = C.TABLE_NAME
+LEFT   JOIN DBA_COL_COMMENTS M ON M.OWNER = C.OWNER AND M.TABLE_NAME = C.TABLE_NAME AND M.COLUMN_NAME = C.COLUMN_NAME
+WHERE  C.OWNER IN ('MCMAPUSER', 'MDMAPUSER')
+AND    C.TABLE_NAME NOT LIKE 'flyway%'
+ORDER  BY C.OWNER, C.TABLE_NAME, C.COLUMN_ID;
+spool off
+
+spool dmes-column-types.csv
+SELECT C.OWNER, C.TABLE_NAME, C.COLUMN_NAME, C.DATA_TYPE,
+       CASE WHEN C.CHAR_USED = 'C' THEN C.CHAR_LENGTH ELSE C.DATA_LENGTH END AS DATA_LENGTH,
+       C.DATA_PRECISION, C.DATA_SCALE, C.NULLABLE, P.POSITION AS PK_SEQ, 'DB' AS TYPE_SRC
+FROM   DBA_TAB_COLUMNS C
+JOIN   DBA_TABLES T ON T.OWNER = C.OWNER AND T.TABLE_NAME = C.TABLE_NAME
+LEFT   JOIN (SELECT K.OWNER, K.TABLE_NAME, K.COLUMN_NAME, K.POSITION
+             FROM   DBA_CONS_COLUMNS K
+             JOIN   DBA_CONSTRAINTS N ON N.OWNER = K.OWNER AND N.CONSTRAINT_NAME = K.CONSTRAINT_NAME
+             WHERE  N.CONSTRAINT_TYPE = 'P') P
+       ON P.OWNER = C.OWNER AND P.TABLE_NAME = C.TABLE_NAME AND P.COLUMN_NAME = C.COLUMN_NAME
+WHERE  C.OWNER IN ('MCMAPUSER', 'MDMAPUSER')
+AND    C.TABLE_NAME NOT LIKE 'flyway%'
+ORDER  BY C.OWNER, C.TABLE_NAME, C.COLUMN_ID;
+spool off
+exit

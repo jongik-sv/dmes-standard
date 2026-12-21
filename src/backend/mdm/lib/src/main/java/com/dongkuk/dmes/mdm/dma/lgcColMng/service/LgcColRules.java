@@ -37,9 +37,19 @@ public final class LgcColRules {
     private LgcColRules() {
     }
 
-    /** OWNER 로 원천 시스템을 정한다 — MESAPUSER → MES, APSUSER → APS, 그 밖은 앞 글자로, 모르면 ETC. */
+    /**
+     * DMES 자기 스키마(2026-12-21 — MCMAPUSER·MDMAPUSER 컬럼도 사전 이름으로 맞추려고 이관 대상에 올린다). APSAPUSER 는 기존 APS 와
+     * 앞 글자가 같아 넣지 않는다.
+     */
+    public static final java.util.Set<String> DMES_OWNERS =
+            java.util.Set.of("MCMAPUSER", "MDMAPUSER", "MLSAPUSER", "MQCAPUSER", "MPPAPUSER", "MPNAPUSER", "MCAAPUSER");
+
+    /** OWNER 로 원천 시스템을 정한다 — DMES 스키마 → DMES, MESAPUSER → MES, APSUSER → APS, 모르면 ETC. */
     public static String srcSysOf(String owner) {
         String o = owner == null ? "" : owner.trim().toUpperCase(Locale.ROOT);
+        if (DMES_OWNERS.contains(o)) {
+            return "DMES";
+        }
         if (o.startsWith("MES")) {
             return "MES";
         }

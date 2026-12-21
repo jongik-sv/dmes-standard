@@ -59,7 +59,7 @@ export type LgcTokenStatus = "MATCHED" | "SYNONYM" | "AMBIGUOUS" | "NO_ABBR" | "
 // ── 조회조건(A-FILTER) ─────────────────────────────────────────────────────
 
 /** 원천 시스템(S-001). 빈 값 = 전체. */
-export type SrcSys = "" | "MES" | "APS";
+export type SrcSys = "" | "MES" | "APS" | "DMES";
 
 /** 분해 결과(S-005). 빈 값 = 전체. */
 export type SplitFilter = "" | "TERM_ONLY" | "WITH_CAND" | "UNKNOWN" | "NO_DESC";
@@ -90,6 +90,7 @@ export const SRC_SYS_OPTIONS = [
   { value: "", label: "전체" },
   { value: "MES", label: "MES" },
   { value: "APS", label: "APS" },
+  { value: "DMES", label: "DMES" },
 ];
 
 export const SPLIT_FILTER_OPTIONS = [
@@ -304,7 +305,7 @@ export interface ViewResult {
 
 /** `search` 요청. 빈 조건은 보내지 않는다(서버는 빈 값·ALL 을 전체로 본다). */
 export interface SearchParams {
-  srcSys?: "MES" | "APS";
+  srcSys?: "MES" | "APS" | "DMES";
   tblGrp?: string;
   tableName?: string;
   keyword?: string;

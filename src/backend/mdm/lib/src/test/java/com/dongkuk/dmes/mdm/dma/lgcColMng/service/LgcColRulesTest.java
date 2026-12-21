@@ -15,6 +15,9 @@ class LgcColRulesTest {
         assertEquals("MES", LgcColRules.srcSysOf("MESAPUSER"));
         assertEquals("APS", LgcColRules.srcSysOf("apsuser"));
         assertEquals("ETC", LgcColRules.srcSysOf("SCOTT"));
+        assertEquals("DMES", LgcColRules.srcSysOf("MCMAPUSER"));
+        assertEquals("DMES", LgcColRules.srcSysOf(" mdmapuser "));
+        assertEquals("APS", LgcColRules.srcSysOf("APSAPUSER"));
         assertEquals("ETC", LgcColRules.srcSysOf(null));
     }
 
