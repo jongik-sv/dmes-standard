@@ -387,14 +387,18 @@ export default function TermMngPage() {
           </GridPanel>
         </ContentPanel>
 
-        <ContentBody direction="column" width={560} resizable storageKey="mdm.dma.termMng.detail">
+        {/*
+          오른쪽 상세는 카드 하나다 — 위 상세 폼은 내용 높이만큼, 아래 「유사어 추천」 은 남은 높이를 쓴다(TermDetailPane 머리 주석).
+          분할 골격(ContentPanel)은 이 자리의 직접 자식이어야 크기 규칙을 받는다(Part B §4-3) — 상세 컴포넌트 안에 패널을 두지 않는다.
+        */}
+        <ContentPanel width={560}>
           <TermDetailPane
             ref={detailRef}
             busy={isBusy}
             canRegisterAlias={canSave}
             onRegisterAlias={handleRegisterAlias}
           />
-        </ContentBody>
+        </ContentPanel>
       </ContentBody>
 
       {warningMessage && (

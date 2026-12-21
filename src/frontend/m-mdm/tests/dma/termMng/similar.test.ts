@@ -6,6 +6,7 @@ import {
   WEAK_STAGE2_SCORE,
   findSimilarAlert,
   isWeakCandidate,
+  orderCandidates,
   saveWarningLines,
   similarAlertMessage,
 } from "../../../pages/dma/termMng/similar";
@@ -54,5 +55,40 @@ describe("termMng 유사어 판정", () => {
   // D-172 결정 14 — 합성어 약어가 함께 바뀐 것은 저장 알림이 따로 말한다(코드 글자를 그대로 보이지 않는다).
   it("저장 경고 — COMPOUND_ABBR_CHANGED 는 줄로 보이지 않는다", () => {
     expect(saveWarningLines(["COMPOUND_ABBR_CHANGED"], [], "CUS")).toEqual([]);
+  });
+
+  // 2026-12-21 사용자 결정 — 2차(의미) 행을 모두 먼저, 그 아래 1차(이름) 행. 단계 안에서는 점수 높은 순, 1차 정확 일치도 1차 무리에 둔다.
+  it("추천 차례 — 2차를 먼저 점수 높은 순으로, 그 아래 1차를 점수 높은 순으로 둔다", () => {
+    const list = [
+      cand("1", "조정", 0.5, 1),
+      cand("1", "급여", 1, 2),
+      cand("1", "지정", 0.5, 3),
+      cand("2", "회계", 0.69, 4),
+      cand("2", "금액", 0.72, 5),
+      cand("1", "확정", 0.6, 6),
+      cand("2", "비밀번호", 0.7, 7),
+    ];
+    expect(orderCandidates(list).map((c) => `${c.stage}:${c.termName}`)).toEqual([
+      "2:금액",
+      "2:비밀번호",
+      "2:회계",
+      "1:급여",
+      "1:확정",
+      "1:조정",
+      "1:지정",
+    ]);
+  });
+
+  it("추천 차례 — 같은 단계·같은 점수는 받은 차례를 지키고, 받은 배열은 바꾸지 않는다", () => {
+    const list = [cand("1", "가", 0.5, 1), cand("2", "나", 0.8, 2), cand("1", "다", 0.5, 3), cand("2", "라", 0.8, 4)];
+    const before = list.map((c) => c.termName);
+    expect(orderCandidates(list).map((c) => c.termName)).toEqual(["나", "라", "가", "다"]);
+    expect(list.map((c) => c.termName)).toEqual(before);
+  });
+
+  it("추천 차례를 바꿔도 저장 전 확인은 1차 정확 일치를 먼저 고른다", () => {
+    const ordered = orderCandidates([cand("1", "급여", 1, 2), cand("2", "임금", 0.9, 3)]);
+    expect(ordered[0]!.stage).toBe("2");
+    expect(findSimilarAlert(ordered)).toEqual({ termName: "급여", score: 1 });
   });
 });

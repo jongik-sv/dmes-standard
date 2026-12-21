@@ -15,10 +15,15 @@
  * 고칠 수 없다(결정 10 — 서버가 저장 때 다시 만든다). 폼의 engAbbr 는 덮지 않는다 — 옛 약어로 구성 후보를 찾고(결정 16), 구성 용어를
  * 모두 빼면 원래 약어로 돌아간다. 추천(compare)을 부를 때 합성어 확인도 함께 받아 구성 후보·문제·같은 구성 합성어를 보인다 —
  * 구성 용어가 있거나 약어가 비었거나 `_` 가 있을 때만 받는다(평범한 단일어 약어면 받지 않는다).
+ *
+ * 배치: 화면이 준 오른쪽 카드(ContentPanel, 세로 flex) 하나 안에 상세 폼과 추천 그리드를 위아래로 둔다. 폼은 내용 높이만큼 차지하고
+ * 카드보다 길면 폼만 스크롤한다. 추천 그리드는 남은 높이를 모두 쓰되 최소 높이를 지킨다. 높이를 숫자로 나누지 않는다 — 폭에 따라 폼 높이가
+ * 바뀌어(줄바꿈) 고정 높이는 좁으면 폼이 잘리고 넓으면 빈칸이 남았다(2026-12-21).
+ * 추천 행 차례는 2차(의미)를 먼저, 그 아래 1차(이름)이고 단계마다 점수 높은 순이다(`orderCandidates`, 2026-12-21 사용자 결정).
  */
 import { memo, useCallback, useImperativeHandle, useMemo, useState, type Ref } from "react";
 
-import { ContentPanel, DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
+import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
@@ -38,7 +43,7 @@ import {
   wantsCompoundCheck,
 } from "./compound";
 import { CompoundCheck, Note, PartsField, SuggestionList, WarnNote, type AliasTarget } from "./CompoundParts";
-import { isWeakCandidate } from "./similar";
+import { isWeakCandidate, orderCandidates } from "./similar";
 import type { CompoundInfo, CompoundSuggestion, RecommendCandidate, TermForm, TermPart } from "./types";
 
 /** 루트가 상세 폼과 대화하는 핸들. */
@@ -52,14 +57,34 @@ export type TermDetailHandle = {
   getForm(): TermForm | null;
 };
 
-/** A-RECO 유사어 추천 그리드 열. 행 키는 `{stage}-{termId}`(같은 용어가 1차·2차에 함께 나올 수 있다). */
+/**
+ * A-RECO 유사어 추천 그리드 열. 행 키는 `{stage}-{termId}`(같은 용어가 1차·2차에 함께 나올 수 있다).
+ * `fit` 에서 `width` 는 비율이고, `minWidth` 를 안 주면 `width` 가 최소 폭이 된다 — 그러면 최소 폭 합(630)이 좁은 상세 칸(약 450)을
+ * 넘어 가로 스크롤이 생겼다. 그래서 열마다 내용 폭만큼의 `minWidth` 를 주고(단추 열까지 합 424 — 카드 450 에서 테두리·세로 스크롤 막대를 빼도 든다) 남는 폭은
+ * 표기·영문명이 가져간다(screen-patterns §목록 그리드 「좁은 배치」).
+ */
 const RECO_COLUMNS_BASE: GridColumn[] = [
-  { key: "stageText", header: "구분", meta: false, width: 70, align: "center" },
-  { key: "termName", header: "표기", width: 120, align: "left" },
-  { key: "engName", header: "영문명", width: 150, align: "left" },
-  { key: "systemsText", header: "사용 시스템", meta: "SYS_LIST", width: 110, align: "left" },
-  { key: "scoreText", header: "유사도", meta: false, width: 70, align: "right" },
+  { key: "stageText", header: "구분", meta: false, width: 1, minWidth: 64, align: "center" },
+  { key: "termName", header: "표기", width: 3, minWidth: 64, align: "left" },
+  { key: "engName", header: "영문명", width: 4, minWidth: 76, align: "left" },
+  { key: "systemsText", header: "사용 시스템", meta: "SYS_LIST", width: 2, minWidth: 68, align: "left" },
+  { key: "scoreText", header: "유사도", meta: false, width: 1, minWidth: 48, align: "right" },
 ];
+
+/**
+ * 단추 열 최소 폭 — 「별칭으로 등록」·「동의어로 확정」 mini 단추(글자 11px 약 69 + 좌우 안쪽 여백 14 + 테두리 2 ≈ 85)와
+ * 칸 좌우 여백 16·칸 줄 1 이 들어간다.
+ */
+const RECO_ACTION_MIN_WIDTH = 104;
+
+/**
+ * 상세 폼 칸 — 카드(세로 flex) 안에서 내용 높이만큼 차지하고, 카드가 모자라면 줄어들어 이 칸만 스크롤한다.
+ * flex 상자가 아니라 블록이다(안의 표 배치는 그대로). 추천 그리드는 `.grid-panel` 이 남은 높이를 채운다.
+ */
+const FORM_AREA_STYLE: React.CSSProperties = { flex: "0 1 auto", minHeight: 0, overflowY: "auto", overflowX: "hidden" };
+
+/** 추천 그리드 칸 — 남은 높이를 모두 쓰고(`.grid-panel` 의 flex 1 1 0), 폼이 길어도 이 높이는 남긴다. 위 폼과 줄로 나눈다. */
+const RECO_PANEL_STYLE: React.CSSProperties = { minHeight: 220, borderTop: "1px solid var(--color-border)" };
 
 /** 흐린 추천 행 클래스 — 2차 점수가 기준(0.80)보다 낮다. 글자색만 흐리게 하고 단추는 그대로 쓸 수 있다. */
 const WEAK_ROW_CLASS = "term-reco-weak";
@@ -237,16 +262,14 @@ export const TermDetailPane = memo(function TermDetailPane({
 
   const recoRows = useMemo(
     () =>
-      candidates
-        .filter((c) => c.stage === "1" || stage2Enabled)
-        .map((c) => ({
-          ...c,
-          recoKey: `${c.stage}-${c.termId}`,
-          stageText: c.stage === "1" ? "1차 이름" : "2차 의미",
-          systemsText: (c.systems ?? []).join(", "),
-          scoreText: c.score.toFixed(2),
-          weak: isWeakCandidate(c),
-        })),
+      orderCandidates(candidates.filter((c) => c.stage === "1" || stage2Enabled)).map((c) => ({
+        ...c,
+        recoKey: `${c.stage}-${c.termId}`,
+        stageText: c.stage === "1" ? "1차 이름" : "2차 의미",
+        systemsText: (c.systems ?? []).join(", "),
+        scoreText: c.score.toFixed(2),
+        weak: isWeakCandidate(c),
+      })),
     [candidates, stage2Enabled],
   );
   // 열 정의는 폼 값이 아니라 "폼이 있는지"·"새 용어인지"에만 의존한다 — 폼 객체에 의존하면 한 글자마다 추천 그리드 셀이 다시 그려진다(R12).
@@ -268,7 +291,8 @@ export const TermDetailPane = memo(function TermDetailPane({
         key: "confirm",
         header: "",
         meta: false,
-        width: 110,
+        width: 1,
+        minWidth: RECO_ACTION_MIN_WIDTH,
         align: "center",
         sortable: false,
         tooltip: false,
@@ -312,7 +336,7 @@ export const TermDetailPane = memo(function TermDetailPane({
 
   return (
     <>
-      <ContentPanel>
+      <div style={FORM_AREA_STYLE} data-testid="term-detail-form">
         <table style={DETAIL_TABLE_STYLE}>
           <tbody>
             <Row name="termName" label="표기" required>{field("termName")}</Row>
@@ -372,7 +396,7 @@ export const TermDetailPane = memo(function TermDetailPane({
             목록에서 행을 선택하거나 [등록] 을 눌러 작성하세요.
           </p>
         )}
-      </ContentPanel>
+      </div>
 
       <RecoPanel
         rows={recoRows}
@@ -387,37 +411,44 @@ export const TermDetailPane = memo(function TermDetailPane({
   );
 });
 
-/** 추천 개수 입력 칸 하나(라벨 + 숫자 칸). 범위 밖 값이면 칸을 오류 모양으로 보이고 서버 설정을 쓴다. */
+/**
+ * 추천 개수 입력 칸 하나(라벨 + 숫자 칸). 범위 밖 값이면 칸을 오류 모양으로 보이고 서버 설정을 쓴다.
+ * 그리드 머리줄은 한 줄(높이 고정)이라 좁은 상세 칸(약 450)에서도 빠른 검색 칸이 남도록 라벨은 짧게(`short`, 예 「1차」), 칸은 3자리 폭으로 둔다.
+ * 온전한 이름은 aria-label·툴팁에 둔다.
+ */
 function RecoCountField({
   label,
+  short,
   value,
   disabled,
   testId,
   onChange,
 }: {
   label: string;
+  short: string;
   value: string;
   disabled?: boolean;
   testId: string;
   onChange: (v: string) => void;
 }) {
+  const hint = `${label} 추천 개수 — ${RECO_COUNT_MIN}~${RECO_COUNT_MAX}. 비우면 서버 설정(5)을 씁니다.`;
   const invalid = value.trim() !== "" && parseRecoCount(value) === undefined;
   return (
-    <label style={{ display: "inline-flex", alignItems: "center", gap: "var(--spacing-xs)" }}>
-      <span>{label}</span>
+    <label title={hint} style={{ display: "inline-flex", alignItems: "center", gap: "var(--spacing-xs)", whiteSpace: "nowrap" }}>
+      <span>{short}</span>
       <Input
         type="number"
         data-testid={testId}
         aria-label={`${label} 추천 개수`}
         aria-invalid={invalid}
-        title={`${RECO_COUNT_MIN}~${RECO_COUNT_MAX}. 비우면 서버 설정(5)을 씁니다.`}
+        title={hint}
         className={invalid ? "form-error" : undefined}
         min={RECO_COUNT_MIN}
         max={RECO_COUNT_MAX}
         step={1}
         value={value}
         disabled={disabled}
-        style={{ width: 64 }}
+        style={{ width: 48 }}
         onChange={onChange}
       />
     </label>
@@ -443,37 +474,37 @@ const RecoPanel = memo(function RecoPanel({
   onStage2CountChange: (v: string) => void;
 }) {
   return (
-    <ContentPanel height={300}>
-      <GridPanel
-        title={`유사어 추천${stage2Enabled ? "" : " (1차 이름 비교만, 임베딩 인코더 꺼짐)"}`}
-        count={rows.length}
-        headerExtra={
-          <>
-            <RecoCountField label="1차 이름" value={stage1Count} testId="reco-count-stage1" onChange={onStage1CountChange} />
-            <RecoCountField
-              label="2차 의미"
-              value={stage2Count}
-              disabled={!stage2Enabled}
-              testId="reco-count-stage2"
-              onChange={onStage2CountChange}
-            />
-          </>
-        }
-      >
-        <style href="mdm-term-reco-style" precedence="default">
-          {RECO_STYLE_CSS}
-        </style>
-        <AgDataGrid gridId="similarReco"
-          ariaLabel="유사어 추천"
-          columnSizing="fit"
-          columns={columns}
-          data={rows}
-          rowKey="recoKey"
-          getRowClassExtra={recoRowClass}
-          rowClassRefreshToken={rows}
-          emptyMessage="표기를 2자 이상 입력하면 비슷한 용어를 보여 줍니다."
-        />
-      </GridPanel>
-    </ContentPanel>
+    <GridPanel
+      title={`유사어 추천${stage2Enabled ? "" : " (1차 이름 비교만, 임베딩 인코더 꺼짐)"}`}
+      count={rows.length}
+      style={RECO_PANEL_STYLE}
+      headerExtra={
+        <>
+          <RecoCountField label="1차 이름" short="1차" value={stage1Count} testId="reco-count-stage1" onChange={onStage1CountChange} />
+          <RecoCountField
+            label="2차 의미"
+            short="2차"
+            value={stage2Count}
+            disabled={!stage2Enabled}
+            testId="reco-count-stage2"
+            onChange={onStage2CountChange}
+          />
+        </>
+      }
+    >
+      <style href="mdm-term-reco-style" precedence="default">
+        {RECO_STYLE_CSS}
+      </style>
+      <AgDataGrid gridId="similarReco"
+        ariaLabel="유사어 추천"
+        columnSizing="fit"
+        columns={columns}
+        data={rows}
+        rowKey="recoKey"
+        getRowClassExtra={recoRowClass}
+        rowClassRefreshToken={rows}
+        emptyMessage="표기를 2자 이상 입력하면 비슷한 용어를 보여 줍니다."
+      />
+    </GridPanel>
   );
 });

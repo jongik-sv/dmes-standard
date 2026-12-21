@@ -59,3 +59,13 @@ export function saveWarningLines(
   }
   return [...lines, ...(synonymWarnings ?? [])];
 }
+
+/**
+ * 추천 행 차례(2026-12-21 사용자 결정) — 2차(의미) 행을 모두 먼저, 그 아래 1차(이름) 행을 둔다. 단계 안에서는 점수 높은 순이다.
+ * 1차 정확 일치(1.0)도 1차 무리 안에 둔다(따로 올리지 않는다). 같은 단계·같은 점수는 받은 차례 그대로다(정렬이 안정적이다).
+ * 표시 차례만 바꾼다 — 저장 전 확인(`findSimilarAlert`)·흐림(`isWeakCandidate`)은 차례와 무관하다.
+ */
+export function orderCandidates<T extends Pick<RecommendCandidate, "stage" | "score">>(candidates: readonly T[]): T[] {
+  const group = (c: T) => (c.stage === "2" ? 0 : 1);
+  return [...candidates].sort((a, b) => group(a) - group(b) || b.score - a.score);
+}

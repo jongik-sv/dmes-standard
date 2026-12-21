@@ -347,4 +347,59 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await pressHeader("저장");
     expect(saveBodies).toHaveLength(2);
   });
+
+  // 2026-12-21 — 추천 행은 2차(의미)를 먼저, 그 아래 1차(이름)를 둔다(단계마다 점수 높은 순). 구분 칸·흐림은 그대로다.
+  it("추천 그리드는 2차 행을 1차 행보다 위에 둔다", async () => {
+    stage2Enabled = true;
+    candidates = [
+      { stage: "1", termId: 21, termName: "조정", engName: null, systems: [], score: 0.5 },
+      { stage: "1", termId: 22, termName: "급여", engName: null, systems: [], score: 1 },
+      { stage: "2", termId: 23, termName: "회계", engName: null, systems: [], score: 0.69 },
+      { stage: "2", termId: 24, termName: "금액", engName: null, systems: [], score: 0.82 },
+    ];
+    await render();
+    await pressHeader("조회");
+    await openRow(7);
+    await waitRecommend();
+    const data = mocks.grids.recoKey!.data as Record<string, unknown>[];
+    expect(data.map((r) => `${String(r.stageText)}:${String(r.termName)}`)).toEqual([
+      "2차 의미:금액",
+      "2차 의미:회계",
+      "1차 이름:급여",
+      "1차 이름:조정",
+    ]);
+    expect(data.map((r) => r.weak)).toEqual([false, true, false, false]);
+  });
+
+  // 2026-12-21 배치 — 오른쪽은 카드 하나: 폼은 내용 높이(넘치면 폼만 스크롤), 추천 그리드는 남은 높이. 고정 높이 패널을 두지 않는다.
+  it("상세 폼과 추천 그리드는 한 카드 안에 있고, 폼 칸은 내용 높이·스크롤, 그리드는 남은 높이를 쓴다", async () => {
+    await render();
+    const form = container.querySelector<HTMLElement>('[data-testid="term-detail-form"]')!;
+    expect(form).toBeTruthy();
+    expect(form.style.flex).toBe("0 1 auto");
+    expect(form.style.overflowY).toBe("auto");
+    const card = form.closest(".content-panel")!;
+    expect(card).toBeTruthy();
+    // 추천 그리드는 같은 카드 안 — 카드 안에 다른 카드(고정 높이 ContentPanel)가 없다.
+    const reco = Array.from(card.querySelectorAll<HTMLElement>(".grid-panel")).find((el) =>
+      el.textContent?.includes("유사어 추천"),
+    );
+    expect(reco, "유사어 추천 GridPanel").toBeTruthy();
+    expect(card.querySelector(".content-panel")).toBeNull();
+    expect(reco!.style.height).toBe("");
+    expect(reco!.style.minHeight).toBe("220px");
+  });
+
+  it("추천 그리드 열의 최소 폭 합은 좁은 상세 칸(450)에 들고, 머리줄 개수 칸은 짧은 라벨이다", async () => {
+    await render();
+    await pressHeader("조회");
+    await openRow(7);
+    const cols = mocks.grids.recoKey!.columns as { key: string; minWidth?: number }[];
+    for (const c of cols) expect(c.minWidth, `열 ${c.key} minWidth`).toBeGreaterThan(0);
+    expect(cols.reduce((sum, c) => sum + (c.minWidth ?? 0), 0)).toBeLessThanOrEqual(430);
+    const stage1 = container.querySelector<HTMLInputElement>('[data-testid="reco-count-stage1"]')!;
+    expect(stage1.getAttribute("aria-label")).toBe("1차 이름 추천 개수");
+    expect(stage1.closest("label")!.textContent).toBe("1차");
+  });
 });
+
