@@ -198,7 +198,7 @@ moduleGroup: dma
 | B-007 | ① | 엑셀 내려받기 | 지금 목록 | 조회 |
 | B-008 | ① | 등록 대상 넣기 / 빼기 | `targetAdd`·`targetRemove` | 편집 |
 | B-009 | ① | 사전 컬럼 찾기 | `dictSearch` | 조회 |
-| B-010 | ① | 맵핑 / 맵핑 해제(고른 행 또는 COLUMN_NAME 전체) | `mapSave`·`mapCancel` | 편집 |
+| B-010 | ① | [맵핑 등록](사전 컬럼 고르기, 또는 새 이름이 사전 컬럼과 같음 — 바로 맵핑) / [컬럼 등록 대상으로](새 이름 — 이름과 함께 담음, 이름이 없거나 `***` 면 `targetAdd` 로 이름 없이 담음) / 맵핑 해제(고른 행 또는 COLUMN_NAME 전체). 담은 뒤 MDM019 경고면 강제 연결을 묻고 `force` 로 다시 | `mapSave`·`targetAdd`·`mapCancel` | 편집 |
 | B-011 | ① | 낱말 의미 유사도 보기 | `tokenSim` | 조회 |
 | B-012 | 등록 대상 | 등록 대상 목록 / 여러 건 맵핑 저장 | `targetSearch` / `mapSaveBatch` | 조회 / 편집 |
 | B-101 | ② | 선택 유추 / 유추 전 전체 | `inferStart` → `inferStatus` 2초 조회, [멈춤] `inferStop`. 단추 옆 「모델」 고르기(`inferStatus.models`, 기본 모델이 처음 값)의 `modelId` 를 같이 보낸다. 상세 [유추 다시]도 같은 모델. [선택 유추 실행]은 작은 창을 열어 힌트(선택)를 받는다 — 넣으면 `hint` 로 같이 보내 고른 낱말 모두에 저장한다(Enter = 실행, Shift+Enter = 줄바꿈) | LLM(진행 보기 `inferStatus` 는 조회) |
@@ -259,7 +259,7 @@ moduleGroup: dma
 | `compoundAdd` | `termName`, `abbrGroup`(예: `SHT_CNT`), `definition`(없어도 됨) | `termId`·`abbr`·`parts[]`·`removedAliasFrom[]`·`candId`·`resplit` | OASIS |
 | `mapSearch` · `groupSame` · `domainDraft` · `numReplace` · `numCancel` | §5 | 결과 | OASIS |
 | `dictSearch` | `keyword`, `limit`(기본 50, 최대 200) | `rows[]` 사전 컬럼(`colId`·`columnName`·`physName`·`domainId`·`domainName`·`dataType`·`length`·`scale`). 논리명·물리명 부분 일치, 대소문자 무시, 같은 물리명·논리명이 맨 앞 | OASIS |
-| `mapSave` | `lgcColIds` 또는 `columnName`, `target` = `{colId}` 또는 `{logical, phys}`, `force` | `colId`·`created`·`mapped` | OASIS |
+| `mapSave` | `lgcColIds` 또는 `columnName`, `target` = `{colId}` 또는 `{logical, phys}`, `force` | 바로 맵핑: `colId`·`created`(false)·`mapped`. 담기(새 이름): `colId` null·`mapped` 0·`staged`(담은 행 수)·`regLogical`·`regPhys`·`warnings[]`(`code` MDM019·`message`·`dictColId`·`dictName`) — §6.3 | OASIS |
 | `mapCancel` | `lgcColIds` 또는 `columnName` | `canceled` | OASIS |
 | `targetAdd` · `targetRemove` | `columnNames`, `lgcColIds` | `added` / `removed` | OASIS |
 | `targetSearch` | `keyword`, `mapStat`(`ALL`·`UNMAPPED`·`DRAFT`·`CONFIRMED`·`MIXED`), 쪽(기본 200) | 묶음 행·`totalCount`·`counts` — §6.4 | OASIS |
@@ -267,18 +267,24 @@ moduleGroup: dma
 | `tokenSim` | `columnName`, `cleanCmt`(없으면 대표 설명) | `tokens[]`(`seq`·`surface`·`status`·`termId`·`termName`·`abbr`·`matchScore`·`candidates[]`·`candId`·`candStat`)·`encoderEnabled`·`model`. `candId`·`candStat` 은 그 낱말의 용어 대상(없으면 null) | OASIS(읽기) |
 
 - `search` 조건에 `mapStat`(`ALL`·`UNMAPPED`·`DRAFT`·`CONFIRMED`·`MIXED`)이 있다. 행에는 묶음의 맵핑 상태 `mapStat` 을 싣는다 — 맵핑 없음 null, 사전 컬럼이 둘 이상이면 `MIXED`, 초안 규칙이 하나라도 있으면 `DRAFT`, 모두 확정이면 `CONFIRMED`.
-- `view` 는 `regTarget`(`Y`·`N`·`PART`, 목록 행과 같음)과 `candWords[]`(`word`·`candId`·`candStat`, 분해 낱말 중 용어 대상이 있는 것)를 싣는다.
+- `view` 는 `regName`(`logical`·`phys`·`rowCnt`, 담은 사람 지정 이름 중 가장 많은 것, 없으면 null), `regTarget`(`Y`·`N`·`PART`, 목록 행과 같음)과 `candWords[]`(`word`·`candId`·`candStat`, 분해 낱말 중 용어 대상이 있는 것)를 싣는다.
 
 ### 6.3 사전 맵핑(`mapSave`·`mapCancel`)
 
 - 맵핑 단위 = 기존 컬럼 행(`LGC_COL_ID`). 같은 COLUMN_NAME 의 행끼리 다른 사전 컬럼에 이을 수 있다. 목록·상세는 「여러 개」로 보인다.
 - 대상 행: `lgcColIds` 를 주면 그 행. 비우면 `columnName` 의 행 중 제외·보류가 아닌 행. 해제는 `columnName` 의 맵핑된 행 전체.
 - `target.colId`: 사람이 고른 사전 컬럼에 그대로 잇는다. 분해 결과·용어 대기 여부·이름이 같은지 보지 않는다(강제 연결).
-- `target.logical`·`phys`:
-  - 사전에 같은 물리명이 있고 논리명도 같으면 그 컬럼에 잇는다.
-  - 물리명은 같고 논리명이 다르면 막는다(XV-204). `force` = true 면 그 컬럼에 잇는다.
-  - 사전에 없으면 컬럼 사전 저장(`columnMng` `save`)으로 새로 만든다. 논리명 낱말이 모두 등록 용어여야 한다(XV-201). 도메인·타입은 비운다.
-- 결과: 행마다 맵핑 규칙(`TB_MDM_COL_MAP_RULE`)을 하나 둔다(초안 `DRAFT`). 이미 있으면 사전 컬럼만 바꾼다. 행 상태 → 「이름 확정」(보류 행은 보류 그대로).
+- 낱말 구분(2026-12-21 사용자 「맵핑 등록하면 컬럼 등록 대상이 되어야」):
+  - 맵핑 = 기존 컬럼 행 ↔ 사전 컬럼 연결(`TB_MDM_COL_MAP_RULE`).
+  - 컬럼 등록 = 사전에 새 컬럼을 만드는 일(`columnMng` `save`). 탭 ③ [모두 등록]에서만 한다.
+  - 등록 대상 = 컬럼 등록을 한 번에 하려고 담는 바구니(`REG_TGT_YN`).
+- `target.logical`·`phys`(탭 ① 새 이름):
+  - 사전에 같은 물리명이 있고 논리명도 같으면 그 컬럼에 바로 잇는다. `force` = true 여도 그 컬럼에 바로 잇는다.
+  - 그 밖에는 사전 컬럼을 만들지 않고 담는다: 이름을 사람 지정 이름(`REG_LOGICAL`·`REG_PHYS`, mdm V27)으로 남기고 `REG_TGT_YN` = Y. 이미 대상이면 넣은 일시·사번은 그대로. 담은 행의 초안 맵핑은 지우고 「이름 확정」을 되돌린다. 제외·보류 행은 건너뛴다.
+  - 물리명은 같고 논리명이 다르면 담고 `warnings` 에 MDM019 를 싣는다(XV-204 는 탭 ③ 에서 막음).
+  - 논리명 200자·물리명 50자(사전 컬럼 물리명 길이)를 넘거나 `***` 가 있으면 막는다. 모르는 낱말 검사(XV-201)는 탭 ③ 에서 한다.
+- `mapSaveBatch`(탭 ③) 항목의 새 이름: 같은 물리명·같은 논리명이면 잇고, 논리명이 다르면 막는다(XV-204, `force` 면 잇는다). 사전에 없으면 컬럼 사전 저장으로 새로 만든다. 논리명 낱말이 모두 등록 용어여야 한다(XV-201). 도메인·타입은 비운다.
+- 바로 맵핑한 결과: 행마다 맵핑 규칙(`TB_MDM_COL_MAP_RULE`)을 하나 둔다(초안 `DRAFT`). 이미 있으면 사전 컬럼만 바꾼다. 행 상태 → 「이름 확정」(보류 행은 보류 그대로). 사람 지정 이름은 비운다. 등록 대상 표시는 그대로 둔다(탭 ③ 은 맵핑 상태를 보인다).
 - 확정된 맵핑 규칙(`CONFIRMED`), 「규칙 확정」·「이관 끝」 행은 바꾸지도 풀지도 않는다(XV-205). 제외 행은 잇지 않는다(XV-206).
 - 해제: 초안 규칙을 지우고 「이름 확정」 행을 분해 결과 상태(용어 대기·분해 끝)로 되돌린다. 사전 컬럼은 지우지 않는다.
 - 누가 맵핑했는지는 맵핑 규칙의 감사 칸(생성·수정 사번·일시)에 남는다. 강제 연결 여부 칸은 따로 두지 않는다 — 분해 안과 다른지는 상세 `propDiff` 로 본다.
@@ -289,10 +295,11 @@ moduleGroup: dma
 
 ### 6.4 등록 대상(`targetAdd`·`targetRemove`·`targetSearch`·`mapSaveBatch`)
 
-- 사람이 고른 기존 컬럼을 「등록 대상」으로 모아 두고 한 화면에서 맵핑한다. `TB_MDM_LGC_COL.REG_TGT_YN`·`REG_TGT_AT`·`REG_TGT_BY`(mdm V24).
-- 넣기는 제외·보류 행을 건너뛴다. 빼도 맵핑은 남는다.
+- 사람이 고른 기존 컬럼을 「등록 대상」으로 모아 두고 한 화면에서 맵핑한다. `TB_MDM_LGC_COL.REG_TGT_YN`·`REG_TGT_AT`·`REG_TGT_BY`(mdm V24), 사람 지정 이름 `REG_LOGICAL`·`REG_PHYS`(mdm V27).
+- 넣기는 제외·보류 행을 건너뛴다. 빼면 사람 지정 이름도 비운다. 맵핑은 남는다.
+- 탭 ③ 새 이름 칸의 처음 값 = 사람 지정 이름(「사람 지정 이름」 배지), 없으면 가안. 같은 물리명 사전 컬럼(`dictColId`)도 이 이름으로 찾는다.
 - 목록 단위 = (COLUMN_NAME, 다듬은 설명 — 없으면 원문). 상세의 설명 묶음과 같다.
-- 목록 행: `key`·`columnName`·`cleanCmt`·`comments`·`rowCnt`·`tableCnt`·`lgcColIds`·`propLogical`·`propPhys`·`placeholder`·`unknownWords`(용어 대상 낱말, 숫자 뺌)·`dictColId`·`dictColName`·`dictStat`(같은 물리명 사전 컬럼의 ID·논리명·있음 여부)·`mapColId`·`mapColName`·`mapColPhys`·`mapStat`(없음·초안·확정·섞임)·`typeText`.
+- 목록 행: `key`·`columnName`·`cleanCmt`·`comments`·`rowCnt`·`tableCnt`·`lgcColIds`·`propLogical`·`propPhys`·`placeholder`·`unknownWords`(용어 대상 낱말, 숫자 뺌)·`dictColId`·`dictColName`·`dictStat`(같은 물리명 사전 컬럼의 ID·논리명·있음 여부)·`mapColId`·`mapColName`·`mapColPhys`·`mapStat`(없음·초안·확정·섞임)·`typeText`·`regLogical`·`regPhys`(묶음에서 가장 많은 사람 지정 이름)·`regCnt`(사람 지정 이름이 있는 행 수).
 - 여러 건 저장은 항목마다 트랜잭션을 따로 연다. 실패 항목은 `message` 로 알리고 나머지는 저장한다.
 - 목록 행에 낱말 표시 `tokens` 도 싣는다(§6.5).
 

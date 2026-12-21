@@ -34,6 +34,7 @@ import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -257,6 +258,7 @@ public class LgcColMngService {
         }
         int tgt = (int) rows.stream().filter(r -> Boolean.TRUE.equals(r.get("regTarget"))).count();
         out.put("regTarget", tgt == 0 ? "N" : tgt == rows.size() ? "Y" : "PART");
+        out.put("regName", regName(rows));
         out.put("tableCnt", rows.size());
         out.put("descCnt", descs.stream().filter(d -> d.get("cleanCmt") != null || d.get("comments") != null).count());
         out.put("groupStat", groupStat);
@@ -769,7 +771,8 @@ public class LgcColMngService {
 
     /**
      * 탭 ③ 등록 대상 목록 — 등록 대상 행을 (COLUMN_NAME, 설명) 으로 묶는다(설명 = 다듬은 설명, 없으면 원문 — {@code view.descs} 와 같은 단위).
-     * 묶음마다 행 ID·가안 이름·모르는 낱말·같은 물리명의 사전 컬럼·맵핑한 사전 컬럼·맵핑 상태를 싣는다. 맵핑 상태별 수({@code counts})를 같이 준다.
+     * 묶음마다 행 ID·가안 이름·사람 지정 이름({@code regLogical}·{@code regPhys}·{@code regCnt}, mdm V27)·모르는 낱말·같은 물리명의 사전 컬럼
+     * (사람 지정 물리명, 없으면 가안으로 찾음)·맵핑한 사전 컬럼·맵핑 상태를 싣는다. 맵핑 상태별 수({@code counts})를 같이 준다.
      */
     public Map<String, Object> targetSearch(LgcColTargetSearchRequest request) {
         LgcColTargetSearchRequest req = request == null ? new LgcColTargetSearchRequest() : request;
@@ -789,8 +792,9 @@ public class LgcColMngService {
                 byKey.computeIfAbsent(t.key(), k -> new ArrayList<>()).add(t);
             }
         }
+        // 사전 비교는 쓸 이름(사람 지정 물리명, 없으면 가안)으로 한다.
         Map<String, Long> dictByPhys = reader.dictColIdsByPhys(rows.stream()
-                .map(r -> (String) r.get("propPhys")).filter(p -> p != null && !p.contains(NamingRules.PLACEHOLDER)).toList());
+                .map(LgcColMngService::targetPhys).filter(p -> p != null && !p.contains(NamingRules.PLACEHOLDER)).toList());
         Map<Long, Map<String, Object>> mapCols = reader.dictColumns(rows.stream().map(r -> (Long) r.get("mapColId"))
                 .filter(Objects::nonNull).toList());
         Map<Long, Map<String, Object>> dictCols = reader.dictColumns(dictByPhys.values().stream().distinct().toList());
@@ -801,7 +805,7 @@ public class LgcColMngService {
             Object split = parseJson(splitJson);
             r.put("unknownWords", unknownWords(split));
             r.put("tokens", tokenMarks(split));
-            String phys = (String) r.get("propPhys");
+            String phys = targetPhys(r);
             Long dictColId = phys == null ? null : dictByPhys.get(phys);
             r.put("dictColId", dictColId);
             Map<String, Object> dc = dictColId == null ? null : dictCols.get(dictColId);
@@ -819,6 +823,32 @@ public class LgcColMngService {
         out.put("pageSize", pageSize);
         out.put("counts", counts);
         return out;
+    }
+
+    /**
+     * 상세의 사람 지정 이름 — 등록 대상에 이름과 함께 담은 행의 가장 많은 이름({@code logical}·{@code phys})과 그 이름의 행 수({@code rowCnt}).
+     * 담은 행이 없으면 null.
+     */
+    static Map<String, Object> regName(List<Map<String, Object>> rows) {
+        Map<List<String>, Integer> cnt = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows) {
+            if (r.get("regPhys") != null) {
+                cnt.merge(Arrays.asList((String) r.get("regLogical"), (String) r.get("regPhys")), 1, Integer::sum);
+            }
+        }
+        return cnt.entrySet().stream().max(Map.Entry.comparingByValue()).map(e -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("logical", e.getKey().get(0));
+            m.put("phys", e.getKey().get(1));
+            m.put("rowCnt", e.getValue());
+            return m;
+        }).orElse(null);
+    }
+
+    /** 등록 대상 묶음의 쓸 물리명 — 사람 지정 물리명(REG_PHYS), 없으면 가안(PROP_PHYS). */
+    static String targetPhys(Map<String, Object> row) {
+        Object reg = row.get("regPhys");
+        return reg != null ? (String) reg : (String) row.get("propPhys");
     }
 
     /** 목록 대표 설명의 분해 — 대표 다듬은 설명과 같은 행의 분해, 없으면(설명이 갈려 대표가 비는 등) 그 COLUMN_NAME 의 첫 분해. */
@@ -902,7 +932,8 @@ public class LgcColMngService {
     // ── action: mapSaveBatch ──────────────────────────────────────────
 
     /**
-     * 맵핑 여러 건 — 항목마다 {@link #mapSave} 를 새 트랜잭션(REQUIRES_NEW)에서 돌린다. 한 항목이 실패해도 앞뒤 항목은 저장된 채로 남고, 실패
+     * 맵핑 여러 건(탭 ③ [모두 등록]) — 항목마다 {@link #mapNow} 를 새 트랜잭션(REQUIRES_NEW)에서 돌린다. 새 이름이면 사전 컬럼을 만들고
+     * 같은 물리명·다른 논리명은 {@code force} 없으면 MDM019 로 막는다(탭 ① 과 달리 담지 않고 바로 만든다). 한 항목이 실패해도 앞뒤 항목은 저장된 채로 남고, 실패
      * 항목은 {@code message} 에 까닭을 싣는다. 항목 = {@code {lgcColIds, target, force}}(맵핑은 행 단위라 {@code lgcColIds} 가 필요하다).
      */
     public Map<String, Object> mapSaveBatch(LgcColMapBatchRequest request) {
@@ -918,7 +949,7 @@ public class LgcColMngService {
             r.put("index", i);
             try {
                 LgcColMapSaveRequest one = batchItem(items.get(i));
-                Map<String, Object> saved = itemTx.execute(st -> mapSave(one));
+                Map<String, Object> saved = itemTx.execute(st -> mapNow(one));
                 r.put("ok", true);
                 r.put("colId", saved.get("colId"));
                 r.put("created", saved.get("created"));
@@ -983,8 +1014,86 @@ public class LgcColMngService {
     // ── action: mapSave·mapCancel ─────────────────────────────────────
 
     /**
-     * 사람이 고른 사전 컬럼에 기존 컬럼을 잇는다(기능설계서 B-201·§8.3, 설계 §10). 맵핑은 행(테이블) 단위다 — 같은 COLUMN_NAME 이라도
-     * {@code lgcColIds} 로 고른 행만 바뀐다. {@code lgcColIds} 가 비면 {@code columnName} 의 행 중 제외·보류가 아닌 행 전부.
+     * 탭 ① [맵핑 등록](기능설계서 B-201·§8.3, 설계 §10). 맵핑은 행(테이블) 단위다 — 같은 COLUMN_NAME 이라도 {@code lgcColIds} 로 고른 행만
+     * 바뀐다. {@code lgcColIds} 가 비면 {@code columnName} 의 행 중 제외·보류가 아닌 행 전부.
+     *
+     * <ul>
+     *   <li>{@code target.colId} — 있는 사전 컬럼에 바로 잇는다({@link #mapNow}). 사람 지정 이름은 비운다. 등록 대상 표시는 그대로 둔다
+     *       (탭 ③ 은 맵핑 상태를 보인다).</li>
+     *   <li>{@code target.logical}·{@code phys} — 같은 물리명·같은 논리명 사전 컬럼이 있거나 {@code force} 면 그 컬럼에 바로 잇는다.
+     *       아니면 사전 컬럼을 만들지 않는다: 이름을 사람 지정 이름(REG_LOGICAL·REG_PHYS)으로 남기고 등록 대상에 담는다(2026-12-21 사용자
+     *       「맵핑 등록하면 컬럼 등록 대상이 되어야」). 담은 행의 초안 맵핑은 지우고 이름 확정을 되돌린다. 컬럼은 탭 ③ [모두 등록]
+     *       ({@link #mapSaveBatch})이 만든다. 같은 물리명·다른 논리명 컬럼이 있으면 담고 {@code warnings} 에 MDM019 를 싣는다.</li>
+     * </ul>
+     *
+     * <p>확정된 맵핑·규칙 확정·이관 끝 행이 하나라도 있으면 아무것도 쓰지 않고 막는다. 제외 행도 막는다.
+     * 응답: {@code colId}(담으면 null)·{@code created}(늘 false)·{@code mapped}·{@code staged}(담은 행 수)·{@code regLogical}·{@code regPhys}·
+     * {@code warnings[{code, message, dictColId, dictName}]}.
+     */
+    public Map<String, Object> mapSave(LgcColMapSaveRequest request) {
+        guard.requireStdAdmin();
+        LgcColMapSaveRequest req = request == null ? new LgcColMapSaveRequest() : request;
+        Map<String, Object> target = req.getTarget();
+        if (target == null || target.isEmpty() || toLong(target.get("colId")) != null) {
+            return mapNow(req);
+        }
+        List<LgcColWriter.MapRow> rows = mapTargetRows(req, true);
+        List<Long> ids = rows.stream().map(LgcColWriter.MapRow::lgcColId).toList();
+        long excluded = rows.stream().filter(r -> LgcColRules.EXCLUDED.equals(r.procStat())).count();
+        if (excluded > 0) {
+            throw invalid("제외한 기존 컬럼 " + excluded + "행은 맵핑할 수 없습니다. 먼저 되돌리세요.");
+        }
+        refuseLocked(rows, "바꿀");
+        String logical = NamingRules.normalizeLogicalName(str(target.get("logical")));
+        String phys = Objects.requireNonNullElse(str(target.get("phys")), "").toUpperCase(Locale.ROOT);
+        if (logical.isEmpty() || phys.isEmpty()) {
+            throw invalid("새 컬럼의 논리명·물리명을 모두 주세요");
+        }
+        if (logical.length() > REG_LOGICAL_MAX || phys.length() > REG_PHYS_MAX) {
+            throw invalid("새 논리명은 " + REG_LOGICAL_MAX + "자, 물리명은 " + REG_PHYS_MAX + "자까지입니다");
+        }
+        if (logical.contains(NamingRules.PLACEHOLDER) || phys.contains(NamingRules.PLACEHOLDER)) {
+            throw invalid(NamingRules.PLACEHOLDER + " 자리는 미등록 낱말입니다. 낱말을 등록하거나 이름을 고친 뒤 담으세요.");
+        }
+        Long found = reader.dictColIdByPhys(phys);
+        Map<String, Object> dictCol = found == null ? null : reader.dictColumns(List.of(found)).get(found);
+        List<Map<String, Object>> warnings = new ArrayList<>();
+        if (dictCol != null) {
+            String dictName = (String) dictCol.get("columnName");
+            if (logical.equals(NamingRules.normalizeLogicalName(dictName)) || Boolean.TRUE.equals(req.getForce())) {
+                return mapNow(req);
+            }
+            Map<String, Object> w = new LinkedHashMap<>();
+            w.put("code", MdmErrorCode.COLUMN_DUPLICATED.code());
+            w.put("message", "물리명 " + phys + " 은(는) 사전에 「" + dictName + "」(으)로 있습니다. 「등록 대상」 탭에서 등록할 때 다시 막습니다."
+                    + " 그 컬럼에 이으려면 강제 연결을 고르세요.");
+            w.put("dictColId", found);
+            w.put("dictName", dictName);
+            warnings.add(w);
+        }
+        int unmapped = writer.deleteDraftMapRules(ids);
+        if (unmapped > 0) {
+            writer.unmarkNamed(ids);
+        }
+        int staged = writer.saveRegName(ids, logical, phys);
+        log.info("[lgcColMng] mapSave(담기) — rows={} staged={} unmapped={} warn={}", ids.size(), staged, unmapped, warnings.size());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("colId", null);
+        out.put("created", false);
+        out.put("mapped", 0);
+        out.put("staged", staged);
+        out.put("regLogical", logical);
+        out.put("regPhys", phys);
+        out.put("warnings", warnings);
+        return out;
+    }
+
+    /** 사람 지정 이름 길이 — TB_MDM_LGC_COL.REG_LOGICAL·REG_PHYS(mdm V27). 물리명은 사전 컬럼 물리명 길이와 같다. */
+    static final int REG_LOGICAL_MAX = 200;
+    static final int REG_PHYS_MAX = 50;
+
+    /**
+     * 사전 컬럼에 바로 잇는다 — 탭 ① 의 있는 컬럼 고르기와 탭 ③ [모두 등록]({@link #mapSaveBatch}).
      *
      * <ul>
      *   <li>{@code target.colId} — 그 사전 컬럼에 잇는다. 분해 결과·행 상태(용어 대기 포함)·이름이 닮았는지는 보지 않는다(강제 맵핑).</li>
@@ -993,10 +1102,9 @@ public class LgcColMngService {
      *       도메인·타입은 비운다.</li>
      * </ul>
      *
-     * <p>이미 맵핑한 행은 바꾼다(초안만). 확정된 맵핑·규칙 확정·이관 끝 행이 하나라도 있으면 아무것도 쓰지 않고 막는다. 제외 행도 막는다.
-     * 맵핑한 행은 이름 확정이 된다(보류 행은 보류 그대로, 되돌리면 이름 확정). 누가 바꿨는지는 규칙 행 감사 칸에 남는다.
+     * <p>이미 맵핑한 행은 바꾼다(초안만). 맵핑한 행은 이름 확정이 되고 사람 지정 이름을 비운다(보류 행은 보류 그대로).
      */
-    public Map<String, Object> mapSave(LgcColMapSaveRequest request) {
+    Map<String, Object> mapNow(LgcColMapSaveRequest request) {
         guard.requireStdAdmin();
         LgcColMapSaveRequest req = request == null ? new LgcColMapSaveRequest() : request;
         List<LgcColWriter.MapRow> rows = mapTargetRows(req, true);
@@ -1043,6 +1151,7 @@ public class LgcColMngService {
         }
         writer.upsertMapRules(ids, colId);
         int named = writer.markNamed(ids);
+        writer.clearRegName(ids);
         log.info("[lgcColMng] mapSave — colId={} created={} rows={} named={} force={}", colId, created, ids.size(), named,
                 Boolean.TRUE.equals(req.getForce()));
         Map<String, Object> out = new LinkedHashMap<>();

@@ -57,9 +57,14 @@ export interface TargetRow {
   propLogical: string | null;
   propPhys: string | null;
   placeholder: boolean;
+  /** 사람 지정 이름 — 탭 ① 에서 새 이름으로 담은 이름(mdm V27). 있으면 가안 대신 처음 값이다. */
+  regLogical?: string | null;
+  regPhys?: string | null;
+  /** 사람 지정 이름이 있는 행 수. */
+  regCnt?: number;
   unknownWords: string[];
   tokens?: TargetToken[] | null;
-  /** 가안 물리명과 같은 물리명의 사전 컬럼 ID. */
+  /** 쓸 물리명(사람 지정, 없으면 가안)과 같은 물리명의 사전 컬럼 ID. */
   dictColId: number | null;
   dictStat: string | null;
   mapColId: number | null;

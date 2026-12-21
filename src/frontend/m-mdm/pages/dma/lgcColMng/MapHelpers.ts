@@ -69,9 +69,21 @@ export function hasMark(...texts: (string | null | undefined)[]): boolean {
   return texts.some((t) => (t ?? "").includes(PLACEHOLDER_MARK));
 }
 
-/** 화면에 보이는 새 이름 — 고친 값, 없으면 서버 가안. */
+/** 서버 처음 이름 — 사람 지정 이름(탭 ① 에서 담은 이름), 없으면 서버 가안. */
+export function baseNames(row: TargetRow): { logical: string; phys: string } {
+  if (row.regPhys) return { logical: row.regLogical ?? "", phys: row.regPhys };
+  return { logical: row.propLogical ?? "", phys: row.propPhys ?? "" };
+}
+
+/** 사람 지정 이름으로 시작하는 행인가(「사람 지정 이름」 배지). */
+export function hasRegName(row: TargetRow): boolean {
+  return Boolean(row.regPhys);
+}
+
+/** 화면에 보이는 새 이름 — 고친 값, 없으면 사람 지정 이름, 없으면 서버 가안. */
 export function effectiveNames(row: TargetRow, draft: TargetDraft | undefined): { logical: string; phys: string } {
-  return { logical: draft?.logical ?? row.propLogical ?? "", phys: draft?.phys ?? row.propPhys ?? "" };
+  const base = baseNames(row);
+  return { logical: draft?.logical ?? base.logical, phys: draft?.phys ?? base.phys };
 }
 
 /** 설명 칸 글 — 다듬은 설명, 없으면 묶음 설명·원문. */
@@ -89,19 +101,19 @@ export interface DictRef {
 /** 물리명으로 찾은 사전 컬럼 — undefined = 아직 안 찾음, null = 사전에 없음. */
 export type PhysLookup = (phys: string) => DictRef | null | undefined;
 
-/** 고친 물리명이 서버 가안과 달라 사전에서 따로 찾아야 하는가. */
+/** 고친 물리명이 서버 처음 이름과 달라 사전에서 따로 찾아야 하는가. */
 export function physNeedsLookup(row: TargetRow, draft: TargetDraft | undefined): string | null {
   if (draft?.pick) return null;
   const { phys } = effectiveNames(row, draft);
-  if (phys === "" || hasMark(phys) || phys === (row.propPhys ?? "")) return null;
+  if (phys === "" || hasMark(phys) || phys === baseNames(row).phys) return null;
   return phys;
 }
 
-/** 새 물리명과 같은 물리명의 사전 컬럼. 물리명을 고치지 않았으면 서버 `dictColId`, 고쳤으면 찾아 둔 값. */
+/** 새 물리명과 같은 물리명의 사전 컬럼. 물리명을 고치지 않았으면 서버 `dictColId`(쓸 이름으로 찾음), 고쳤으면 찾아 둔 값. */
 export function sameDictOf(row: TargetRow, draft: TargetDraft | undefined, lookup?: PhysLookup): DictRef | null {
   const { phys } = effectiveNames(row, draft);
   if (phys === "" || hasMark(phys)) return null;
-  if (phys === (row.propPhys ?? "")) {
+  if (phys === baseNames(row).phys) {
     return row.dictColId != null ? { colId: row.dictColId, columnName: null, physName: phys } : null;
   }
   return lookup?.(phys) ?? null;

@@ -778,16 +778,47 @@ public class LgcColWriter {
                 AND    A.PROC_STAT NOT IN ('EXCLUDED','HOLD')""".formatted(AUDIT_SET), new MapSqlParameterSource());
     }
 
-    /** 등록 대상에서 뺀다. 맵핑은 그대로 둔다. 뺀 행 수. */
+    /** 등록 대상에서 뺀다(사람 지정 이름도 비운다, mdm V27). 맵핑은 그대로 둔다. 뺀 행 수. */
     public int targetRemove(List<Long> ids) {
         return updateIds(ids, """
                 UPDATE TB_MDM_LGC_COL A
                 SET    A.REG_TGT_YN = 'N'
                      , A.REG_TGT_AT = NULL
                      , A.REG_TGT_BY = NULL
+                     , A.REG_LOGICAL = NULL
+                     , A.REG_PHYS = NULL
                      , %s
                 WHERE  A.LGC_COL_ID IN (:ids)
                 AND    A.REG_TGT_YN = 'Y'""".formatted(AUDIT_SET), new MapSqlParameterSource());
+    }
+
+    /**
+     * 사람 지정 이름을 남기고 등록 대상에 담는다(탭 ① [맵핑 등록]의 새 이름, mdm V27). 제외·보류 행은 건너뛴다.
+     * 이미 대상인 행은 넣은 일시·사용자를 그대로 두고 이름만 바꾼다. 바뀐 행 수.
+     */
+    public int saveRegName(List<Long> ids, String logical, String phys) {
+        return updateIds(ids, """
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.REG_TGT_AT = CASE A.REG_TGT_YN WHEN 'Y' THEN A.REG_TGT_AT ELSE :uAt END
+                     , A.REG_TGT_BY = CASE A.REG_TGT_YN WHEN 'Y' THEN A.REG_TGT_BY ELSE :uUsrId END
+                     , A.REG_TGT_YN = 'Y'
+                     , A.REG_LOGICAL = :regLogical
+                     , A.REG_PHYS = :regPhys
+                     , %s
+                WHERE  A.LGC_COL_ID IN (:ids)
+                AND    A.PROC_STAT NOT IN ('EXCLUDED','HOLD')""".formatted(AUDIT_SET),
+                new MapSqlParameterSource().addValue("regLogical", logical, Types.VARCHAR).addValue("regPhys", phys, Types.VARCHAR));
+    }
+
+    /** 사람 지정 이름을 비운다 — 사전 컬럼에 바로 맵핑한 행(이름이 더는 쓰이지 않음). 등록 대상 표시는 그대로. 비운 행 수. */
+    public int clearRegName(List<Long> ids) {
+        return updateIds(ids, """
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.REG_LOGICAL = NULL
+                     , A.REG_PHYS = NULL
+                     , %s
+                WHERE  A.LGC_COL_ID IN (:ids)
+                AND    (A.REG_LOGICAL IS NOT NULL OR A.REG_PHYS IS NOT NULL)""".formatted(AUDIT_SET), new MapSqlParameterSource());
     }
 
     // ── 공통 ─────────────────────────────────────────────────────────

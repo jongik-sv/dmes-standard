@@ -83,7 +83,7 @@ import type { WordCutResult } from "./CandTypes";
 import { LegacyDetail } from "./LegacyDetail";
 import { WordCutModal, wordCutDefault } from "./WordCutModal";
 import { listDescParts, listMapCell, listMapTip, markWords, regTargetCell, rowUnknownWords, targetMessage, type JudgeAction } from "./LegacyJudge";
-import { LegacyMapPart, type LegacyMapPartHandle, type MapCancelPlan, type MapSavePlan } from "./LegacyMapPart";
+import { LegacyMapPart, STAGE_HELP, type LegacyMapPartHandle, type MapCancelPlan, type MapSavePlan } from "./LegacyMapPart";
 import { MarkedText } from "./LegacyMarks";
 import {
   EMPTY_FILTER,
@@ -296,6 +296,11 @@ const TABLE_COLUMNS: GridColumn[] = uiCols([
   },
   { key: "checks", header: "확인", width: 1, minWidth: 90, tooltip: true },
 ], []);
+
+/** 새 이름을 등록 대상에 담은 결과 알림. */
+export function stageMessage(res: { staged?: number }, label: string): string {
+  return `새 이름 「${label}」으로 ${(res.staged ?? 0).toLocaleString()}행을 「등록 대상」에 담았습니다`;
+}
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -780,8 +785,13 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         void run("mapSave", async () => {
           try {
             const res = await mapSave(mapSaveParams(plan.scope, ids, columnName, plan.target, force));
-            showMessage({ message: mapSaveMessage(res, plan.name), alertType: "success", toast: true });
+            const warn = res.colId == null ? (res.warnings ?? [])[0] : undefined;
+            showMessage({ message: res.colId == null ? stageMessage(res, plan.label) : mapSaveMessage(res, plan.name), alertType: "success", toast: true });
             await refreshAfterMap(columnName);
+            if (warn) {
+              // 담았지만 같은 물리명·다른 논리명 사전 컬럼이 있다(MDM019) — 그 컬럼에 바로 이을지 묻는다.
+              showMessage({ title: "같은 물리명 사전 컬럼", message: `${warn.message}\n${forceConfirmText(plan.phys)}`, alertType: "confirm", onConfirm: () => send(true) });
+            }
           } catch (e) {
             if (!force && plan.typed && isPhysConflict(e)) {
               showMessage({
@@ -796,11 +806,18 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
             showMessage({ title: "오류", message: errorText(e) + hint, alertType: "error" });
           }
         });
-      const lines = [
-        `사전 컬럼: ${plan.label}`,
-        `대상: ${plan.scope === "checked" ? "관련 테이블에서 체크한 행" : `${columnName} 전체(제외·보류 빼고)`} ${plan.count.toLocaleString()}행`,
-        ...(plan.remaps.length > 0 ? ["", "바뀌는 맵핑:", ...plan.remaps.map((l) => `- ${l}`)] : []),
-      ];
+      const scopeLine = `대상: ${plan.scope === "checked" ? "관련 테이블에서 체크한 행" : `${columnName} 전체(제외·보류 빼고)`} ${plan.count.toLocaleString()}행`;
+      if (plan.stage) {
+        const lines = [
+          `새 이름: ${plan.label}`,
+          scopeLine,
+          STAGE_HELP,
+          ...(plan.remaps.length > 0 ? ["", "풀리는 맵핑(초안):", ...plan.remaps.map((l) => `- ${l}`)] : []),
+        ];
+        showMessage({ title: "컬럼 등록 대상으로", message: lines.join("\n"), alertType: "confirm", onConfirm: () => send(false) });
+        return;
+      }
+      const lines = [`사전 컬럼: ${plan.label}`, scopeLine, ...(plan.remaps.length > 0 ? ["", "바뀌는 맵핑:", ...plan.remaps.map((l) => `- ${l}`)] : [])];
       showMessage({ title: "맵핑 등록", message: lines.join("\n"), alertType: "confirm", onConfirm: () => send(false) });
     },
     [checkedIds, refreshAfterMap, run, showMessage, view],

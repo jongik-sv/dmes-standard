@@ -375,6 +375,8 @@ export interface ViewResult {
   mapMulti?: boolean;
   /** CONTRACT(map) — 맵핑 입력 칸에 먼저 채울 새 논리명·물리명. */
   suggest?: MapSuggest | null;
+  /** 사람 지정 이름 — 탭 ① 에서 새 이름으로 담은 이름. 없으면 null. */
+  regName?: RegName | null;
 }
 
 // ── 사람 맵핑(CONTRACT(map)) ─────────────────────────────────────────────────
@@ -440,11 +442,33 @@ export interface MapSaveParams {
   force?: boolean;
 }
 
-/** `mapSave` 응답. created = 새 사전 컬럼을 만들었는지, mapped = 맵핑한 행 수. */
+/** `mapSave` 경고 — 새 이름을 담았지만 같은 물리명·다른 논리명 사전 컬럼이 있음(MDM019). */
+export interface MapSaveWarning {
+  code: string;
+  message: string;
+  dictColId?: number | null;
+  dictName?: string | null;
+}
+
+/**
+ * `mapSave` 응답. 있는 사전 컬럼에 바로 이으면 colId·mapped. 새 이름이면 사전 컬럼을 만들지 않고 등록 대상에 담는다
+ * (colId null, staged = 담은 행 수, regLogical·regPhys = 담은 이름, warnings = MDM019 경고). created 는 탭 ③ 등록에서만 true.
+ */
 export interface MapSaveResult {
-  colId: number;
+  colId: number | null;
   created: boolean;
   mapped: number;
+  staged?: number;
+  regLogical?: string | null;
+  regPhys?: string | null;
+  warnings?: MapSaveWarning[];
+}
+
+/** `view.regName` — 등록 대상에 새 이름과 함께 담은 행의 가장 많은 이름(사람 지정 이름, mdm V27). */
+export interface RegName {
+  logical: string | null;
+  phys: string;
+  rowCnt: number;
 }
 
 /** `mapCancel` 요청. 대상 고르는 법은 mapSave 와 같다. */

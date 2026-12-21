@@ -70,6 +70,7 @@ let suggest: Record<string, unknown> = { logical: "코일 ID", phys: "COIL_ID", 
 let maps: Record<string, unknown>[] = [{ lgcColId: 11, owner: "MESAPUSER", tableName: "TB_A", colId: 7, colName: "코일 ID", colPhys: "COIL_ID", mapStat: "DRAFT" }];
 let mapSaveReply: (params: Record<string, unknown>) => unknown = () => ok({ colId: 7, created: false, mapped: 1 });
 let tokens: Record<string, unknown>[] = [];
+let regName: { logical: string; phys: string; rowCnt: number } | null = null;
 let simReply: () => unknown = () => ok({ tokens: [], encoderEnabled: true, model: "KURE" });
 let cleanSuggestReply: (p: Record<string, unknown>) => unknown = (p) => ok({ status: "DONE", text: p.text, suggestion: p.text });
 let dictRows: Record<string, unknown>[] = [];
@@ -101,6 +102,7 @@ async function check(ids: number[]) {
 const mapPart = () => container.querySelector('[data-testid="lgc-detail-map"]') as HTMLElement;
 const input = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
 const count = (action: string) => calls.filter((c) => c.action === action).length;
+const buttonTexts = (el: Element) => [...el.querySelectorAll("button")].map((b) => b.textContent?.trim() ?? "");
 
 /** 맵핑 방법 단추 묶음(새 이름으로 등록 · 사전 컬럼 고르기). */
 async function pickMode(value: "new" | "pick") {
@@ -115,6 +117,7 @@ describe("lgcColMng 맵핑", () => {
     mocks.grids = {};
     calls.length = 0;
     suggest = { logical: "코일 ID", phys: "COIL_ID", dictColId: null, placeholder: false };
+    regName = null;
     maps = [
       { lgcColId: 11, owner: "MESAPUSER", tableName: "TB_A", procStat: "NAMED", colId: 7, colName: "코일 ID", colPhys: "COIL_ID", mapStat: "DRAFT" },
       { lgcColId: 12, owner: "MESAPUSER", tableName: "TB_B", procStat: "SPLIT", colId: null, colName: null, colPhys: null, mapStat: null },
@@ -158,6 +161,7 @@ describe("lgcColMng 맵핑", () => {
               refs: [],
               maps,
               suggest,
+              regName,
             }),
           );
         if (m[1] === "tokenSim") return jsonResponse(simReply());
@@ -247,19 +251,25 @@ describe("lgcColMng 맵핑", () => {
     act(() => r.unmount());
   });
 
-  it("*** 가 든 새 이름이면 경고를 보이고 [맵핑 등록]을 막는다", async () => {
+  it("*** 가 든 새 이름이면 경고를 보이고 [컬럼 등록 대상으로]는 이름 없이 담는다(targetAdd)", async () => {
     suggest = { logical: "코일 ***", phys: "COIL_***", dictColId: null, placeholder: true };
     await render();
     await openColumn();
     expect(visibleText(container.querySelector('[data-testid="lgc-map-placeholder"]')!)).toContain("*** 자리는 미등록 낱말");
-    expect(findButton(mapPart(), "맵핑 등록").disabled).toBe(true);
+    expect(buttonTexts(mapPart())).not.toContain("맵핑 등록");
+    expect(visibleText(container.querySelector('[data-testid="lgc-map-stage-help"]')!)).toContain("이름 없이 담습니다");
+    await act(async () => findButton(mapPart(), "컬럼 등록 대상으로").click());
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(calls.filter((c) => c.action === "targetAdd").map((c) => c.params)).toEqual([{ columnNames: ["COIL_ID"] }]);
+    expect(count("mapSave")).toBe(0);
   });
 
-  it("직접 입력이 비면 대상이 없어 [맵핑 등록]이 꺼진다", async () => {
+  it("직접 입력이 비면 이름 없이 담는다", async () => {
     await render();
     await openColumn();
     await typeInto(input("lgc-map-phys"), "");
-    expect(findButton(mapPart(), "맵핑 등록").disabled).toBe(true);
+    expect(buttonTexts(mapPart())).not.toContain("맵핑 등록");
+    expect(visibleText(container.querySelector('[data-testid="lgc-map-stage-help"]')!)).toContain("이름 없이 담습니다");
   });
 
   it("새 물리명이 사전에 있으면 「사전에 같은 물리명 … 있음」 을 알린다", async () => {
@@ -271,7 +281,7 @@ describe("lgcColMng 맵핑", () => {
     });
     for (let i = 0; i < 3; i += 1) await flush();
     expect(visibleText(container.querySelector('[data-testid="lgc-map-exists"]')!)).toBe(
-      "사전에 같은 물리명 「모코일 ID (MO_COIL_ID)」 있음 — 그 컬럼에 연결. 논리명이 달라 등록 때 한 번 더 확인",
+      "사전에 같은 물리명 「모코일 ID (MO_COIL_ID)」 있음 — 논리명이 달라 담을 때 한 번 더 확인(그 컬럼에 강제 연결 가능)",
     );
   });
 
@@ -320,20 +330,37 @@ describe("lgcColMng 맵핑", () => {
     expect(input("lgc-map-logical").value).toBe("코일 ID");
   });
 
-  it("이 컬럼명 전체 — columnName 으로 새 이름을 보내고, 새로 만들면 그렇게 알린다", async () => {
-    mapSaveReply = () => ok({ colId: 50, created: true, mapped: 2 });
+  it("새 이름 — 사전 컬럼을 만들지 않고 이름과 함께 등록 대상에 담는다(columnName 으로 보냄)", async () => {
+    mapSaveReply = () => ok({ colId: null, created: false, mapped: 0, staged: 2, regLogical: "코일 번호", regPhys: "COIL_NO", warnings: [] });
     await render();
     await openColumn();
     await typeInto(input("lgc-map-logical"), "코일 번호");
     await typeInto(input("lgc-map-phys"), "COIL_NO");
-    await act(async () => findButton(mapPart(), "맵핑 등록").click());
+    expect(buttonTexts(mapPart())).not.toContain("맵핑 등록");
+    expect(visibleText(container.querySelector('[data-testid="lgc-map-stage-help"]')!)).toBe(
+      "새 이름은 「등록 대상」 탭 [모두 등록]에서 한 번에 사전 컬럼으로 만들고 맵핑합니다",
+    );
+    await act(async () => findButton(mapPart(), "컬럼 등록 대상으로").click());
     await flush();
-    expect(confirmBox("COIL_ID 전체(제외·보류 빼고) 2행")).not.toBeNull();
-    await answerConfirm("사전 컬럼: 코일 번호 (COIL_NO)", true);
+    const box = confirmBox("새 이름: 코일 번호 (COIL_NO)")!;
+    expect(box.textContent).toContain("COIL_ID 전체(제외·보류 빼고) 2행");
+    expect(box.textContent).toContain("「등록 대상」 탭 [모두 등록]");
+    await answerConfirm("새 이름: 코일 번호 (COIL_NO)", true);
+    for (let i = 0; i < 3; i += 1) await flush();
     expect(calls.filter((c) => c.action === "mapSave").map((c) => c.params)).toEqual([
       { columnName: "COIL_ID", target: { logical: "코일 번호", phys: "COIL_NO" } },
     ]);
-    expect(document.body.textContent).toContain("사전 컬럼 「코일 번호」를 새로 만들고 2행을 맵핑했습니다");
+    expect(count("targetAdd")).toBe(0);
+    expect(document.body.textContent).toContain("새 이름 「코일 번호 (COIL_NO)」으로 2행을 「등록 대상」에 담았습니다");
+  });
+
+  it("담아 둔 사람 지정 이름이 있으면 그 이름으로 채우고 배지를 보인다", async () => {
+    regName = { logical: "코일 식별 번호", phys: "COIL_IDNT_NO", rowCnt: 2 };
+    await render();
+    await openColumn();
+    expect(input("lgc-map-logical").value).toBe("코일 식별 번호");
+    expect(input("lgc-map-phys").value).toBe("COIL_IDNT_NO");
+    expect(visibleText(container.querySelector('[data-testid="lgc-map-regname"]')!)).toBe("사람 지정 이름코일 식별 번호 (COIL_IDNT_NO)· 등록 대상에 2행 담김");
   });
 
   it("제안이 사전 컬럼을 가리키면 [사전 컬럼 고르기] 로 열고 colId 로 보낸다", async () => {
@@ -353,18 +380,25 @@ describe("lgcColMng 맵핑", () => {
     ];
     await render();
     await openColumn();
+    expect(findButton(mapPart(), "컬럼 등록 대상으로").disabled).toBe(true);
+    await pickMode("pick");
     expect(findButton(mapPart(), "맵핑 등록").disabled).toBe(true);
     expect(visibleText(container.querySelector('[data-testid="lgc-detail-gate"]')!)).toBe("맵핑 확정됨 — 바꾸려면 변환 규칙에서 확정 해제");
   });
 
-  it("같은 물리명·다른 논리명 거부(MDM019)면 강제 맵핑을 묻고 force 로 다시 보낸다", async () => {
-    mapSaveReply = (p) => (p.force ? ok({ colId: 7, created: false, mapped: 1 }) : reject("물리명 COIL_ID 은(는) 사전에 「코일 아이디」로 있습니다.", "MDM019"));
+  it("같은 물리명·다른 논리명이면 담은 뒤 경고(MDM019)로 강제 맵핑을 묻고 force 로 다시 보낸다", async () => {
+    mapSaveReply = (p) =>
+      p.force
+        ? ok({ colId: 7, created: false, mapped: 1 })
+        : ok({ colId: null, created: false, mapped: 0, staged: 1, warnings: [{ code: "MDM019", message: "물리명 COIL_ID 은(는) 사전에 「코일 아이디」(으)로 있습니다.", dictColId: 7 }] });
     await render();
     await openColumn();
     await check([12]);
     await typeInto(input("lgc-map-logical"), "코일 식별자");
-    await act(async () => findButton(mapPart(), "맵핑 등록").click());
-    await answerConfirm("사전 컬럼: 코일 식별자 (COIL_ID)", true);
+    await act(async () => findButton(mapPart(), "컬럼 등록 대상으로").click());
+    await answerConfirm("새 이름: 코일 식별자 (COIL_ID)", true);
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(document.body.textContent).toContain("1행을 「등록 대상」에 담았습니다");
     await answerConfirm("같은 물리명 컬럼 「COIL_ID」에 강제로 맵핑할까요?", true);
     expect(calls.filter((c) => c.action === "mapSave").map((c) => c.params)).toEqual([
       { lgcColIds: [12], target: { logical: "코일 식별자", phys: "COIL_ID" } },
@@ -383,12 +417,14 @@ describe("lgcColMng 맵핑", () => {
     expect(document.body.textContent).toContain("1행의 맵핑을 해제했습니다");
   });
 
-  it("맵핑 칸 [컬럼 등록 대상으로] — 체크한 행이면 lgcColIds, 아니면 columnName", async () => {
+  it("맵핑 칸 [컬럼 등록 대상으로](사전 컬럼 고르기) — 이름 없이, 체크한 행이면 lgcColIds, 아니면 columnName", async () => {
     await render();
     await openColumn();
+    await pickMode("pick");
     await act(async () => findButton(mapPart(), "컬럼 등록 대상으로").click());
     for (let i = 0; i < 3; i += 1) await flush();
     await check([12]);
+    await pickMode("pick"); // 다시 조회하면 처음 모드로 돌아간다
     await act(async () => findButton(mapPart(), "컬럼 등록 대상으로").click());
     for (let i = 0; i < 3; i += 1) await flush();
     expect(calls.filter((c) => c.action === "targetAdd").map((c) => c.params)).toEqual([{ columnNames: ["COIL_ID"] }, { lgcColIds: [12] }]);
@@ -614,12 +650,13 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
     expect(visibleText(container.querySelector('[data-testid="lgc-detail-gate"]')!)).toBe("컬럼 등록 불가 — 미등록 낱말 2개");
     const judge = container.querySelector('[data-testid="lgc-detail-judge"]') as HTMLElement;
     expect(visibleText(judge)).toContain("임베딩 추천: 약품 → 약제(0.81), 량 → 수량(0.84)");
-    expect(findButton(mapPart(), "맵핑 등록").disabled).toBe(true);
+    expect(visibleText(container.querySelector('[data-testid="lgc-map-stage-help"]')!)).toContain("이름 없이 담습니다");
     await act(async () => findButton(judge, "추천으로 이름 고치기").click());
     await flush();
     expect(input("lgc-map-logical").value).toBe("탈지 약제 보급 수량");
     expect(input("lgc-map-phys").value).toBe("ABS_AGNT_PRVS_QTY");
-    expect(findButton(mapPart(), "맵핑 등록").disabled).toBe(false);
+    expect(visibleText(container.querySelector('[data-testid="lgc-map-stage-help"]')!)).toContain("「등록 대상」 탭 [모두 등록]");
+    expect(findButton(mapPart(), "컬럼 등록 대상으로").disabled).toBe(false);
   });
 
   it("추천 이름이 사전에 있으면 [이 사전 컬럼에 맵핑] 이 그 컬럼을 고른다", async () => {

@@ -135,6 +135,14 @@ public class MdmLgcCol extends CactusAuditEntity {
     @Column(name = "REG_TGT_BY")
     private String regTgtBy;
 
+    /** 등록 대상 사람 지정 논리명 — 탭 ① [맵핑 등록]의 새 이름(mdm V27). 바로 맵핑하거나 대상에서 빼면 비운다. */
+    @Column(name = "REG_LOGICAL", length = 200)
+    private String regLogical;
+
+    /** 등록 대상 사람 지정 물리명(mdm V27). */
+    @Column(name = "REG_PHYS", length = 50)
+    private String regPhys;
+
     protected MdmLgcCol() {
         // JPA 기본 생성자
     }
@@ -177,6 +185,8 @@ public class MdmLgcCol extends CactusAuditEntity {
     public String getRegTgtYn() { return regTgtYn; }
     public java.time.LocalDateTime getRegTgtAt() { return regTgtAt; }
     public String getRegTgtBy() { return regTgtBy; }
+    public String getRegLogical() { return regLogical; }
+    public String getRegPhys() { return regPhys; }
 
     public void setLoadId(Long v) { this.loadId = v; }
     public void setSrcSys(String v) { this.srcSys = v; }
@@ -207,4 +217,6 @@ public class MdmLgcCol extends CactusAuditEntity {
     public void setRegTgtYn(String v) { this.regTgtYn = v; }
     public void setRegTgtAt(java.time.LocalDateTime v) { this.regTgtAt = v; }
     public void setRegTgtBy(String v) { this.regTgtBy = v; }
+    public void setRegLogical(String v) { this.regLogical = v; }
+    public void setRegPhys(String v) { this.regPhys = v; }
 }

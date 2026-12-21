@@ -387,12 +387,32 @@ class LgcColMngServiceTest {
     }
 
     @Test
-    void 사전에_없는_이름은_컬럼_사전_저장으로_만들고_잇는다() {
+    void 탭1_새_이름은_컬럼을_만들지_않고_사람_지정_이름으로_등록_대상에_담는다() {
+        when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "NAMED", true, false)));
+        when(reader.dictColIdByPhys("COIL_THK")).thenReturn(null);
+        when(writer.deleteDraftMapRules(List.of(5L))).thenReturn(1);
+        when(writer.saveRegName(List.of(5L), "코일 두께", "COIL_THK")).thenReturn(1);
+
+        Map<String, Object> out = service("MDM_STD_ADMIN").mapSave(
+                mapReq(List.of(5L), Map.of("logical", " 코일  두께 ", "phys", " coil_thk "), null));
+
+        verify(columnMngService, never()).save(any(), any(), any());
+        verify(writer, never()).upsertMapRules(anyList(), anyLong());
+        verify(writer, never()).markNamed(anyList());
+        verify(writer).unmarkNamed(List.of(5L));
+        verify(writer).saveRegName(List.of(5L), "코일 두께", "COIL_THK");
+        assertNull(out.get("colId"));
+        assertEquals(1, out.get("staged"));
+        assertEquals(List.of(), out.get("warnings"));
+    }
+
+    @Test
+    void 탭3_등록은_사전에_없는_이름을_컬럼_사전_저장으로_만들고_잇고_사람_지정_이름을_비운다() {
         when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false)));
         when(reader.dictColIdByPhys("COIL_THK")).thenReturn(null);
         when(columnMngService.save(any(), anyList(), anyList())).thenReturn(Map.of("columnId", 99L));
 
-        Map<String, Object> out = service("MDM_STD_ADMIN").mapSave(
+        Map<String, Object> out = service("MDM_STD_ADMIN").mapNow(
                 mapReq(List.of(5L), Map.of("logical", " 코일  두께 ", "phys", " coil_thk "), null));
 
         ArgumentCaptor<ColumnMngSaveRequest> cap = ArgumentCaptor.forClass(ColumnMngSaveRequest.class);
@@ -401,6 +421,7 @@ class LgcColMngServiceTest {
         assertEquals("COIL_THK", cap.getValue().getPhysName());
         assertNull(cap.getValue().getDomainId(), "도메인·타입은 비운다");
         verify(writer).upsertMapRules(List.of(5L), 99L);
+        verify(writer).clearRegName(List.of(5L));
         assertEquals(true, out.get("created"));
     }
 
@@ -411,26 +432,38 @@ class LgcColMngServiceTest {
         LgcColMngService s = service("MDM_STD_ADMIN");
 
         BusinessException e = assertThrows(BusinessException.class,
-                () -> s.mapSave(mapReq(List.of(5L), Map.of("logical", "코일 편차", "phys", "COIL_DEV"), null)));
+                () -> s.mapNow(mapReq(List.of(5L), Map.of("logical", "코일 편차", "phys", "COIL_DEV"), null)));
         assertTrue(e.getMessage().contains("용어 대상 「편차」이(가) 아직 등록되지 않았습니다."), e.getMessage());
 
         BusinessException star = assertThrows(BusinessException.class,
-                () -> s.mapSave(mapReq(List.of(5L), Map.of("logical", "코일 두께", "phys", "COIL_***"), null)));
+                () -> s.mapNow(mapReq(List.of(5L), Map.of("logical", "코일 두께", "phys", "COIL_***"), null)));
         assertTrue(star.getMessage().contains("아직 등록되지 않았습니다"), star.getMessage());
+        BusinessException staged = assertThrows(BusinessException.class,
+                () -> s.mapSave(mapReq(List.of(5L), Map.of("logical", "코일 두께", "phys", "COIL_***"), null)));
+        assertTrue(staged.getMessage().contains("미등록 낱말"), staged.getMessage());
+        verify(writer, never()).saveRegName(anyList(), any(), any());
         verify(columnMngService, never()).save(any(), any(), any());
         verify(writer, never()).upsertMapRules(anyList(), anyLong());
     }
 
     @Test
-    void 같은_물리명이_논리명만_다르면_force_일_때만_그_컬럼에_잇는다() {
+    void 같은_물리명이_논리명만_다르면_탭1_은_담고_경고_탭3_은_막고_force_면_그_컬럼에_잇는다() {
         when(writer.mapRows(List.of(5L))).thenReturn(List.of(mapRow(5, "SPLIT", false, false)));
         when(reader.dictColIdByPhys("COIL_THK")).thenReturn(40L);
         when(reader.dictColumns(List.of(40L))).thenReturn(Map.of(40L, dict(40, "코일두께값", "COIL_THK")));
         LgcColMngService s = service("MDM_STD_ADMIN");
         Map<String, Object> target = Map.of("logical", "코일 두께", "phys", "COIL_THK");
 
-        BusinessException e = assertThrows(BusinessException.class, () -> s.mapSave(mapReq(List.of(5L), target, false)));
+        BusinessException e = assertThrows(BusinessException.class, () -> s.mapNow(mapReq(List.of(5L), target, false)));
         assertTrue(e.getMessage().startsWith(MdmErrorCode.COLUMN_DUPLICATED.defaultMessage()), e.getMessage());
+        verify(writer, never()).upsertMapRules(anyList(), anyLong());
+
+        Map<String, Object> warned = s.mapSave(mapReq(List.of(5L), target, false));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> warnings = (List<Map<String, Object>>) warned.get("warnings");
+        assertEquals("MDM019", warnings.get(0).get("code"));
+        assertEquals(40L, warnings.get(0).get("dictColId"));
+        verify(writer).saveRegName(List.of(5L), "코일 두께", "COIL_THK");
         verify(writer, never()).upsertMapRules(anyList(), anyLong());
 
         Map<String, Object> out = s.mapSave(mapReq(List.of(5L), target, true));

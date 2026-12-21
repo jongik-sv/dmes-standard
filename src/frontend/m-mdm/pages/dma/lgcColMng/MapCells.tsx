@@ -9,7 +9,18 @@ import { GridBadge } from "@dk-oasis/shared/grid";
 import { Button } from "@dk-oasis/shared/form";
 
 import { dictRefText, mapStatText, type DescSegment, type DictRef } from "./MapHelpers";
+
 import type { Gate, GateKind, MapSuggestion, RowResult, TargetRow } from "./MapTypes";
+
+/** 「새 논리명」 칸 — 탭 ① 에서 사람이 정해 담은 이름이면 「사람 지정 이름」 배지를 붙인다. */
+export function MapNameCell({ logical, regName }: { logical: string; regName: boolean }) {
+  return (
+    <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+      <span>{logical}</span>
+      {regName ? <GridBadge label="사람 지정 이름" bg="var(--color-primary-soft)" color="var(--color-primary)" /> : null}
+    </span>
+  );
+}
 
 const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", lineHeight: 1.4 };
 const COL: CSSProperties = { display: "flex", flexDirection: "column", gap: 2, alignItems: "flex-start", lineHeight: 1.4, padding: "2px 0" };

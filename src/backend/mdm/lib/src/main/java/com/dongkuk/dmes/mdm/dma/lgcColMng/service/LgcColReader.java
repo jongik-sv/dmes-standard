@@ -377,7 +377,7 @@ public class LgcColReader {
                      , A.CLEAN_DONE_YN, A.DATA_TYPE, A.DATA_LEN, A.DATA_SCALE
                      , %s TYPE_TEXT
                      , A.NULL_YN, A.PK_SEQ, A.TYPE_SRC, A.PROC_STAT, A.SPLIT_DONE_YN, A.PROP_LOGICAL, A.PROP_PHYS
-                     , A.PLACEHOLDER_YN, A.EXCL_CAND_YN, A.EXCL_RSN, A.MEMO, A.LOAD_ID, A.REG_TGT_YN%s
+                     , A.PLACEHOLDER_YN, A.EXCL_CAND_YN, A.EXCL_RSN, A.MEMO, A.LOAD_ID, A.REG_TGT_YN, A.REG_LOGICAL, A.REG_PHYS%s
                      , M.RULE_ID MAP_RULE_ID, M.COL_ID MAP_COL_ID, M.RULE_STAT MAP_STAT, C.COLUMN_NAME DICT_NAME, C.PHYS_NAME DICT_PHYS
                 FROM   TB_MDM_LGC_COL A
                 LEFT JOIN %s M ON M.LGC_COL_ID = A.LGC_COL_ID
@@ -412,6 +412,8 @@ public class LgcColReader {
             m.put("memo", rs.getString("MEMO"));
             m.put("loadId", rs.getLong("LOAD_ID"));
             m.put("regTarget", "Y".equals(rs.getString("REG_TGT_YN")));
+            m.put("regLogical", rs.getString("REG_LOGICAL"));
+            m.put("regPhys", rs.getString("REG_PHYS"));
             // 사전 맵핑(TB_MDM_COL_MAP_RULE) — 없으면 모두 null
             m.put("colId", rs.getObject("MAP_COL_ID", Long.class));
             m.put("colName", rs.getString("DICT_NAME"));
@@ -442,14 +444,15 @@ public class LgcColReader {
         if (keyword != null && !keyword.isBlank()) {
             kw = "AND    (A.COLUMN_NAME LIKE :kw ESCAPE '\\' OR UPPER(A.CLEAN_CMT) LIKE :kw ESCAPE '\\'"
                     + " OR UPPER(A.COMMENTS) LIKE :kw ESCAPE '\\' OR UPPER(A.PROP_LOGICAL) LIKE :kw ESCAPE '\\'"
-                    + " OR A.PROP_PHYS LIKE :kw ESCAPE '\\')\n";
+                    + " OR A.PROP_PHYS LIKE :kw ESCAPE '\\' OR UPPER(A.REG_LOGICAL) LIKE :kw ESCAPE '\\'"
+                    + " OR A.REG_PHYS LIKE :kw ESCAPE '\\')\n";
             p.addValue("kw", LgcColRules.likeUpper(keyword));
         }
         String sql = """
                 WITH T AS (
                 SELECT A.LGC_COL_ID, A.COLUMN_NAME, A.OWNER, A.TABLE_NAME, A.CLEAN_CMT, A.COMMENTS
                      , NVL(A.CLEAN_CMT, A.COMMENTS) DESC_KEY
-                     , A.PROP_LOGICAL, A.PROP_PHYS, A.PLACEHOLDER_YN
+                     , A.PROP_LOGICAL, A.PROP_PHYS, A.PLACEHOLDER_YN, A.REG_LOGICAL, A.REG_PHYS
                      , %s TYPE_TEXT
                      , M.COL_ID MAP_COL_ID, M.RULE_STAT MAP_STAT
                 FROM   TB_MDM_LGC_COL A
@@ -465,6 +468,9 @@ public class LgcColReader {
                      , STATS_MODE(A.PROP_LOGICAL) REP_LOGICAL
                      , STATS_MODE(A.PROP_PHYS) REP_PHYS
                      , MAX(A.PLACEHOLDER_YN) PLACEHOLDER_YN
+                     , STATS_MODE(A.REG_LOGICAL) REG_LOGICAL
+                     , STATS_MODE(A.REG_PHYS) REG_PHYS
+                     , COUNT(A.REG_PHYS) REG_CNT
                      , STATS_MODE(A.TYPE_TEXT) REP_TYPE
                      , COUNT(A.MAP_COL_ID) MAPPED_CNT
                      , COUNT(DISTINCT A.MAP_COL_ID) MAP_COL_CNT
@@ -510,6 +516,9 @@ public class LgcColReader {
             m.put("propLogical", rs.getString("REP_LOGICAL"));
             m.put("propPhys", rs.getString("REP_PHYS"));
             m.put("placeholder", "Y".equals(rs.getString("PLACEHOLDER_YN")));
+            m.put("regLogical", rs.getString("REG_LOGICAL"));
+            m.put("regPhys", rs.getString("REG_PHYS"));
+            m.put("regCnt", rs.getInt("REG_CNT"));
             m.put("typeText", rs.getString("REP_TYPE"));
             int mapColCnt = rs.getInt("MAP_COL_CNT");
             m.put("mappedCnt", rs.getInt("MAPPED_CNT"));

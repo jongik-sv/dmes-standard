@@ -25,8 +25,9 @@ import type { ColumnInfo } from "@/layout/types";
 import { uiCols } from "@/ui-meta";
 
 import { mapCancelIds, mapDictSearch, mapSaveBatch, targetRemove, targetSearch, toMapPickRow, tokenSim, type MapPickRow } from "./MapApi";
-import { MapDescCell, MapDictCell, MapGateCell, MapResultCell } from "./MapCells";
+import { MapDescCell, MapDictCell, MapGateCell, MapNameCell, MapResultCell } from "./MapCells";
 import {
+  baseNames,
   GATE_FILTER_OPTIONS,
   SIM_CONCURRENCY,
   TARGET_PAGE_SIZE,
@@ -55,6 +56,7 @@ import {
   tabMapStat,
   type DictRef,
   type PhysLookup,
+  hasRegName,
 } from "./MapHelpers";
 import { MapNumSection } from "./MapNumSection";
 import { MapBatchModal, MapHint, MapRuleCards, type MapBatchConfirm } from "./MapParts";
@@ -79,6 +81,8 @@ type ViewRow = {
   _dictBy: "pick" | "same" | null;
   _sug: MapSuggestion | null;
   _result: RowResult | undefined;
+  /** 사람 지정 이름 그대로인가(고치지 않음). */
+  _regName: boolean;
 };
 
 function errorText(e: unknown): string {
@@ -226,6 +230,7 @@ export const MapTab = memo(function MapTab() {
         _dictBy: pick ? "pick" : same ? "same" : null,
         _sug: sug,
         _result: result,
+        _regName: hasRegName(row) && draft?.logical === undefined && draft?.phys === undefined && !draft?.pick,
       });
     }
     return out;
@@ -290,7 +295,7 @@ export const MapTab = memo(function MapTab() {
       if (!row) return;
       let v = String(newValue ?? "").trim();
       if (field === "phys") v = v.toUpperCase();
-      const server = (field === "logical" ? row.propLogical : row.propPhys) ?? "";
+      const server = baseNames(row)[field];
       patchDraft(key, { [field]: v === server ? undefined : v, sugApplied: false });
     },
     [patchDraft, rowByKey],
@@ -332,6 +337,7 @@ export const MapTab = memo(function MapTab() {
           minWidth: 130,
           editable: (r) => actions.current.canSave && namesEditable((r as unknown as ViewRow)._gate.kind),
           cellEditor: "text",
+          render: (v, r) => <MapNameCell logical={String(v ?? "")} regName={(r as unknown as ViewRow)._regName} />,
         },
         {
           key: "phys",
@@ -671,7 +677,7 @@ export const MapTab = memo(function MapTab() {
       <ColumnPickModal
         gridId="modal-lgcTargetDictPick"
         open={finderKey != null}
-        initialKeyword={finderRow ? dictPickKeyword(drafts[finderRow.key]?.phys ?? finderRow.propPhys, finderRow.columnName) : undefined}
+        initialKeyword={finderRow ? dictPickKeyword(drafts[finderRow.key]?.phys ?? baseNames(finderRow).phys, finderRow.columnName) : undefined}
         onClose={() => setFinderKey(null)}
         search={searchDict}
         onPick={(c) => {

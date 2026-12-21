@@ -303,6 +303,25 @@ describe("MapTab — 등록 대상", () => {
     );
   });
 
+  it("사람 지정 이름(탭 ① 에서 담은 이름)이 있으면 그 이름으로 시작하고 배지를 보이며 그 이름으로 등록한다", async () => {
+    searchRows = [{ ...ROWS[1], regLogical: "탈지 약제 보급 수량", regPhys: "ABS_AGNT_PRVS_QTY", regCnt: 2 }];
+    await render();
+    const row = gridRows()[0];
+    expect(row.logical).toBe("탈지 약제 보급 수량");
+    expect(row.phys).toBe("ABS_AGNT_PRVS_QTY");
+    expect(row.gate).toBe("등록 가능 — 새 컬럼");
+    const cell = await renderCell("logical", ROWS[1].key);
+    expect(visibleText(cell.host)).toBe("탈지 약제 보급 수량사람 지정 이름");
+    cell.unmount();
+    expect(count("tokenSim")).toBe(0);
+    await select([ROWS[1].key]);
+    await act(async () => findButton(container, "선택 일괄 등록 1").click());
+    await flush();
+    await act(async () => (document.querySelector('[data-testid="lgc-target-batch-run"]') as HTMLButtonElement).click());
+    for (let i = 0; i < 4; i += 1) await flush();
+    expect(last("mapSaveBatch")).toEqual({ items: [{ lgcColIds: [3, 4], target: { logical: "탈지 약제 보급 수량", phys: "ABS_AGNT_PRVS_QTY" } }] });
+  });
+
   it("사람이 고른 사전 컬럼은 colId 로 보낸다", async () => {
     await render();
     const cell = await renderCell("dictCol", ROWS[2].key);

@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  baseNames,
   batchSummary,
+  effectiveNames,
+  hasRegName,
   cancelableRows,
   defaultFindKeyword,
   descSegments,
@@ -95,6 +98,20 @@ describe("등록 판정 순서", () => {
     expect(physNeedsLookup(r, { phys: "COIL_NO" })).toBe("COIL_NO");
     expect(physNeedsLookup(r, undefined)).toBeNull();
     expect(physNeedsLookup(UNK, { phys: "ABS_***" })).toBeNull();
+  });
+
+  it("사람 지정 이름이 서버 처음 이름이다 — 판정·사전 비교·찾기 기준", () => {
+    const r = row({ propLogical: "코일 ***", propPhys: "COIL_***", regLogical: "코일 번호", regPhys: "COIL_NO", dictColId: 9 });
+    expect(baseNames(r)).toEqual({ logical: "코일 번호", phys: "COIL_NO" });
+    expect(hasRegName(r)).toBe(true);
+    expect(effectiveNames(r, undefined)).toEqual({ logical: "코일 번호", phys: "COIL_NO" });
+    expect(effectiveNames(r, { logical: "코일 번호값" })).toEqual({ logical: "코일 번호값", phys: "COIL_NO" });
+    expect(physNeedsLookup(r, undefined)).toBeNull();
+    expect(physNeedsLookup(r, { phys: "COIL_***" })).toBeNull();
+    expect(sameDictOf(r, undefined)).toEqual({ colId: 9, columnName: null, physName: "COIL_NO" });
+    expect(gateOf(r, undefined).kind).toBe("dict");
+    expect(baseNames(row({})).phys).toBe("COIL_ID");
+    expect(hasRegName(row({}))).toBe(false);
   });
 
   it("미등록 낱말 목록이 비어도 *** 가 있으면 미등록, 이름이 비면 막는다", () => {
