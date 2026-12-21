@@ -2,6 +2,8 @@ package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
 import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
+import com.dongkuk.dmes.cactus.common.BusinessException;
+import com.dongkuk.dmes.cactus.common.ResponseCodeAware;
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
 import com.dongkuk.dmes.mdm.common.support.MdmErrors;
@@ -697,6 +699,7 @@ public class LgcColMngService {
                 .map(r -> (String) r.get("propPhys")).filter(p -> p != null && !p.contains(NamingRules.PLACEHOLDER)).toList());
         Map<Long, Map<String, Object>> mapCols = reader.dictColumns(rows.stream().map(r -> (Long) r.get("mapColId"))
                 .filter(Objects::nonNull).toList());
+        Map<Long, Map<String, Object>> dictCols = reader.dictColumns(dictByPhys.values().stream().distinct().toList());
         for (Map<String, Object> r : rows) {
             List<LgcColReader.TargetRow> members = byKey.getOrDefault((String) r.get("key"), List.of());
             r.put("lgcColIds", members.stream().map(LgcColReader.TargetRow::lgcColId).toList());
@@ -707,6 +710,8 @@ public class LgcColMngService {
             String phys = (String) r.get("propPhys");
             Long dictColId = phys == null ? null : dictByPhys.get(phys);
             r.put("dictColId", dictColId);
+            Map<String, Object> dc = dictColId == null ? null : dictCols.get(dictColId);
+            r.put("dictColName", dc == null ? null : dc.get("columnName"));
             r.put("dictStat", dictStat(phys, dictColId == null ? Set.of() : Set.of(phys)));
             Map<String, Object> mc = r.get("mapColId") == null ? null : mapCols.get((Long) r.get("mapColId"));
             r.put("mapColName", mc == null ? null : mc.get("columnName"));
@@ -825,6 +830,7 @@ public class LgcColMngService {
                 r.put("created", saved.get("created"));
                 r.put("mapped", saved.get("mapped"));
                 r.put("message", null);
+                r.put("code", null);
                 ok++;
             } catch (RuntimeException e) {
                 r.put("ok", false);
@@ -832,6 +838,7 @@ public class LgcColMngService {
                 r.put("created", false);
                 r.put("mapped", 0);
                 r.put("message", e.getMessage());
+                r.put("code", errorCode(e));
             }
             results.add(r);
         }
@@ -841,6 +848,17 @@ public class LgcColMngService {
         out.put("okCount", ok);
         out.put("failCount", items.size() - ok);
         return out;
+    }
+
+    /** 실패 항목의 오류 코드 — OASIS 응답 {@code meta.code} 와 같은 값(MDM 오류면 {@code MDMnnn}, 예: 같은 물리명·다른 논리명 MDM019). 없으면 null. */
+    static String errorCode(RuntimeException e) {
+        if (e instanceof ResponseCodeAware coded) {
+            return coded.responseCode();
+        }
+        if (e instanceof BusinessException b && b.getErrorCode() != null) {
+            return b.getErrorCode().name();
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

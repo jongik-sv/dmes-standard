@@ -240,7 +240,7 @@ moduleGroup: dma
 | `mapCancel` | `lgcColIds` 또는 `columnName` | `canceled` | OASIS |
 | `targetAdd` · `targetRemove` | `columnNames`, `lgcColIds` | `added` / `removed` | OASIS |
 | `targetSearch` | `keyword`, `mapStat`(`ALL`·`UNMAPPED`·`DRAFT`·`CONFIRMED`·`MIXED`), 쪽(기본 200) | 묶음 행·`totalCount`·`counts` — §6.4 | OASIS |
-| `mapSaveBatch` | `items[]` = `{lgcColIds, target, force}` | `results[]`(`index`·`ok`·`colId`·`created`·`mapped`·`message`)·`okCount`·`failCount` | 항목마다 따로(앞 항목은 뒤 항목이 실패해도 남음) |
+| `mapSaveBatch` | `items[]` = `{lgcColIds, target, force}` | `results[]`(`index`·`ok`·`colId`·`created`·`mapped`·`message`·`code`)·`okCount`·`failCount`. `code` 는 실패 항목의 오류 코드로 OASIS 응답 `meta.code` 와 같다(예: 같은 물리명·다른 논리명 `MDM019`, 미등록 낱말 `MDM017`). 성공 항목은 null | 항목마다 따로(앞 항목은 뒤 항목이 실패해도 남음) |
 | `tokenSim` | `columnName`, `cleanCmt`(없으면 대표 설명) | `tokens[]`(`seq`·`surface`·`status`·`termId`·`termName`·`abbr`·`matchScore`·`candidates[]`)·`encoderEnabled`·`model` | OASIS(읽기) |
 
 ### 6.3 사전 맵핑(`mapSave`·`mapCancel`)
@@ -266,7 +266,7 @@ moduleGroup: dma
 - 사람이 고른 기존 컬럼을 「등록 대상」으로 모아 두고 한 화면에서 맵핑한다. `TB_MDM_LGC_COL.REG_TGT_YN`·`REG_TGT_AT`·`REG_TGT_BY`(mdm V24).
 - 넣기는 제외·보류 행을 건너뛴다. 빼도 맵핑은 남는다.
 - 목록 단위 = (COLUMN_NAME, 다듬은 설명 — 없으면 원문). 상세의 설명 묶음과 같다.
-- 목록 행: `key`·`columnName`·`cleanCmt`·`comments`·`rowCnt`·`tableCnt`·`lgcColIds`·`propLogical`·`propPhys`·`placeholder`·`unknownWords`(용어 대상 낱말, 숫자 뺌)·`dictColId`·`dictStat`(같은 물리명 사전)·`mapColId`·`mapColName`·`mapColPhys`·`mapStat`(없음·초안·확정·섞임)·`typeText`.
+- 목록 행: `key`·`columnName`·`cleanCmt`·`comments`·`rowCnt`·`tableCnt`·`lgcColIds`·`propLogical`·`propPhys`·`placeholder`·`unknownWords`(용어 대상 낱말, 숫자 뺌)·`dictColId`·`dictColName`·`dictStat`(같은 물리명 사전 컬럼의 ID·논리명·있음 여부)·`mapColId`·`mapColName`·`mapColPhys`·`mapStat`(없음·초안·확정·섞임)·`typeText`.
 - 여러 건 저장은 항목마다 트랜잭션을 따로 연다. 실패 항목은 `message` 로 알리고 나머지는 저장한다.
 - 목록 행에 낱말 표시 `tokens` 도 싣는다(§6.5).
 

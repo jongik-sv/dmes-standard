@@ -435,6 +435,7 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         JsonNode refused = post("mapSave", STD_ADMIN, other);
         assertFalse(refused.path("meta").path("success").asBoolean(true), refused.toString());
         assertTrue(refused.path("meta").path("message").asText().startsWith(MdmErrorCode.COLUMN_DUPLICATED.defaultMessage()), refused.toString());
+        assertEquals("MDM019", refused.path("meta").path("code").asText(), refused.toString());
         other.put("force", true);
         assertEquals(colId, result(post("mapSave", STD_ADMIN, other)).path("colId").asLong());
 
@@ -556,6 +557,8 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(1, r.path("failCount").asInt());
         assertTrue(r.path("results").get(0).path("ok").asBoolean(false));
         assertTrue(r.path("results").get(1).path("message").asText().contains("편차"), r.toString());
+        assertTrue(r.path("results").get(0).path("code").isNull(), r.toString());
+        assertEquals("MDM017", r.path("results").get(1).path("code").asText(), r.toString());
         assertEquals("NAMED", stat("MESAPUSER", "COIL_THK"), "앞 항목은 저장된 채 남는다");
         assertEquals("TERM_WAIT", stat("MESAPUSER", "COIL_DEV"));
 
@@ -567,6 +570,29 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(3, removed.path("removed").asInt());
         assertEquals(0, result(post("targetSearch", STEWARD, json.createObjectNode())).path("totalCount").asInt());
         assertEquals(2, count("TB_MDM_COL_MAP_RULE"), "대상에서 빼도 맵핑은 남는다");
+    }
+
+    @Test
+    void H16_등록_대상_행은_같은_물리명_사전_컬럼_이름을_싣고_여러_건_실패는_오류_코드를_싣는다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"));
+        runCleanAndSplit();
+        long colId = insertColumn("코일 두께", "COIL_THK");
+        ObjectNode add = json.createObjectNode();
+        add.putArray("columnNames").add("COIL_THK");
+        result(post("targetAdd", STD_ADMIN, add));
+
+        JsonNode row = result(post("targetSearch", STEWARD, json.createObjectNode())).path("rows").get(0);
+        assertEquals(colId, row.path("dictColId").asLong(), row.toString());
+        assertEquals("코일 두께", row.path("dictColName").asText(), row.toString());
+        assertEquals("코일:TERM 두께:TERM", marks(row.path("tokens")), row.toString());
+
+        ObjectNode batch = json.createObjectNode();
+        ObjectNode item = batch.putArray("items").addObject();
+        item.set("lgcColIds", row.path("lgcColIds"));
+        item.putObject("target").put("logical", "코일 두께값").put("phys", "COIL_THK");
+        JsonNode r = result(post("mapSaveBatch", STD_ADMIN, batch));
+        assertEquals(1, r.path("failCount").asInt(), r.toString());
+        assertEquals("MDM019", r.path("results").get(0).path("code").asText(), r.toString());
     }
 
     @Test
