@@ -46,7 +46,7 @@ public class MdmLlmConfig {
         factory.setReadTimeout(Duration.ofSeconds(timeoutSec));
         OpenAiCompatibleLlmClient client = new OpenAiCompatibleLlmClient(RestClient.builder().requestFactory(factory),
                 new OpenAiCompatibleLlmClient.Settings(props.getBaseUrl(), props.getModel(), props.getApiKey(),
-                        props.getMaxTokens() > 0 ? props.getMaxTokens() : 2048, props.getThinkingStyle()));
+                        props.getMaxTokens() > 0 ? props.getMaxTokens() : 8192, props.getThinkingStyle()));
         return new MdmLlm(client, props.getModel(), props.getBatchSize(), props.isThinkingParam());
     }
 

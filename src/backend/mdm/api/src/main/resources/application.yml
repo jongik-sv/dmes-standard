@@ -99,7 +99,7 @@ mdm:
     model: ${MDM_LLM_MODEL:${AI_PANEL_MODEL:}}
     api-key: ${MDM_LLM_API_KEY:${AI_PANEL_API_KEY:}}
     timeout-sec: ${MDM_LLM_TIMEOUT_SEC:120}             # 읽기 시간 제한(초). AI 채팅창 값은 읽지 않는다(설계 §9.1)
-    max-tokens: ${MDM_LLM_MAX_TOKENS:2048}
+    max-tokens: ${MDM_LLM_MAX_TOKENS:8192}
     batch-size: ${MDM_LLM_BATCH_SIZE:5}                 # 한 번 호출에 넣는 낱말 수
     thinking-param: ${MDM_LLM_THINKING_PARAM:${AI_PANEL_THINKING_PARAM:true}}   # 생각 끔 칸을 보낼지 — 모르는 서버면 false
     thinking-style: ${MDM_LLM_THINKING_STYLE:${AI_PANEL_THINKING_STYLE:chat-template}}

@@ -271,7 +271,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 | `mdm.llm.base-url` | `MDM_LLM_BASE_URL` (`AI_PANEL_BASE_URL`) | — |
 | `mdm.llm.model` | `MDM_LLM_MODEL` (`AI_PANEL_MODEL`) | — |
 | `mdm.llm.api-key` | `MDM_LLM_API_KEY` (`AI_PANEL_API_KEY`) | 빈 값 |
-| `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` | 120 · 2048 |
+| `mdm.llm.timeout-sec` · `max-tokens` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` | 120 · 8192 (5개 묶음 답이 2048 에서 잘림, 12-21 실측) |
 | `mdm.llm.batch-size` | `MDM_LLM_BATCH_SIZE` | 5(한 번 호출에 낱말 5개) |
 | `mdm.llm.thinking-param` · `thinking-style`(구현 때 더함) | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` (`AI_PANEL_THINKING_PARAM` · `AI_PANEL_THINKING_STYLE`) | true · `chat-template` |
 

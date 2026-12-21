@@ -44,7 +44,7 @@ class MdmLlmConfigTest {
     void 기본값과_키_숨김() {
         MdmLlmProperties p = new MdmLlmProperties();
         assertEquals(120, p.getTimeoutSec());
-        assertEquals(2048, p.getMaxTokens());
+        assertEquals(8192, p.getMaxTokens());
         assertEquals(5, p.getBatchSize());
         p.setApiKey("secret-value");
         assertFalse(p.toString().contains("secret-value"));

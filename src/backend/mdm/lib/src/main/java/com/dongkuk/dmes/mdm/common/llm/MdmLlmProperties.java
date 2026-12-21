@@ -19,7 +19,7 @@ public class MdmLlmProperties {
     /** 읽기 시간 제한(초). */
     private int timeoutSec = 120;
     /** 답 최대 토큰. */
-    private int maxTokens = 2048;
+    private int maxTokens = 8192;
     /** 한 번 호출에 넣는 낱말 수. */
     private int batchSize = 5;
     /** 생각 끔 칸을 보낼지 — 이 칸을 모르는 서버면 false. */
