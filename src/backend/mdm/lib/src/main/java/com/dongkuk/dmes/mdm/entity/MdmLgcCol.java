@@ -8,6 +8,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /**
  * 기존 컬럼 — {@code TB_MDM_LGC_COL}(mdm V23).
@@ -121,7 +123,8 @@ public class MdmLgcCol extends CactusAuditEntity {
     private String memo;
 
     /** 컬럼 등록 대상(탭 ③ 바구니) 여부 — {@code Y}·{@code N}(mdm V24). */
-    @Column(name = "REG_TGT_YN", nullable = false)
+    @Column(name = "REG_TGT_YN", nullable = false, length = 1)
+    @JdbcTypeCode(SqlTypes.CHAR)
     private String regTgtYn = "N";
 
     /** 등록 대상에 넣은 일시. */
