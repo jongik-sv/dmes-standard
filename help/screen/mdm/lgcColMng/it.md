@@ -368,6 +368,14 @@ flowchart TD
 - `candView.suggestParts` 는 유추 조각을 먼저 씁니다.
 - 확정 값 `{action: SPLIT, parts}` 는 `candSave` 가 이은 글자를 검사합니다. `candRegister` 는 `candSplit` 과 같은 `doSplit` 을 부릅니다(결과 `stat` = `SPLIT`). 검사 `SPLIT_PARTS`(BLOCK).
 
+## 설명 띄어쓰기 제안
+
+- `cleanSuggest {text, modelId?, retry?}` → `{status, text, suggestion, error, model, modelId}`(`LgcCleanSuggestService`).
+- 동작은 사전 단서만 읽고 작업을 넣은 뒤 돌아옵니다. LLM 호출은 전용 실행기 스레드(`mdm-lgc-clean-suggest`, 2개)에서 하므로 DB 연결을 쥐지 않습니다.
+- 결과는 메모리에 30분(500개) 둡니다. 서버를 다시 켜면 사라집니다. 같은 글·모델로 다시 부르면 진행·결과, `retry` 면 실패를 버리고 다시 넣습니다.
+- 제안에서 빈칸을 뺀 글 ≠ 원래 글이면 `FAILED`. LLM 설정이 없으면 `MDM021`(`LLM_DISABLED`).
+- 권한은 조회(mcm V59). 저장(`editClean`)은 편집입니다.
+
 ## 처음 값과 권한
 
 | 파일 | 하는 일 |
@@ -375,11 +383,12 @@ flowchart TD
 | mdm Flyway `V23__legacy_column_migration.sql` | 테이블 8개(이번 단계는 `LGC_LOAD`·`LGC_COL` 사용) |
 | mcm-core Flyway `V53__mdm_legacy_column_screen.sql` | OBJECT `lgcColMng`, 메뉴 leaf(컬럼 사전 다음), 역할 퍼미션 2줄. 이미 채운 DB 용 |
 | `MdmMenuSeeder` `seedMdmLgcColMngMenu` | 새 DB 기동 시 같은 값을 넣음 |
-| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 47개) |
+| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 48개) |
 | mdm Flyway `V25__term_cand_hint.sql` | `TB_MDM_TERM_CAND.HINT` 추가 |
 | mcm-core Flyway `V56__mdm_legacy_column_hint_lookup.sql` | `candHint`(확인 저장, 담당자도)·`termLookup`(조회)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 `candHint`, `candSearch` 가 있는 역할에 `termLookup` 을 뒤에 붙입니다 |
 | mdm Flyway `V26__term_cand_split.sql` | `CAND_STAT` CHECK 에 `SPLIT` 추가, `MANUAL_YN VARCHAR2(1) DEFAULT 'N'` 추가 |
 | mcm-core Flyway `V57__mdm_legacy_column_cand_split.sql` | `candSplit`(확인 저장, 담당자도)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 붙입니다 |
+| mcm-core Flyway `V59__mdm_legacy_column_clean_suggest.sql` | `cleanSuggest`(조회, 담당자도)를 OBJECT(카탈로그 48개)와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSearch` 가 있는 역할에 붙입니다 |
 | mcm-core Flyway `V58__mdm_legacy_column_cand_rename.sql` | `candRename`·`wordCut`(확인 저장, 담당자도)을 OBJECT(카탈로그 47개)와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 붙입니다 |
 
 | 역할 | 이 탭에서 할 수 있는 일 |

@@ -138,7 +138,8 @@ public final class MdmMenuSeeder extends SeedSupport {
      * V53__mdm_legacy_column_screen 이 같은 행을 넣고, V54__mdm_legacy_column_map_actions 가 뒤에 생긴 동작 7개(dictSearch·tokenSim·
      * targetSearch·targetAdd·targetRemove·mapSaveBatch·mapCancel)를, V55__mdm_legacy_column_cand_actions 가 용어 대상 동작(candRelease·
      * candCollect·candAdd·compoundAdd·candAliasQuick·candAliasCancel, registerAlias·cancelAlias 이름 바꿈, inferStatus 를 조회로)을,
-     * V56__mdm_legacy_column_hint_lookup 이 사람 힌트(candHint, 확인 저장)·사전 용어 찾기(termLookup, 조회)를, V57__mdm_legacy_column_cand_split 이 덩어리 나누기(candSplit, 확인 저장)를, V58__mdm_legacy_column_cand_rename 이 낱말 바꾸기(candRename)·낱말로 자르기(wordCut, 확인 저장)를 더한다
+     * V56__mdm_legacy_column_hint_lookup 이 사람 힌트(candHint, 확인 저장)·사전 용어 찾기(termLookup, 조회)를, V57__mdm_legacy_column_cand_split 이 덩어리 나누기(candSplit, 확인 저장)를, V58__mdm_legacy_column_cand_rename 이 낱말 바꾸기(candRename)·낱말로 자르기(wordCut, 확인 저장)를, V59__mdm_legacy_column_clean_suggest 가
+     * 설명 띄어쓰기 제안(cleanSuggest, 조회 — LLM 을 쓰지만 쓰기가 없고 담당자도 설명을 고친다)을 더한다
      * (시더와 같은 값이라 어느 쪽이 먼저여도 중복이 없다).
      *
      * <p>메뉴는 용어·도메인(dma) 아래 컬럼 사전 바로 다음이다. 형제 순서는 MENU_SEQ(숫자) → MENU_ID 라서 컬럼 사전과 같은 004 를 주면
@@ -153,7 +154,8 @@ public final class MdmMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(objectId, "기존 컬럼 관리", "mdm");
         insertMcmSecMenuIfAbsent(objectId, "004", "기존 컬럼 관리", "dma", objectId);
         // 조회 — 담당자 포함
-        String viewActions = "search,tables,view,candSearch,candView,mapSearch,dictSearch,tokenSim,targetSearch,inferStatus,termLookup";
+        String viewActions = "search,tables,view,candSearch,candView,mapSearch,dictSearch,tokenSim,targetSearch,inferStatus,termLookup,"
+                + "cleanSuggest";
         // 확인 저장 — 조회 이상(담당자도, B-102·B-103·사람 힌트 B-110)
         String confirmSaveActions = "candSave,candHint,candSplit,candRename,wordCut";
         // 편집 — 표준 관리자

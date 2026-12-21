@@ -414,6 +414,7 @@
       "candSplit",
       "candView",
       "clean",
+      "cleanSuggest",
       "compoundAdd",
       "compoundSuggest",
       "dictSearch",

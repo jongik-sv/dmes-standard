@@ -839,6 +839,21 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
                 String.class));
     }
 
+    @Test
+    void C18_설명_띄어쓰기_제안은_담당자도_부르고_빈_글은_막고_LLM_이_꺼져_있으면_LLM_DISABLED() throws Exception {
+        JsonNode empty = post("cleanSuggest", STEWARD, json.createObjectNode().put("text", "  "));
+        assertFalse(empty.path("meta").path("success").asBoolean(true), empty.toString());
+        boolean enabled = result(post("inferStatus", STEWARD, json.createObjectNode())).path("enabled").asBoolean(false);
+        JsonNode r = post("cleanSuggest", STEWARD, json.createObjectNode().put("text", "전주문칼라후처리코드"));
+        if (enabled) {
+            assertTrue(r.path("meta").path("success").asBoolean(false), r.toString());
+            assertTrue(List.of("RUNNING", "DONE", "FAILED").contains(result(r).path("status").asText()), r.toString());
+        } else {
+            assertFalse(r.path("meta").path("success").asBoolean(true), r.toString());
+            assertTrue(r.toString().contains("LLM_DISABLED"), r.toString());
+        }
+    }
+
     /** 기존 컬럼에 걸린 용어 대상 낱말(글자 순). */
     private List<String> linkedWords(String column) {
         return jdbc.queryForList("""

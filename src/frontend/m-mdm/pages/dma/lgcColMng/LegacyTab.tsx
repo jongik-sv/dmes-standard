@@ -319,6 +319,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const canExclude = canDoButton(rbac, "lgcColMng", "exclude");
   const canRelease = canDoButton(rbac, "lgcColMng", "release");
   const canWordCut = canDoButton(rbac, "lgcColMng", "wordCut");
+  const canCleanSuggest = canDoButton(rbac, "lgcColMng", "cleanSuggest");
   const [wordCutOpen, setWordCutOpen] = useState(false);
 
   // ── 조회조건·목록 ─────────────────────────────────────────────────────
@@ -1002,6 +1003,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
               sim={sim}
               simFailed={simFailed}
               canEditClean={canEditClean}
+              canCleanSuggest={canCleanSuggest}
               canCandAdd={canCandAdd}
               busy={busy}
               onSaveClean={handleSaveClean}

@@ -429,8 +429,16 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 |---|---|---|
 | 내용 유추 | P2 | 위 §9.3 |
 | 설명 경계 제안 | P1 | 붙여 쓴 한글·영문 낱말 경계(§7.1 ⑤). 같은 실행기 |
+| 설명 띄어쓰기 제안 | P2 | 2026-12-21 사용자 요청. 탭 ① 「설명 고치기」의 [LLM 띄어쓰기 제안](`cleanSuggest`, 조회). 설명 한 줄에 뜻 단위 빈칸만 넣은 글(전주문칼라후처리코드 → 전주문 칼라 후처리 코드). 아래 |
 | 같은 이름·다른 설명 | P3 | 562건 — 같은 뜻인지(한 사전 컬럼으로 묶을지) 제안 |
 | 변환 규칙 제안 | P4 | 기존 타입·사전 타입·코드 여부로 규칙 종류·식 제안 |
+
+- 설명 띄어쓰기 제안(`LgcCleanSuggestService`):
+  - 연결을 쥐지 않는다. 동작은 사전 단서(설명 안의 사전 낱말 `dictionaryWords`)를 읽고 작업을 넣은 뒤 바로 돌아온다. LLM 호출은 이 서비스 전용 실행기(스레드 2개)에서 한다. 유추 실행기와 따로라 「유추 전 전체」가 도는 중에도 기다리지 않는다.
+  - 같은 글·모델로 다시 부르면 `RUNNING`·`DONE`·`FAILED` 를 돌려준다(메모리 30분, 500개까지). 화면이 1.5초마다 다시 부른다. `retry` 면 실패를 버리고 다시 넣는다.
+  - 검사: 제안에서 빈칸을 뺀 글이 원래 글과 같아야 한다(대소문자 무시). 다르면 `FAILED`(「글자를 바꿨습니다」).
+  - 결과는 사람이 칸에 넣고 `editClean` 으로 저장한다. 저장하면 덩어리마다 용어 대상으로 모인다(§8.4). 모델은 서버 기본 모델이다.
+  - 권한: 조회(담당자도). mcm V59 `mdm_legacy_column_clean_suggest`.
 
 ## 10. 컬럼 사전 대응(P3)
 
@@ -511,6 +519,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 - 뒤에 생긴 동작 7개(조회 `dictSearch`·`tokenSim`·`targetSearch`, 편집 `targetAdd`·`targetRemove`·`mapSaveBatch`·`mapCancel`)는 mcm-core V54 `mdm_legacy_column_map_actions` 가 V53 을 적용한 DB 에 더한다.
 - 덩어리 나누기 `candSplit`(확인 저장, 담당자도)는 mcm-core V57 `mdm_legacy_column_cand_split` 이 V56 까지 적용한 DB 에 더한다(관리자가 고친 퍼미션이면 `candSave` 를 가진 역할에 붙인다).
 - 낱말 바꾸기 `candRename`·낱말로 자르기 `wordCut`(확인 저장, 담당자도)는 mcm-core V58 `mdm_legacy_column_cand_rename` 이 V57 까지 적용한 DB 에 더한다(관리자가 고친 퍼미션이면 `candSave` 를 가진 역할에 붙인다).
+- 설명 띄어쓰기 제안 `cleanSuggest`(조회, 담당자도)는 mcm-core V59 `mdm_legacy_column_clean_suggest` 가 V58 까지 적용한 DB 에 더한다(관리자가 고친 퍼미션이면 `candSearch` 를 가진 역할에 붙인다).
 - 사람 힌트 `candHint`(확인 저장, 담당자도)·사전 용어 찾기 `termLookup`(조회)은 mcm-core V56 `mdm_legacy_column_hint_lookup` 이 V55 까지 적용한 DB 에 더한다. 관리자가 고친 퍼미션이면 `candSave` 를 가진 역할에 `candHint`, `candSearch` 를 가진 역할에 `termLookup` 을 뒤에 붙인다.
 - `MdmMenuSeeder`·`ObjPermCatalog`·`scripts/perm/obj-perm.generated.json` 을 같이 고친다.
 - `docs/mdm/screens/README.md` §3 에 screenId 두 개를 등재한다.

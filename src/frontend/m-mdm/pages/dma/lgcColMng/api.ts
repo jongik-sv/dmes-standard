@@ -34,6 +34,7 @@ import type {
   UploadParams,
   UploadResult,
   ViewResult,
+  CleanSuggestResult,
 } from "./types";
 
 export const SERVICE_ID = "lgcColMng";
@@ -97,6 +98,11 @@ export function editClean(ids: readonly number[], cleanCmt: string, revert = fal
 }
 
 /** 보류·제외·되돌리기(B-006). 보류 사유는 MEMO, 제외 사유는 EXCL_RSN 에 들어간다. */
+/** 설명 띄어쓰기 제안(LLM) — 넣거나(`retry` = 실패 버리고 다시) 진행·결과를 받는다. */
+export function cleanSuggest(text: string, retry = false): Promise<CleanSuggestResult> {
+  return call<CleanSuggestResult>("cleanSuggest", retry ? { text, retry: true } : { text });
+}
+
 export function changeStat(action: "hold" | "exclude" | "release", ids: readonly number[], reason: string): Promise<ChangeResult> {
   return call<ChangeResult>(action, { ids: [...ids], reason });
 }

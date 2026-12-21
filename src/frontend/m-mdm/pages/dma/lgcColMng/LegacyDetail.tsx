@@ -25,6 +25,7 @@ import {
   type JudgeAction,
 } from "./LegacyJudge";
 import { MarkedText } from "./LegacyMarks";
+import { LegacyCleanSuggest } from "./LegacyCleanSuggest";
 import { LegacyTokenSim } from "./LegacyTokenSim";
 import type { RegTarget, TokenSimResult, ViewResult } from "./types";
 
@@ -37,6 +38,8 @@ export interface LegacyDetailProps {
   simFailed: boolean;
   /** 다듬은 설명 고치기 권한(`editClean`). */
   canEditClean: boolean;
+  /** [LLM 띄어쓰기 제안](cleanSuggest, 조회 권한). 없으면 false. */
+  canCleanSuggest?: boolean;
   /** 용어 대상으로 올리기 권한(`candAdd`). */
   canCandAdd: boolean;
   busy: boolean;
@@ -75,6 +78,7 @@ export const LegacyDetail = memo(function LegacyDetail({
   sim,
   simFailed,
   canEditClean,
+  canCleanSuggest = false,
   canCandAdd,
   busy,
   onSaveClean,
@@ -238,6 +242,14 @@ export const LegacyDetail = memo(function LegacyDetail({
                     </div>
                   </td>
                 </tr>
+                {canCleanSuggest ? (
+                  <tr>
+                    <th style={DETAIL_LABEL_CELL}>띄어쓰기 제안</th>
+                    <td style={DETAIL_VALUE_CELL}>
+                      <LegacyCleanSuggest text={draft} disabled={rep == null || busy} onApply={setDraft} />
+                    </td>
+                  </tr>
+                ) : null}
                 <tr>
                   <th style={DETAIL_LABEL_CELL}>저장된 다듬은 설명</th>
                   <td style={DETAIL_VALUE_CELL} data-testid="lgc-detail-clean-saved">

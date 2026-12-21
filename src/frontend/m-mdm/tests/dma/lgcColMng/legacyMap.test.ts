@@ -71,6 +71,7 @@ let maps: Record<string, unknown>[] = [{ lgcColId: 11, owner: "MESAPUSER", table
 let mapSaveReply: (params: Record<string, unknown>) => unknown = () => ok({ colId: 7, created: false, mapped: 1 });
 let tokens: Record<string, unknown>[] = [];
 let simReply: () => unknown = () => ok({ tokens: [], encoderEnabled: true, model: "KURE" });
+let cleanSuggestReply: (p: Record<string, unknown>) => unknown = (p) => ok({ status: "DONE", text: p.text, suggestion: p.text });
 let dictRows: Record<string, unknown>[] = [];
 
 async function render() {
@@ -555,6 +556,7 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
         if (m[1] === "dictSearch") return jsonResponse(ok({ rows: dictRows }));
         if (m[1] === "candAdd") return jsonResponse(ok({ added: 1 }));
         if (m[1] === "editClean") return jsonResponse(ok({ updated: 1, termWaitRows: 1, splitRows: 0, rows: [] }));
+        if (m[1] === "cleanSuggest") return jsonResponse(cleanSuggestReply(params));
       }
       if (url.includes("/api/auth/me")) return jsonResponse({ user: { id: "tester" } });
       if (url.includes("/api/mcm/oasis/secUser/myButtonEndpoints"))
@@ -662,6 +664,45 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
     expect(visibleText(container.querySelector('[data-testid="lgc-detail-chips"]')!)).toContain("약품 ***");
     expect(visibleText(detail())).toContain("낱말별 유사도를 불러오지 못했습니다");
     expect(document.body.textContent).not.toContain("인코더 오류");
+  });
+
+  it("LLM 띄어쓰기 제안 — 넣고(retry) 끝날 때까지 다시 묻고, [칸에 넣기] 뒤 고친 설명 저장", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      cleanSuggestReply = (p) =>
+        ok(n++ === 0 ? { status: "RUNNING", text: p.text } : { status: "DONE", text: p.text, suggestion: "탈지 약품 보급량", model: "m" });
+      await render();
+      await openColumn();
+      const box = container.querySelector('[data-testid="lgc-clean-suggest"]') as HTMLElement;
+      await act(async () => findButton(box, "LLM 띄어쓰기 제안").click());
+      await act(async () => {
+        vi.advanceTimersByTime(1600);
+      });
+      for (let i = 0; i < 4; i += 1) await flush();
+      expect(calls.filter((c) => c.action === "cleanSuggest").map((c) => c.params)).toEqual([
+        { text: "탈지 약품 보급 량", retry: true },
+        { text: "탈지 약품 보급 량" },
+      ]);
+      expect(visibleText(container.querySelector('[data-testid="lgc-clean-suggest-text"]')!)).toBe("탈지 약품 보급량");
+      await act(async () => findButton(box, "칸에 넣기").click());
+      expect(input("lgc-detail-clean").value).toBe("탈지 약품 보급량");
+      await act(async () => findButton(detail(), "고친 설명 저장").click());
+      for (let i = 0; i < 3; i += 1) await flush();
+      expect(calls.find((c) => c.action === "editClean")?.params).toEqual({ ids: [11], cleanCmt: "탈지 약품 보급량", revert: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("LLM 띄어쓰기 제안 실패는 까닭을 보인다", async () => {
+    cleanSuggestReply = (p) => ok({ status: "FAILED", text: p.text, error: "제안이 설명 글자를 바꿨습니다: x" });
+    await render();
+    await openColumn();
+    const box = container.querySelector('[data-testid="lgc-clean-suggest"]') as HTMLElement;
+    await act(async () => findButton(box, "LLM 띄어쓰기 제안").click());
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(visibleText(box)).toContain("글자를 바꿨습니다");
   });
 
   it("다듬은 설명은 낱말을 띄운 글로 시작하고 그대로 저장할 수 있다", async () => {

@@ -592,6 +592,15 @@ export interface BatchResult {
   notCleaned?: number;
 }
 
+/** `cleanSuggest` 응답 — 같은 글로 다시 부르면 진행·결과. */
+export interface CleanSuggestResult {
+  status: "RUNNING" | "DONE" | "FAILED";
+  text: string;
+  suggestion?: string | null;
+  error?: string | null;
+  model?: string | null;
+}
+
 /** `editClean` 응답. */
 export interface EditCleanResult {
   updated: number;

@@ -11,7 +11,7 @@
 ## OASIS 서비스
 
 - `/api/mdm/oasis/columnMng` — `view`
-- `/api/mdm/oasis/lgcColMng` — `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candRename`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `editClean`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `refUpload`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`, `wordCut`
+- `/api/mdm/oasis/lgcColMng` — `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candRename`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `cleanSuggest`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `editClean`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `refUpload`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`, `wordCut`
 
 ## BPMN
 
@@ -19,6 +19,7 @@
 
 ## Java 서비스
 
+- `lgcCleanSuggestService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/infer/LgcCleanSuggestService.java`
 - `lgcColMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/service/LgcColMngService.java`
 - `lgcTermCandService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/service/LgcTermCandService.java`
 
@@ -37,4 +38,4 @@
 
 ## 허용 동작
 
-- 단추: `boundaryStart`, `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candRename`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `release`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`, `wordCut`
+- 단추: `boundaryStart`, `candAdd`, `candAliasCancel`, `candAliasQuick`, `candCollect`, `candHint`, `candHold`, `candRegister`, `candReject`, `candRelease`, `candRename`, `candSave`, `candSearch`, `candSplit`, `candView`, `clean`, `cleanSuggest`, `compoundAdd`, `compoundSuggest`, `dictSearch`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapCancel`, `mapSave`, `mapSaveBatch`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `release`, `search`, `split`, `tables`, `targetAdd`, `targetRemove`, `targetSearch`, `termLookup`, `tokenSim`, `upload`, `uploadType`, `view`, `wordCut`
