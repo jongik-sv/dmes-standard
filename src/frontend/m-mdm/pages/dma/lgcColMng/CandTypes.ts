@@ -184,6 +184,9 @@ export interface CandSourceGroup {
   rowCnt?: number | null;
 }
 
+/** 용어 대상 목록 한 쪽 행 수 고르기(기본 200, 서버 상한 2,000). */
+export const CAND_PAGE_SIZE_OPTIONS = [100, 200, 500, 1000, 2000];
+
 /** 근거 표 사용 테이블 칸에 이름을 보이는 수 — 넘으면 「외 n」. */
 export const EVIDENCE_TABLES_SHOWN = 3;
 

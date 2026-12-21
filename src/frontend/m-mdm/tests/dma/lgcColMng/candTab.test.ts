@@ -221,6 +221,20 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(last("candSearch")).toEqual({ stat: "CONFIRMED", page: 1, pageSize: 200 });
   });
 
+  it("한 쪽 행 수 — 100~2,000 고르기, 바꾸면 지금 조건으로 1쪽부터 다시 조회", async () => {
+    await render();
+    const tab = [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((el) => el.textContent?.startsWith("확인함"))!;
+    await act(async () => tab.click());
+    await flush();
+    const sel = [...container.querySelectorAll<HTMLSelectElement>("select")].find((el) => el.closest("label")?.textContent?.includes("페이지당"))!;
+    expect([...sel.options].map((o) => o.value)).toEqual(["100", "200", "500", "1000", "2000"]);
+    expect(sel.value).toBe("200");
+    await selectValue(sel, "1000");
+    await flush();
+    expect(last("candSearch")).toEqual({ stat: "CONFIRMED", page: 1, pageSize: 1000 });
+    expect(sel.value).toBe("1000");
+  });
+
   it("상세 — 유추 값·확정 칸 미리 채움, 고치면 「사람 수정」, 확인 저장은 고친 값으로 candSave", async () => {
     await render();
     await openRow(1);

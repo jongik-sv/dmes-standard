@@ -59,7 +59,8 @@ public class LgcTermCandService {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     static final int DEFAULT_PAGE_SIZE = 200;
-    static final int MAX_PAGE_SIZE = 1000;
+    /** 한 쪽 최대 행 수 — 화면 쪽 크기 고르기(100~2,000)와 같다. 넘으면 MDM021. */
+    static final int MAX_PAGE_SIZE = 2000;
     static final int DEFAULT_COLLECT_CHUNK = 1000;
     static final int MAX_COLLECT_CHUNK = 5000;
     static final int SOURCE_LIMIT = 20;
@@ -175,7 +176,10 @@ public class LgcTermCandService {
             throw invalid("상태 조건이 올바르지 않습니다: " + stat);
         }
         String keyword = req.getKeyword() == null || req.getKeyword().isBlank() ? null : req.getKeyword().trim();
-        int pageSize = req.getPageSize() == null || req.getPageSize() <= 0 ? DEFAULT_PAGE_SIZE : Math.min(req.getPageSize(), MAX_PAGE_SIZE);
+        if (req.getPageSize() != null && req.getPageSize() > MAX_PAGE_SIZE) {
+            throw invalid("한 쪽 행 수는 " + MAX_PAGE_SIZE + " 이하입니다: " + req.getPageSize());
+        }
+        int pageSize = req.getPageSize() == null || req.getPageSize() <= 0 ? DEFAULT_PAGE_SIZE : req.getPageSize();
         int page = req.getPage() == null || req.getPage() < 1 ? 1 : req.getPage();
 
         List<Map<String, Object>> raw = store.page(stat, keyword, (page - 1) * pageSize, pageSize);

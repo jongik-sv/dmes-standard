@@ -311,6 +311,11 @@ flowchart TD
 - 목록에 없는 모델 ID 로 `inferStart` 를 호출하면 `MDM021`, 상세 코드 `LLM_MODEL_UNKNOWN` 입니다.
 - 실제로 호출한 모델은 `TB_MDM_TERM_CAND.AI_JSON` 의 `model` 에 남습니다.
 
+## 용어 대상 목록 한 쪽 행 수
+
+- `candSearch.pageSize` 는 기본 200, 최대 2,000 입니다. 넘으면 `MDM021` 입니다(`LgcTermCandService.MAX_PAGE_SIZE`).
+- 화면은 공용 `Pagination` 의 「페이지당」(`CAND_PAGE_SIZE_OPTIONS` = 100·200·500·1000·2000)으로 고릅니다. 고른 값은 화면 안에서만 기억하고, 바꾸면 지금 조건으로 1쪽부터 다시 조회합니다(`CandTab.tsx` `onPageSizeChange`).
+
 ## 용어 대상 사람 힌트·사전 찾기
 
 | 동작 | 입력 | 출력 | 규칙 |

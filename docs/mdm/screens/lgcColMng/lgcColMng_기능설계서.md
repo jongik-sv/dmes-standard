@@ -235,7 +235,7 @@ moduleGroup: dma
 | `hold` · `exclude` · `release` | ID 목록, 사유 | 바뀐 수 | OASIS |
 | `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`orphansRemoved`·`done` — §6.6 | OASIS(묶음마다) |
 | `candAdd` | `words[]`, `lgcColIds[]`(없어도 됨) | `added`(새 대상 수)·`linked`(새 연결 수)·`candIds[]`(`words` 순) | OASIS |
-| `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
+| `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200, 최대 2,000 — 넘으면 `MDM021`. 화면은 「페이지당」 100·200·500·1,000·2,000 에서 고르고, 바꾸면 지금 조건으로 1쪽부터 다시 조회) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
 | `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`sourceGroups[]`(`columnName`·`comment`·`srcSys[]`·`tables[{owner, tableName}]`·`rowCnt`, 행 많은 순 50묶음)·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |

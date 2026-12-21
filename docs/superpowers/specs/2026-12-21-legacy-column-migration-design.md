@@ -257,6 +257,7 @@ BPMN `lgcColMng.bpmn` 의 용어 대상 분기는 `lgcTermCandService` 가 받�
 | `inferStart` · `inferStop` | 유추 넣기 · 멈춤(실행기 §9) | LLM |
 
 - `candView.sourceGroups` = 근거 표 묶음: (기존 컬럼명, 설명 = 다듬은 설명 없으면 원문)마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`. 제외 행 빼고, 걸린 행 2,000개까지 읽어 행 많은 순 50묶음까지(`sources` 20행 상한과 따로).
+- `candSearch.pageSize` 는 기본 200, 최대 2,000(넘으면 `MDM021`). 화면 「페이지당」 고르기 100·200·500·1,000·2,000(화면 안에서만 기억, 바꾸면 1쪽부터 다시 조회).
 - `candView.cand.hint`·`candSearch.rows[].hint`·`hasHint` 로 사람 힌트를 보인다. `candView` 의 `ai`·`fix` 에 대표 용어가 있으면 `repTermName`(「발주 (PORD)」)을 붙인다. KURE 밖에서 고른 대표 용어도 다시 열 때 이름으로 보인다.
 - 덩어리 나누기(2026-12-21, 사용자 승인): 「수지구분전면1」·「탈지약품보급량」처럼 붙여 쓴 덩어리는 큰 덩어리 먼저 분해(`bigChunkFirst`)에서 조각 하나라도 사전에 없으면 통째로 `UNKNOWN` 이다.
   - 자동: 모을 때(`split`·`editClean`·`candCollect`·다시 분해 모두 `LgcCandCollector.link`) 모르는 덩어리를 사전 최장 일치로 다시 자른다(`ColumnNameComposer.chunkPieces` — 추가 낱말 없음, 한 글자 묶기 I3b 유지, 영문자만인 덩어리는 쪼개지 않음). 덮지 못한 숫자 아닌 조각만 대상으로 모아 같은 행에 잇는다(「수지」). 덮인 조각이 없으면 덩어리 그대로다. 분해 결과(`SPLIT_JSON`)는 바꾸지 않는다 — 조각을 등록하면 다시 분해가 덩어리를 덮는다.

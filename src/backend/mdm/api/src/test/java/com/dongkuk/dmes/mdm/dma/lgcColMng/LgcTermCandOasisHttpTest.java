@@ -164,6 +164,12 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
             assertTrue(r.path("hasHint").asBoolean(false), r.toString());
         }
 
+        // 한 쪽 행 수 — 2,000 까지 그대로, 넘으면 MDM021
+        assertEquals(2000, result(post("candSearch", STEWARD, json.createObjectNode().put("pageSize", 2000))).path("pageSize").asInt());
+        JsonNode tooBig = post("candSearch", STEWARD, json.createObjectNode().put("pageSize", 2001));
+        assertFalse(tooBig.path("meta").path("success").asBoolean(true), tooBig.toString());
+        assertTrue(tooBig.toString().contains("2000"), tooBig.toString());
+
         // 빈 값은 지운다
         JsonNode cleared = result(post("candHint", STEWARD, json.createObjectNode().put("candId", dev).put("hint", "   ")));
         assertEquals(1, cleared.path("changed").asInt());

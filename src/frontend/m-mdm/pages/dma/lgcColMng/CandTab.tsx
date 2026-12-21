@@ -77,6 +77,7 @@ import {
 } from "./CandModals";
 import { type KureActionValue } from "./CandParts";
 import {
+  CAND_PAGE_SIZE_OPTIONS,
   CAND_PROGRESS_LEGEND,
   CAND_STAT_BADGE,
   CAND_STEPS,
@@ -264,6 +265,10 @@ export const CandTab = memo(
 
     const fail = useCallback((e: unknown) => showMessage({ title: "오류", message: errorText(e), alertType: "error" }), [showMessage]);
 
+    // 한 쪽 행 수 — 화면 안에서만 기억(바꾸면 1쪽부터 다시 조회)
+    const [pageSize, setPageSize] = useState(PAGE_SIZE);
+    const pageSizeRef = useRef(PAGE_SIZE);
+
     const doSearch = useCallback(
       async (p: number, f: Applied): Promise<CandRow[]> => {
         appliedRef.current = f;
@@ -274,7 +279,7 @@ export const CandTab = memo(
             ...(f.stat !== "ALL" ? { stat: f.stat } : {}),
             ...(f.keyword ? { keyword: f.keyword } : {}),
             page: p + 1,
-            pageSize: PAGE_SIZE,
+            pageSize: pageSizeRef.current,
           });
           if (seq !== listSeq.current || !aliveRef.current) return res.rows;
           setRows(res.rows);
@@ -293,6 +298,15 @@ export const CandTab = memo(
         }
       },
       [fail],
+    );
+
+    const onPageSizeChange = useCallback(
+      (size: number) => {
+        pageSizeRef.current = size;
+        setPageSize(size);
+        void doSearch(0, appliedRef.current);
+      },
+      [doSearch],
     );
 
     const loadView = useCallback(
@@ -800,7 +814,7 @@ export const CandTab = memo(
     const tabs = useMemo(() => statusTabItems(counts), [counts]);
     const listRows = useMemo(() => rows.map(toListRow), [rows]);
     const compoundRows = useMemo(() => compounds.map(toCompoundRow), [compounds]);
-    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const inferOff = !llmOn || !can.infer || busy || running;
 
     const onStatChange = useCallback(
@@ -963,6 +977,9 @@ export const CandTab = memo(
                   showFirstLast
                   disabled={listLoading}
                   onPageChange={(p) => void doSearch(p, appliedRef.current)}
+                  pageSize={pageSize}
+                  pageSizeOptions={CAND_PAGE_SIZE_OPTIONS}
+                  onPageSizeChange={onPageSizeChange}
                 />
               </div>
             </ContentPanel>
