@@ -44,7 +44,7 @@ import { DomainRegPopModal, type RegDomainRow } from "../domainRegPop";
 
 const STATUS_TEXT: Record<NameToken["status"], string> = {
   MATCHED: "등록됨",
-  SYNONYM: "동의어",
+  SYNONYM: "별칭",
   AMBIGUOUS: "동음이의어",
   NO_ABBR: "약어 없음",
   UNKNOWN: "미등록",
@@ -313,7 +313,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         header: "사용할 말",
         ...TOKEN_COLUMN_SIZES.WORD,
         tooltip: false,
-        // 고를 낱말이 둘 이상일 때만(대표 이름 + 동의어, 또는 동음이의어) 칸을 눌러 고른다(D-170).
+        // 고를 낱말이 둘 이상일 때만(대표 이름 + 별칭, 또는 동음이의어) 칸을 눌러 고른다(D-170).
         editable: (row) => {
           const t = genTokens.find((x) => x.seq === row.seq);
           return genDirection === "FORWARD" && !!t && wordOptions(t).length > 1;
@@ -627,7 +627,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       case "MATCHED":
         return titled("등록됨");
       case "SYNONYM":
-        return titled(`동의어 → ${t.termName ?? ""}`);
+        return titled(`별칭 → ${t.termName ?? ""}`);
       case "AMBIGUOUS": {
         // 용어가 둘 이상 걸린 말 — 「사용할 말」 칸에서 고른다(D-170). 여기는 지금 고른 용어만 보인다.
         const picked = t.candidates.find((c) => c.termId === t.termId);

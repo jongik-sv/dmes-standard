@@ -7,8 +7,8 @@ import java.util.Map;
  * {@code termMng} action={@code save} 응답 — {@code warnings} 는 비차단 경고 코드다.
  * <ul>
  *   <li>{@code ENG_ABBR_DUP} — 영문 약어가 다른 용어와 같다(I8).</li>
- *   <li>{@code SYNONYM_CLASH} — 동의어가 다른 용어의 표기·동의어와 같다(결정 4). 문장은 {@code synonymWarnings} 에 있다.</li>
- *   <li>{@code SYNONYM_EXISTS} — [동의어로 등록]한 말이 이미 그 용어의 동의어라 쓰지 않았다(결정 8).</li>
+ *   <li>{@code SYNONYM_CLASH} — 동의어·별칭이 다른 용어의 표기·동의어·별칭과 같다(결정 4). 문장은 {@code synonymWarnings} 에 있다.</li>
+ *   <li>{@code ALIAS_EXISTS} — [별칭으로 등록]한 말이 이미 그 용어의 별칭이라 쓰지 않았다(결정 8).</li>
  * </ul>
  * 전체 용어 목록은 싣지 않는다(8천 건·약 3MB 가 저장마다 오가던 것을 뺐다) — 화면이 현재 조건(첫 조회 상한 포함)으로 다시 조회한다.
  */
@@ -16,7 +16,7 @@ public class TermSaveResult {
 
     private Long termId;
     private List<String> warnings;
-    /** 동의어 겹침 경고 문장(결정 4) — 화면이 저장 뒤 그대로 보인다. 겹침이 없으면 빈 목록. */
+    /** 동의어·별칭 겹침 경고 문장(결정 4) — 화면이 저장 뒤 그대로 보인다. 겹침이 없으면 빈 목록. */
     private List<String> synonymWarnings = List.of();
     /** 저장했는지. 영향 확인이 필요하면 거짓이고 아무것도 쓰지 않았다(결정 14). */
     private boolean saved = true;

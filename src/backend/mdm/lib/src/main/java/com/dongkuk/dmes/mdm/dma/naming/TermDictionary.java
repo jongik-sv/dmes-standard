@@ -264,9 +264,12 @@ public final class TermDictionary {
         return maxAbbrParts;
     }
 
-    /** 용어의 동의어 낱말(끝의 {@code (시스템)} 을 뗀 것, 등록 순서). 화면 「사용할 말」 후보에 쓴다(D-170). */
-    public static List<String> synonymWords(TermEntry term) {
-        return term == null ? List.of() : parseSurfaces(term.synonymsJson());
+    /**
+     * 용어의 별칭 낱말(끝의 {@code (시스템)} 을 뗀 것, 등록 순서). 화면 「사용할 말」 후보에 쓴다(D-170). 2026-12-21 부터 MES 안 다른 말은
+     * 별칭 칸에 있다(전에는 동의어 칸).
+     */
+    public static List<String> aliasWords(TermEntry term) {
+        return term == null ? List.of() : parseSurfaces(term.aliasesJson());
     }
 
     /** D3 관대 파서 — 동의어·별칭 JSON 에서 표면형 문자열만 뽑는다. */

@@ -67,7 +67,7 @@ describe("tokens", () => {
     expect(hasPlaceholder([token(1, "편성", "NO_ABBR", "***")])).toBe(true);
   });
 
-  it("논리명은 동의어·미등록은 입력한 말, 그 밖은 대표 용어 이름이다(D-170)", () => {
+  it("논리명은 별칭·미등록은 입력한 말, 그 밖은 대표 용어 이름이다(D-170)", () => {
     expect(composeLogicalName(tokens)).toBe("원자재 코일 두께 편차");
   });
 
@@ -135,7 +135,7 @@ describe("사용할 말(D-170)", () => {
   };
   const typed: NameToken = { ...token(2, "유형", "SYNONYM", "TP", "구분"), termId: 318, word: "유형", candidates: [gubun] };
 
-  it("후보 용어의 대표 이름과 동의어를 고를 수 있고, 값은 용어ID|낱말이다", () => {
+  it("후보 용어의 대표 이름과 별칭을 고를 수 있고, 값은 용어ID|낱말이다", () => {
     expect(wordOptions(typed).map((o) => o.label)).toEqual(["구분 (대표)", "유형", "종류", "타입"]);
     expect(wordValue(typed)).toBe("318|유형");
     expect(parseWordValue("318|유형")).toEqual({ termId: 318, word: "유형" });
@@ -209,7 +209,7 @@ describe("띄어 쓴 합성어 토큰(D-172)", () => {
     expect(wordOptions(plain).map((o) => o.label)).toEqual(["작업자사번 (대표)", "작업자번호"]);
   });
 
-  it("입력한 말을 다시 골라도 동의어가 되지 않는다 — 대표 이름과 빈칸만 다르다", () => {
+  it("입력한 말을 다시 골라도 별칭이 되지 않는다 — 대표 이름과 빈칸만 다르다", () => {
     const pick = { termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID" };
     expect(replaceToken([spaced], 1, pick, "작업자 사번")[0].status).toBe("MATCHED");
     expect(replaceToken([spaced], 1, pick, "작업자사번")[0].status).toBe("MATCHED");

@@ -230,7 +230,7 @@ describe("TermMngPage 합성어(D-172)", () => {
     compoundResult = {
       suggestions: [],
       derivedAbbr: "CUS_CMP",
-      // 고치는 용어면 같은 구성 합성어 안내만 하고 [동의어로 등록] 은 없다.
+      // 고치는 용어면 같은 구성 합성어 안내만 하고 [별칭으로 등록] 은 없다.
       sameCompound: { ...ref(31, "고객업체", "CUS_CMP", ""), compound: true },
       problems: [],
     };
@@ -358,7 +358,7 @@ describe("TermMngPage 합성어(D-172)", () => {
     expect(saveParams[0]!.partIds).toBe("11,20");
   });
 
-  it("서버 확인 문제를 보이고, 새 용어면 같은 구성 합성어의 동의어로 등록할 수 있다", async () => {
+  it("서버 확인 문제를 보이고, 새 용어면 같은 구성 합성어의 별칭으로 등록할 수 있다", async () => {
     compoundResult = {
       suggestions: [],
       derivedAbbr: "CUS_CMP",
@@ -376,12 +376,12 @@ describe("TermMngPage 합성어(D-172)", () => {
     expect(visibleText(byTestId("term-parts-problems"))).toBe("구성 용어는 2개 이상이어야 합니다.");
     expect(visibleText(byTestId("term-parts-same"))).toContain("구성이 같은 합성어 「고객사」(CUS_CMP)이(가) 이미 있습니다.");
     const register = byTestId<HTMLButtonElement>("term-parts-same-register");
-    expect(register.textContent).toBe("동의어로 등록");
+    expect(register.textContent).toBe("별칭으로 등록");
     const searches = searchCalls;
     await click(register);
-    expect(saveParams).toEqual([{ synonymOf: 30, termName: "고객업체" }]);
+    expect(saveParams).toEqual([{ aliasOf: 30, termName: "고객업체" }]);
     expect(searchCalls).toBe(searches + 1);
-    expect(document.body.textContent).toContain("「고객업체」을(를) 용어 「고객사」의 동의어로 추가했습니다");
+    expect(document.body.textContent).toContain("「고객업체」을(를) 용어 「고객사」의 별칭으로 추가했습니다");
   });
 
   it("약어를 바꿔 합성어·컬럼에 영향이 있으면 목록을 보이고 묻는다 — [취소] 는 저장하지 않고, [확인] 이면 확인 표시로 다시 보내 알린다", async () => {

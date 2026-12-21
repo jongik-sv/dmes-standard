@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
  */
 class NumberTemplateTest {
 
-    private static final TermEntry NO = new TermEntry(20L, "{N}번", 1, "몇 번째", null, "No. {N}", "NO{N}", "[\"{N}번째\"]", null);
+    private static final TermEntry NO = new TermEntry(20L, "{N}번", 1, "몇 번째", null, "No. {N}", "NO{N}", null, "[\"{N}번째\"]");
     private static final TermEntry DIR = new TermEntry(21L, "방향", 1, "d", null, "Direction", "DIR", null, null);
     private static final TermEntry ATTR = new TermEntry(22L, "속성{N}", 1, "d", null, "Attribute {N}", "ATTR{N}", null, null);
-    private static final TermEntry NAME = new TermEntry(23L, "명", 1, "d", null, "Name", "NM", "[\"이름\"]", null);
+    private static final TermEntry NAME = new TermEntry(23L, "명", 1, "d", null, "Name", "NM", null, "[\"이름\"]");
     private static final TermEntry L2 = new TermEntry(24L, "레벨2", 1, "d", null, "Level 2", "L2", "[\"L2\"]", null);
     private static final TermEntry LEVEL = new TermEntry(25L, "레벨{N}", 1, "d", null, "Level {N}", "LV{N}", null, null);
     private static final TermEntry CELL = new TermEntry(26L, "셀", 1, "d", null, "Cell", "CEL", null, null);
@@ -39,7 +39,7 @@ class NumberTemplateTest {
     }
 
     @Test
-    void 숫자_틀_동의어는_입력한_말을_남긴다() {
+    void 숫자_틀_별칭은_입력한_말을_남긴다() {
         NameComposition c = composer.forward("12번째 방향");
 
         assertEquals(TokenStatus.SYNONYM, c.tokens().get(0).status());

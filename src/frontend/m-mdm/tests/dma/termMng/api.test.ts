@@ -2,7 +2,7 @@
 // 거부 문구는 다른 MDM 화면과 같은 통일 형식이며, 유사어 추천은 AbortSignal 을 그대로 fetch 에 넘긴다.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addSynonymTo, recommend, saveTerm, searchTerms } from "../../../pages/dma/termMng/api";
+import { addAliasTo, recommend, saveTerm, searchTerms } from "../../../pages/dma/termMng/api";
 import { parseRecoCount } from "../../../pages/dma/termMng/TermDetailPane";
 import { emptyTermForm } from "../../../pages/dma/termMng/types";
 import { SUCCESS_ENVELOPE, describeOasisEnvelope, stubOasis } from "../../helpers/oasis-envelope";
@@ -69,11 +69,11 @@ describe("termMng — 화면별 차이", () => {
     expect(calls[0].body.params).toEqual({ termName: "두께", engName: "", stage1TopN: 3 });
   });
 
-  it("addSynonymTo 는 save 동작에 대상 용어(synonymOf)와 표기만 싣는다", async () => {
+  it("addAliasTo 는 save 동작에 대상 용어(aliasOf)와 표기만 싣는다", async () => {
     const calls = stubOasis(SUCCESS_ENVELOPE);
-    await addSynonymTo(30, "작업자");
+    await addAliasTo(30, "작업자");
     expect(calls[0].url).toBe("/api/mdm/oasis/termMng/save");
-    expect(calls[0].body.params).toEqual({ synonymOf: 30, termName: "작업자" });
+    expect(calls[0].body.params).toEqual({ aliasOf: 30, termName: "작업자" });
   });
 
   it("parseRecoCount 는 1~100 정수만 받는다", () => {

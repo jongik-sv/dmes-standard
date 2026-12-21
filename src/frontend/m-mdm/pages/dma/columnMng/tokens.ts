@@ -20,7 +20,7 @@ export function composePhysName(tokens: NameToken[]): string {
 }
 
 /**
- * 토큰이 논리명에 쓰는 낱말(D-170). 서버가 준 word 가 먼저다. 없으면 동의어·미등록은 입력한 말, 그 밖은 대표 용어 이름이다.
+ * 토큰이 논리명에 쓰는 낱말(D-170). 서버가 준 word 가 먼저다. 없으면 별칭(상태 SYNONYM)·미등록은 입력한 말, 그 밖은 대표 용어 이름이다.
  * 물리명은 어느 쪽이든 고른 용어의 약어다 — 같은 용어를 익숙한 말로 불러도 물리명은 하나다.
  */
 export function tokenWord(t: NameToken): string {
@@ -53,7 +53,7 @@ export function hasPlaceholder(tokens: NameToken[]): boolean {
 }
 
 /**
- * seq 자리를 용어로 바꾼다(새 배열). word 는 논리명에 쓸 낱말(대표 용어 이름 또는 그 동의어, 없으면 대표 용어 이름)이다.
+ * seq 자리를 용어로 바꾼다(새 배열). word 는 논리명에 쓸 낱말(대표 용어 이름 또는 그 별칭, 없으면 대표 용어 이름)이다.
  * 약어가 없는 용어면 NO_ABBR, 동음이의어 자리는 AMBIGUOUS 를 유지하고, 그 밖은 낱말이 대표 이름이면 MATCHED·아니면 SYNONYM 이다.
  */
 export function replaceToken(
@@ -69,7 +69,7 @@ export function replaceToken(
     const w = word ?? term.termName;
     return {
       ...t,
-      // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 동의어가 아니다(D-172).
+      // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 별칭이 아니다(D-172).
       status: !abbr ? "NO_ABBR" : t.status === "AMBIGUOUS" ? "AMBIGUOUS" : isMainWord(w, term.termName) ? "MATCHED" : "SYNONYM",
       word: w,
       termId: term.termId,
@@ -206,9 +206,9 @@ export function parseWordValue(value: string): { termId: number; word: string } 
 }
 
 /**
- * 토큰이 고를 수 있는 낱말 — 후보 용어마다 대표 이름과 그 동의어. 후보 용어가 둘 이상이면(동음이의어) 어느 용어인지
+ * 토큰이 고를 수 있는 낱말 — 후보 용어마다 대표 이름과 그 별칭. 후보 용어가 둘 이상이면(동음이의어) 어느 용어인지
  * 이름·약어를 붙인다. 같은 용어·같은 낱말은 한 번만.
- * 띄어 쓴 덩어리를 합성어로 찾은 토큰(「작업자 사번」, D-172 결정 13)은 입력한 말을 그 용어의 동의어처럼 대표 이름 다음에 둔다 —
+ * 띄어 쓴 덩어리를 합성어로 찾은 토큰(「작업자 사번」, D-172 결정 13)은 입력한 말을 그 용어의 별칭처럼 대표 이름 다음에 둔다 —
  * 서버가 입력한 말을 논리명 낱말로 주므로 선택 칸의 지금 값이 목록에 있어야 한다.
  */
 export function wordOptions(t: NameToken): WordOption[] {

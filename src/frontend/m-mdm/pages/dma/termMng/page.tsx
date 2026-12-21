@@ -9,7 +9,7 @@
  * 2026-12-17 결정 4·6·8:
  *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 0.85 이상 후보가 있으면 한 번 묻는다(공통 확인 창).
  *   - 저장 응답의 동의어 겹침 경고(synonymWarnings)를 저장 뒤 보인다.
- *   - 추천 행 [동의어로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 동의어로 저장한다.
+ *   - 추천 행 [별칭으로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 별칭으로 저장한다.
  *
  * D-172 합성어:
  *   - 목록 「구성」 칸에 구성 용어를 「고객 + 업체」로 보인다(동음이의어는 의미 번호를 붙인다).
@@ -39,7 +39,7 @@ import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shar
 import { FIRST_SEARCH_LIMIT } from "@/oasis-screen";
 import { MdmPageLayout } from "@/shell";
 
-import { addSynonymTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
+import { addAliasTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
 import {
   COMPOUND_ABBR_CHANGED,
   COMPOUND_ABBR_CHANGED_MESSAGE,
@@ -49,7 +49,7 @@ import {
   partsText,
   unresolvedMessage,
 } from "./compound";
-import type { SynonymTarget } from "./CompoundParts";
+import type { AliasTarget } from "./CompoundParts";
 import { findSimilarAlert, saveWarningLines, similarAlertMessage, type SimilarAlert } from "./similar";
 import { TermDetailPane, type TermDetailHandle } from "./TermDetailPane";
 import {
@@ -128,7 +128,7 @@ export default function TermMngPage() {
     setImpactMessage(null);
     answer?.(ok);
   }, []);
-  // 추천 행 [동의어로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
+  // 추천 행 [별칭으로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
   const rbac = useUserButtonRbac(true);
   const canSave = canDoButton(rbac, SCREEN_ID, "save");
 
@@ -256,22 +256,22 @@ export default function TermMngPage() {
   }, [validate, handleSearch, showAll, confirm, showMessage, askImpact]);
 
   /**
-   * 결정 8 [동의어로 등록] — 지금 입력한 새 용어의 표기를 후보 용어(추천 행, 또는 구성이 같은 합성어 — D-172 결정 17)의 동의어로 저장한다.
+   * 결정 8 [별칭으로 등록] — 지금 입력한 새 용어의 표기를 후보 용어(추천 행, 또는 구성이 같은 합성어 — D-172 결정 17)의 별칭으로 저장한다.
    * 새 용어는 만들지 않는다. 끝나면 목록을 다시 조회하고(새 폼도 비워진다) 알린다. 폼은 ref 로 읽는다 — 입력 값에 의존하면 추천 열이 매 글자 바뀐다(R12).
    */
-  const handleRegisterSynonym = useCallback(async (candidate: SynonymTarget) => {
+  const handleRegisterAlias = useCallback(async (candidate: AliasTarget) => {
     const form = detailRef.current?.getForm() ?? null;
     const word = form?.termName.trim() ?? "";
     if (!form || form.termId != null || !word) return;
     setIsBusy(true);
     setWarningMessage(null);
     try {
-      const result = await addSynonymTo(candidate.termId, word);
-      const exists = (result.warnings ?? []).includes("SYNONYM_EXISTS");
+      const result = await addAliasTo(candidate.termId, word);
+      const exists = (result.warnings ?? []).includes("ALIAS_EXISTS");
       showMessage({
         message: exists
-          ? `「${word}」은(는) 이미 용어 「${candidate.termName}」의 동의어입니다`
-          : `「${word}」을(를) 용어 「${candidate.termName}」의 동의어로 추가했습니다`,
+          ? `「${word}」은(는) 이미 용어 「${candidate.termName}」의 별칭입니다`
+          : `「${word}」을(를) 용어 「${candidate.termName}」의 별칭으로 추가했습니다`,
         alertType: exists ? "info" : "success",
         toast: true,
       });
@@ -385,8 +385,8 @@ export default function TermMngPage() {
           <TermDetailPane
             ref={detailRef}
             busy={isBusy}
-            canRegisterSynonym={canSave}
-            onRegisterSynonym={handleRegisterSynonym}
+            canRegisterAlias={canSave}
+            onRegisterAlias={handleRegisterAlias}
           />
         </ContentBody>
       </ContentBody>

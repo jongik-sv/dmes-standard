@@ -251,8 +251,9 @@ public final class ColumnNameComposer {
     }
 
     /**
-     * 논리명에 쓸 낱말(D-170). 고른 용어를 동의어로 찾았으면 입력한 말 그대로 두고, 표기·별칭으로 찾았으면 대표 용어
-     * 이름을 쓴다. 용어가 없으면(미등록) 입력한 말이다. 물리명은 어느 쪽이든 고른 용어의 약어다.
+     * 논리명에 쓸 낱말(D-170). 고른 용어를 별칭으로 찾았으면 입력한 말 그대로 두고, 표기·동의어로 찾았으면 대표 용어
+     * 이름을 쓴다(2026-12-21 — 별칭 = MES 안 같은 단어의 다른 말이라 MES 사람이 쓴 말을 남기고, 동의어 = 다른 시스템의 말이라
+     * 대표 이름으로 바꾼다. 전에는 동의어·별칭 역할이 반대였다). 용어가 없으면(미등록) 입력한 말이다. 물리명은 어느 쪽이든 고른 용어의 약어다.
      * 띄어 쓴 덩어리를 이어 합성어로 찾은 토큰(표면형에 빈칸이 있다)은 입력한 말 그대로 둔다(D-172 결정 13).
      */
     public static String wordOf(NameToken token) {
@@ -262,7 +263,7 @@ public final class ColumnNameComposer {
         }
         for (TermCandidate c : token.candidates()) {
             if (c.term() == selected) {
-                return c.via() == MatchVia.SYNONYM ? token.surface() : selected.termName();
+                return c.via() == MatchVia.ALIAS ? token.surface() : selected.termName();
             }
         }
         return selected.termName();
@@ -427,7 +428,8 @@ public final class ColumnNameComposer {
         if (candidates.size() > 1) {
             status = TokenStatus.AMBIGUOUS;
         } else {
-            status = first.via() == MatchVia.SYNONYM ? TokenStatus.SYNONYM : TokenStatus.MATCHED;
+            // 상태 SYNONYM = 「다른 말로 찾음」(논리명에 입력한 말을 남김). 2026-12-21 부터 별칭으로 찾은 경우다(화면 표시는 「별칭」).
+            status = first.via() == MatchVia.ALIAS ? TokenStatus.SYNONYM : TokenStatus.MATCHED;
         }
         TermEntry selected = first.term();
         String abbr = selected.engAbbr();

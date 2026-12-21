@@ -9,10 +9,10 @@ import java.util.List;
  */
 final class NamingFixtures {
 
-    static final TermEntry RAW_MATERIAL = term(1L, "원재료", "RMTL", null, "[\"원자재(ERP)\"]", null);
+    static final TermEntry RAW_MATERIAL = term(1L, "원재료", "RMTL", null, null, "[\"원자재(ERP)\"]");
     static final TermEntry RAW = term(2L, "원재", "RMJ", null, null, null);
-    static final TermEntry COIL = term(3L, "코일", "COIL", null, "[\"배치(ERP)\",\"배치넘버(ERP)\"]", "[\"코일ID\"]");
-    static final TermEntry ANNEAL_BATCH = term(4L, "소둔배치", "ANN_BATCH", null, "[\"배치(MES 소둔 화면)\"]", null);
+    static final TermEntry COIL = term(3L, "코일", "COIL", null, "[\"COILID\"]", "[\"배치(ERP)\",\"배치넘버(ERP)\"]");
+    static final TermEntry ANNEAL_BATCH = term(4L, "소둔배치", "ANN_BATCH", null, null, "[\"배치(MES 소둔 화면)\"]");
     static final TermEntry THICKNESS = term(5L, "두께", "THK", null, null, null);
     static final TermEntry ID = term(6L, "아이디", "ID", null, null, null);
     static final TermEntry FORMATION = term(7L, "편성", null, null, null, null);
@@ -36,6 +36,7 @@ final class NamingFixtures {
         return TermDictionary.of(terms);
     }
 
+    /** 2026-12-21 — 별칭 = MES 안 같은 단어의 다른 말(논리명에 남김), 동의어 = 다른 시스템의 말. 예전 동의어 값은 별칭 칸으로 옮겼다(mdm V22 — 한글이 든 말은 별칭, 아니면 동의어). */
     static TermEntry term(Long id, String name, String abbr, String engName, String synonyms, String aliases) {
         return new TermEntry(id, name, 1, name + " 정의", null, engName, abbr, synonyms, aliases);
     }

@@ -232,8 +232,8 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     return col.render(undefined, (reco.data as Record<string, unknown>[])[index]!);
   }
 
-  // 2026-12-17 결정 8 — 새 용어 쓰는 중이면 [동의어로 등록]: 새 용어는 만들지 않고 입력한 표기를 후보 용어의 동의어로 저장한다.
-  it("새 용어의 추천 행 [동의어로 등록] 은 그 용어에 동의어만 저장하고, 목록을 다시 조회해 폼을 비우고 알린다", async () => {
+  // 2026-12-17 결정 8 — 새 용어 쓰는 중이면 [별칭으로 등록]: 새 용어는 만들지 않고 입력한 표기를 후보 용어의 별칭으로 저장한다.
+  it("새 용어의 추천 행 [별칭으로 등록] 은 그 용어에 별칭만 저장하고, 목록을 다시 조회해 폼을 비우고 알린다", async () => {
     stage2Enabled = true;
     candidates = [{ stage: "2", termId: 30, termName: "근로자", senseNo: 1, engName: "Worker", systems: [], score: 0.87 }];
     saveResult = { termId: 30, warnings: [], synonymWarnings: [] };
@@ -244,7 +244,7 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await waitRecommend();
 
     const button = rowButton();
-    expect(button.props.children).toBe("동의어로 등록");
+    expect(button.props.children).toBe("별칭으로 등록");
     expect(button.props["data-testid"]).toBe("reco-register-2-30");
     expect(button.props.aiPress).toBe("confirm"); // 저장이라 AI 도우미는 채팅 확인 뒤 누른다
     expect(button.props.disabled).toBe(false);
@@ -255,11 +255,11 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await flush();
 
     expect(saveBodies).toHaveLength(1);
-    expect(JSON.parse(saveBodies[0]!).params).toEqual({ synonymOf: 30, termName: "작업자" });
+    expect(JSON.parse(saveBodies[0]!).params).toEqual({ aliasOf: 30, termName: "작업자" });
     expect(searchCalls).toBe(searchesBefore + 1);
     expect(detailInput("표기").value).toBe("");
     expect(detailInput("표기").disabled).toBe(true);
-    expect(document.body.textContent).toContain("「작업자」을(를) 용어 「근로자」의 동의어로 추가했습니다");
+    expect(document.body.textContent).toContain("「작업자」을(를) 용어 「근로자」의 별칭으로 추가했습니다");
   });
 
   it("기존 용어를 고칠 때는 추천 행 단추가 종전 [동의어로 확정] 이다", async () => {
@@ -326,7 +326,7 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     saveResult = {
       termId: 40,
       warnings: ["SYNONYM_CLASH"],
-      synonymWarnings: ["동의어 「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."],
+      synonymWarnings: ["「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."],
     };
     await render();
     await pressHeader("조회");
@@ -339,7 +339,7 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await flush();
 
     expect(saveBodies).toHaveLength(1);
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("동의어 「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다");
 
     // 고치는 저장은 1차 정확 일치 후보가 있어도 묻지 않는다.
     candidates = [{ stage: "1", termId: 8, termName: "강종", engName: null, systems: [], score: 1 }];

@@ -43,7 +43,7 @@ export function similarAlertMessage(alert: SimilarAlert): string {
 
 /**
  * 저장 응답의 경고를 화면 문구 줄로 바꾼다. ENG_ABBR_DUP 은 약어 문구로, SYNONYM_CLASH 는 서버가 준 문장(synonymWarnings)으로 보인다.
- * SYNONYM_EXISTS 는 [동의어로 등록] 알림이, COMPOUND_ABBR_CHANGED(합성어 약어도 함께 바뀜, D-172)는 저장 알림이 따로 말하므로 뺀다.
+ * ALIAS_EXISTS 는 [별칭으로 등록] 알림이, COMPOUND_ABBR_CHANGED(합성어 약어도 함께 바뀜, D-172)는 저장 알림이 따로 말하므로 뺀다.
  * 모르는 코드는 그대로 보인다.
  */
 export function saveWarningLines(
@@ -54,7 +54,7 @@ export function saveWarningLines(
   const lines: string[] = [];
   for (const w of warnings ?? []) {
     if (w === "ENG_ABBR_DUP") lines.push(`영문 약어 \`${engAbbr}\` 이 이미 다른 용어에서 쓰이고 있습니다.`);
-    else if (w !== "SYNONYM_CLASH" && w !== "SYNONYM_EXISTS" && w !== COMPOUND_ABBR_CHANGED) lines.push(w);
+    else if (w !== "SYNONYM_CLASH" && w !== "ALIAS_EXISTS" && w !== COMPOUND_ABBR_CHANGED) lines.push(w);
   }
   return [...lines, ...(synonymWarnings ?? [])];
 }

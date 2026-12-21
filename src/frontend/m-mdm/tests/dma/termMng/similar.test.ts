@@ -46,7 +46,7 @@ describe("termMng 유사어 판정", () => {
 
   it("저장 경고 — 약어 중복 문구와 동의어 겹침 문장을 모두 보이고 코드 SYNONYM_* 는 숨긴다", () => {
     expect(
-      saveWarningLines(["ENG_ABBR_DUP", "SYNONYM_CLASH", "SYNONYM_EXISTS", "OTHER"], ["동의어 「형태」은(는) …"], "SHP"),
+      saveWarningLines(["ENG_ABBR_DUP", "SYNONYM_CLASH", "ALIAS_EXISTS", "OTHER"], ["동의어 「형태」은(는) …"], "SHP"),
     ).toEqual(["영문 약어 `SHP` 이 이미 다른 용어에서 쓰이고 있습니다.", "OTHER", "동의어 「형태」은(는) …"]);
     expect(saveWarningLines(undefined, undefined, "")).toEqual([]);
   });

@@ -7,7 +7,7 @@
  * 추천 그리드 셀이 다시 그려졌다(docs/perf-render/mdm-after-fix.md §3.2). 루트는 `ref` 핸들로 폼을 채우고(`load`)
  * 저장 때 읽는다(`getForm`) — 저장 단추가 루트의 머리 버튼 줄에 있기 때문이다.
  *
- * 추천 행 단추(2026-12-17 결정 8): 새 용어를 쓰는 중이면 [동의어로 등록](입력한 표기를 그 후보 용어의 동의어로 더하고 새 용어는 만들지 않음 —
+ * 추천 행 단추(2026-12-17 결정 8): 새 용어를 쓰는 중이면 [별칭으로 등록](입력한 표기를 그 후보 용어의 별칭으로 더하고 새 용어는 만들지 않음 —
  * 저장이라 루트가 처리), 기존 용어를 고치는 중이면 [동의어로 확정](후보를 이 용어의 동의어 칸에 넣기만 함, 종전 그대로)이다.
  * 2차(의미) 점수가 0.80 보다 낮은 행은 흐리게 보인다(결정 6, 표시만).
  *
@@ -37,7 +37,7 @@ import {
   singleAbbrHasUnderscore,
   wantsCompoundCheck,
 } from "./compound";
-import { CompoundCheck, Note, PartsField, SuggestionList, WarnNote, type SynonymTarget } from "./CompoundParts";
+import { CompoundCheck, Note, PartsField, SuggestionList, WarnNote, type AliasTarget } from "./CompoundParts";
 import { isWeakCandidate } from "./similar";
 import type { CompoundInfo, CompoundSuggestion, RecommendCandidate, TermForm, TermPart } from "./types";
 
@@ -130,18 +130,18 @@ function Row({
 export const TermDetailPane = memo(function TermDetailPane({
   ref,
   busy,
-  canRegisterSynonym,
-  onRegisterSynonym,
+  canRegisterAlias,
+  onRegisterAlias,
 }: {
   ref: Ref<TermDetailHandle>;
   busy: boolean;
-  /** [동의어로 등록] 을 누를 수 있는가 — 저장(save) 권한. */
-  canRegisterSynonym: boolean;
+  /** [별칭으로 등록] 을 누를 수 있는가 — 저장(save) 권한. */
+  canRegisterAlias: boolean;
   /**
-   * [동의어로 등록] — 루트가 지금 입력한 표기를 그 용어(추천 후보 또는 같은 구성 합성어)의 동의어로 저장한다.
+   * [별칭으로 등록] — 루트가 지금 입력한 표기를 그 용어(추천 후보 또는 같은 구성 합성어)의 별칭으로 저장한다.
    * 루트가 useCallback 으로 고정해 넘긴다(R12).
    */
-  onRegisterSynonym: (target: SynonymTarget) => void;
+  onRegisterAlias: (target: AliasTarget) => void;
 }) {
   const [form, setForm] = useState<TermForm | null>(null);
   const [candidates, setCandidates] = useState<RecommendCandidate[]>([]);
@@ -279,10 +279,10 @@ export const TermDetailPane = memo(function TermDetailPane({
               size="mini"
               data-testid={`reco-register-${String(r.recoKey)}`}
               aiPress="confirm"
-              disabled={!canRegisterSynonym || busy}
-              onClick={() => onRegisterSynonym(r as unknown as RecommendCandidate)}
+              disabled={!canRegisterAlias || busy}
+              onClick={() => onRegisterAlias(r as unknown as RecommendCandidate)}
             >
-              동의어로 등록
+              별칭으로 등록
             </Button>
           ) : (
             <Button size="mini" data-testid={`reco-confirm-${String(r.recoKey)}`} aiPress="direct" disabled={!hasForm} onClick={() => handleConfirmSynonym(r as unknown as RecommendCandidate)}>
@@ -291,7 +291,7 @@ export const TermDetailPane = memo(function TermDetailPane({
           ),
       },
     ],
-    [hasForm, isNew, busy, canRegisterSynonym, onRegisterSynonym, handleConfirmSynonym],
+    [hasForm, isNew, busy, canRegisterAlias, onRegisterAlias, handleConfirmSynonym],
   );
 
   const disabled = !form || busy;
@@ -333,9 +333,9 @@ export const TermDetailPane = memo(function TermDetailPane({
                 problems={isCompound ? (fresh?.problems ?? NO_PROBLEMS) : NO_PROBLEMS}
                 sameCompound={isCompound ? (fresh?.sameCompound ?? null) : null}
                 isNew={isNew}
-                canRegisterSynonym={canRegisterSynonym}
+                canRegisterAlias={canRegisterAlias}
                 busy={busy}
-                onRegisterSynonym={onRegisterSynonym}
+                onRegisterAlias={onRegisterAlias}
               />
             </Row>
             {suggestions.length > 0 && (
@@ -363,7 +363,7 @@ export const TermDetailPane = memo(function TermDetailPane({
               )}
             </Row>
             <Row name="synonyms" label="동의어">{field("synonyms", "배치(ERP)")}</Row>
-            <Row name="aliases" label="별칭">{field("aliases", "코일ID,COIL_ID")}</Row>
+            <Row name="aliases" label="별칭">{field("aliases", "날짜,년월일")}</Row>
             <Row name="stdBasis" label="표준 결정 근거">{area("stdBasis", 2)}</Row>
           </tbody>
         </table>

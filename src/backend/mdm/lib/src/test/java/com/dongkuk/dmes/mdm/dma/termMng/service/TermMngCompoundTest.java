@@ -183,7 +183,7 @@ class TermMngCompoundTest {
         put(20L, "고객사", 1, "CUS_CMP", "[4,5]");
         BusinessException e = assertThrows(BusinessException.class,
                 () -> service.save(req(null, "고객업체", 1, null, "4,5")));
-        assertEquals("구성이 같은 합성어 「고객사」(CUS_CMP)이(가) 이미 있습니다. 「고객업체」은(는) 그 용어의 동의어로 등록하세요.",
+        assertEquals("구성이 같은 합성어 「고객사」(CUS_CMP)이(가) 이미 있습니다. 「고객업체」은(는) 그 용어의 별칭으로 등록하세요.",
                 e.getMessage());
         // 순서가 다르면 다른 구성이다
         assertTrue(service.save(req(null, "업체고객", 1, null, "5,4")).isSaved());

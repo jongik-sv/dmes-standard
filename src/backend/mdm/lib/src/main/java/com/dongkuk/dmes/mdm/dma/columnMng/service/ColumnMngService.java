@@ -886,7 +886,7 @@ public class ColumnMngService {
             cand.put("engAbbr", c.term().engAbbr());
             cand.put("via", c.via().name());
             // 화면 「사용할 말」 후보 — 대표 용어 이름 + 이 동의어들(D-170)
-            cand.put("synonyms", TermDictionary.synonymWords(c.term()));
+            cand.put("synonyms", TermDictionary.aliasWords(c.term())); // 키 이름은 화면 계약 그대로 — 값은 별칭(2026-12-21)
             candidates.add(cand);
         }
         row.put("candidates", candidates);
