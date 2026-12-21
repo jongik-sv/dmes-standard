@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=2cb3ff9121a57af7918739543d8f08fa274bc7efd5850781e7d4b62d662d70fa -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=dbc3d300496729e118af216518c85f3f3eeb7ec36ce073f11e0eb0b61641be78 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -128,6 +128,10 @@
   전문 저장 검사, 길이 계산, 버전 단추와 장애 대응을 설명합니다
   찾는 말: 전문 저장 거부, LAYOUT_SAVE_REJECTED, L01, L09, L11, L12, L16, 시각 T, asOf, EAI 표준 헤더, 상수 재정의, 새 버전, 확정취소, MDM006, MDM013, LayoutDraftBuilder
 - [전문 레이아웃 — 소스·서비스·권한](screen/mdm/layoutMng/it.gen.md)
+- [기존 컬럼 관리 — IT 담당자 안내](screen/mdm/lgcColMng/it.md)
+  기존 컬럼 적재·다듬기·분해 규칙과 장애 대응, 소스 위치를 설명합니다
+  찾는 말: lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING
+- [기존 컬럼 관리 — 소스·서비스·권한](screen/mdm/lgcColMng/it.gen.md)
 - [MDM 샘플 — IT 담당자 안내](screen/mdm/mdmSample/it.md)
   MDM 모듈 화면 적재 확인용 샘플의 구성, 등록, 장애 대응을 설명합니다
   찾는 말: mdmSample, MDM 샘플, 스캐폴드, MdmPageLayout, VersionStatusBadge, DraftLockBadge, MdmMenuSeeder

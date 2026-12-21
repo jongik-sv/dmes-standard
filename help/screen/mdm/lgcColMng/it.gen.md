@@ -1,0 +1,32 @@
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. -->
+# 기존 컬럼 관리 소스·서비스·권한 (mdm:dma/lgcColMng)
+
+자동으로 찾은 것입니다. 빠진 것이 있을 수 있습니다.
+
+## 화면 소스
+
+- `src/frontend/m-mdm/pages/dma/lgcColMng`
+
+## OASIS 서비스
+
+- `/api/mdm/oasis/lgcColMng` — `clean`, `editClean`, `search`, `split`, `tables`, `upload`, `uploadType`, `view`
+
+## BPMN
+
+- `src/backend/mdm/api/src/main/resources/services/dma/lgcColMng.bpmn`
+
+## Java 서비스
+
+- `lgcColMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/service/LgcColMngService.java`
+
+## 테이블
+
+- `TB_MDM_COLUMN`
+- `TB_MDM_LGC_COL`
+- `TB_MDM_LGC_LOAD`
+- `TB_MDM_TERM`
+- `TB_MDM_TERM_REF`
+
+## 허용 동작
+
+- 단추: `boundaryStart`, `cancelAlias`, `candHold`, `candRegister`, `candReject`, `candSave`, `candSearch`, `candView`, `clean`, `compoundSuggest`, `domainDraft`, `editClean`, `exclude`, `groupSame`, `hold`, `inferStart`, `inferStatus`, `inferStop`, `mapSave`, `mapSearch`, `numCancel`, `numReplace`, `refUpload`, `registerAlias`, `release`, `search`, `split`, `tables`, `upload`, `uploadType`, `view`

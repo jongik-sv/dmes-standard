@@ -1,0 +1,348 @@
+---
+이름: 기존 컬럼 관리 — IT 담당자 안내
+설명: 기존 컬럼 적재·다듬기·분해 규칙과 장애 대응, 소스 위치를 설명합니다
+찾는 말: [lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING]
+---
+
+# 기존 컬럼 관리 IT 담당자 안내
+
+기존 컬럼 관리 화면 「기존 컬럼」 탭의 적재·다듬기·분해·보류 규칙과 장애 대응을 소스 위치와 함께 설명합니다.
+화면 사용법은 「사용 방법」 탭에 있습니다.
+
+## 시스템 개요
+
+| 항목 | 내용 |
+|---|---|
+| 화면 | 기존 컬럼 관리 · `mdm:dma/lgcColMng` · 메뉴 마루 MDM > 용어·도메인 > 기존 컬럼 관리(컬럼 사전 다음) |
+| OASIS 서비스 | `/api/mdm/oasis/lgcColMng/{action}` |
+| 동작(BPMN 분기 11개) | 조회 `search`·`tables`·`view` / 쓰기 `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release` |
+| BPMN | `src/backend/mdm/api/src/main/resources/services/dma/lgcColMng.bpmn` |
+| 서비스 빈 | `lgcColMngService` → `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/service/LgcColMngService.java` |
+| 함께 사용하는 클래스 | `LgcColWriter`(JDBC 쓰기), `LgcColReader`(JDBC 읽기), `LgcColRules`·`LgcUploadRows`·`LgcSplitResult`(순수 규칙), `naming/legacy/LegacyDescCleaner`(다듬기), `naming/ColumnNameComposer`(분해) |
+| 주 테이블(쓰기) | `TB_MDM_LGC_COL`(기존 컬럼 한 행) · `TB_MDM_LGC_LOAD`(적재 회차) |
+| 함께 조회하는 테이블 | `TB_MDM_COLUMN`(물리명 있음 확인만) · `TB_MDM_TERM`(분해 사전) · `TB_MDM_TERM_REF`(참고사항) |
+| 트랜잭션 | 동작 한 번 = 트랜잭션 한 번(OASIS). 서비스에 `@Transactional` 없음(붙이면 OASIS 파라미터 이름 바인딩이 깨짐). 적재 묶음 하나(화면 2,000행)·배치 호출 한 번(500종)이 각각 트랜잭션 하나 |
+| LLM | 이 단계 동작은 LLM 을 호출하지 않음 |
+| 줄 번호 기준 | `b7cdc998e` |
+
+## 업무 목적
+
+- 기존 MES·APS 와 DMES 자기 스키마의 컬럼 목록을 올리고, 설명을 용어로 분해해 새 컬럼 이름의 안을 만듭니다. 처리한 것과 처리하지 않은 것을 상태로 나눠 조회합니다.
+- 맵핑과 컬럼 사전은 따로 둡니다.
+  - 맵핑 테이블(`TB_MDM_COL_MAP_RULE` 등)은 기존 시스템 데이터 이관용입니다. 기존 → 사전 연결은 `TB_MDM_COL_MAP_RULE.COL_ID` 만 갖습니다(`V23__legacy_column_migration.sql` :13).
+  - 컬럼 사전(`TB_MDM_COLUMN`)은 새 시스템 컬럼 생성용입니다. 옛 이름·원천 테이블·원천 시스템을 넣지 않습니다.
+  - 이 서비스는 `TB_MDM_COLUMN` 에 저장하지 않습니다(`LgcColMngService` 클래스 주석 :46). 「사전」 배지를 위해 `PHYS_NAME` 존재만 조회합니다(`LgcColReader` `existingPhysNames` :302).
+- 이번 단계는 탭 ①만 동작합니다. 탭 ②「용어 대상·내용 유추」·③「컬럼 사전 대응」은 배치·열·비활성 단추만 있고 서버 호출이 없습니다. 다음 단계에서 엽니다(`page.tsx` `nextPhaseButtons` :36).
+- [경계 제안(LLM)]은 늘 비활성입니다(`page.tsx` :85). BPMN 에 `boundaryStart` 분기도 없습니다.
+
+### 누가 언제 쓰나
+
+| 상황 | 하는 일 | 다음 화면 |
+|---|---|---|
+| 기존 시스템 컬럼 목록을 새로 받음 | 엑셀 올리기 → 타입 파일 올리기 → 다듬기 → 용어 대조 | — |
+| 「용어 대기」가 남음 | 모르는 낱말을 용어로 등록 → 용어 대조 다시 실행 | 용어 관리 |
+| 로그·백업·시험 테이블 | 관련 테이블에서 제외 | — |
+| 다듬은 설명이 틀림 | 상세에서 수정 → 바로 다시 분해 | — |
+
+## 핵심 규칙
+
+### 처리 상태
+
+```text
+분해 상태     = 가안(PLACEHOLDER_YN = 'Y') → TERM_WAIT, 아니면 SPLIT
+묶음 상태     = 같은 COLUMN_NAME 행 상태 중 STATE_ORDER 가 가장 앞인 값
+STATE_ORDER   = HOLD < NEW < TERM_WAIT < SPLIT < NAMED < RULED < MIGRATED < EXCLUDED
+상태 섞임     = 같은 COLUMN_NAME 행의 상태 종류 > 1
+되돌리기 상태 = SPLIT_DONE_YN = 'Y' 이고 SPLIT_JSON 있음 → 분해 상태, 아니면 NEW
+```
+
+- 보류는 사람 판단이 필요해 가장 앞, 제외는 모든 행이 제외일 때만 묶음 상태가 됩니다(`LgcColRules` `STATE_ORDER` :27).
+- 이번 단계 동작은 `NEW`·`TERM_WAIT`·`SPLIT`·`HOLD`·`EXCLUDED` 만 만듭니다. `NAMED`·`RULED`·`MIGRATED` 를 만드는 동작은 아직 없습니다.
+
+### 배치 대상 표시
+
+```text
+다듬기 대상 = CLEAN_DONE_YN = 'N' AND CLEAN_EDITED_YN = 'N'
+분해 대상   = SPLIT_DONE_YN = 'N' AND PROC_STAT IN (NEW, TERM_WAIT, SPLIT)
+              AND (CLEAN_DONE_YN = 'Y' OR CLEAN_EDITED_YN = 'Y')
+```
+
+- 설명이 바뀌거나 다듬은 값이 바뀐 행은 `SPLIT_DONE_YN = 'N'` 이 되어 다음 분해 대상이 됩니다(`LgcColWriter` `CLEAN_PENDING`·`SPLIT_PENDING` :43-47).
+- 이름 확정 이후 상태는 분해 배치가 건드리지 않습니다(`SPLITTABLE`).
+
+### 값을 정하는 규칙
+
+| 값 | 규칙 | 담당 |
+|---|---|---|
+| `SRC_SYS` | OWNER 가 DMES 스키마 목록(`MCMAPUSER`·`MDMAPUSER` 등 7개) → `DMES`, `MES…` → `MES`, `APS…` → `APS`, 그 밖 → `ETC` | `LgcColRules` `srcSysOf` :48 |
+| `TBL_GRP` | `TB_` 뒤 첫 조각(`TB_M47_WK_ACT` → `M47`), 아니면 첫 조각. 30자까지 | `tblGrpOf` :63 |
+| `EXCL_CAND_YN` | 테이블명에 `LOG_`·`TMP_`·`_BAK`·`TEST`. 표시만 함 | `exclCand` :77 |
+| 대표 설명 | `NVL(CLEAN_CMT, COMMENTS)` 의 최빈값, 동률이면 글자 순 앞 | `descKey` :553 · `mode` :559 |
+| 사전(`dictStat`) | 대표 물리명에 `***` → `BLOCKED`, `TB_MDM_COLUMN.PHYS_NAME` 에 있음 → `EXISTS`, 그 밖 → `NEW`, 분해 전 → null | `dictStat` :112 |
+
+- 목록의 「가안」 배지는 묶음의 어느 행이든 가안이면 붙고, 사전 배지는 대표 물리명만 봅니다. 둘이 다를 수 있습니다(`dictStat` 주석 :109-111).
+
+## 처리 흐름
+
+```mermaid
+flowchart TD
+  A[엑셀 올리기<br/>P-01-P-04] --> B[타입 파일 올리기<br/>P-05]
+  B --> C[설명 다듬기 반복<br/>P-06]
+  C --> D[용어 대조 반복<br/>P-07]
+  D --> E{가안 있음?}
+  E -- 예 --> F[TERM_WAIT<br/>용어 관리에서 등록]
+  F --> D
+  E -- 아니요 --> G[SPLIT]
+  D --> H[다듬은 설명 수정<br/>P-08]
+  H --> D
+  G --> I[보류·제외·되돌리기<br/>P-09]
+  F --> I
+```
+
+## 로직 상세
+
+주 서비스: `LgcColMngService.java`. 쓰기 SQL 은 `LgcColWriter.java`.
+
+### 적재
+
+<details open>
+<summary>**P-01** 머리 줄 검사·행 정리</summary>
+
+- **입력**: 화면이 2,000행씩 보낸 `headers`·`rows`·`loadId`·`last`(`LegacyTab.tsx` `sendFile` :358)
+- **처리**:
+  1. 화면이 머리 줄을 먼저 검사합니다(`helpers.ts` `checkLegacyHeader` :47). 서버도 같은 문구로 다시 검사합니다.
+  2. 한 번에 5,000행 초과면 거절합니다(`checkSize` :322).
+  3. 키(`OWNER`·`TABLE_NAME`·`COLUMN_NAME`)를 대문자로 맞추고, 빈 키 행은 건너뜁니다(XV-002). 묶음 안 같은 키는 뒤 행을 사용합니다(XV-003).
+- **출력**: 정리한 행, 읽은·건너뛴·중복 수
+- **예외**: `엑셀 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME 이 있어야 합니다.`
+- **소스**: `upload` :268 · `LgcUploadRows.java` `normalize` :56
+</details>
+
+<details>
+<summary>**P-02** 적재 회차 열기</summary>
+
+- **입력**: `loadId`(첫 묶음은 없음), `fileName`
+- **처리**: 첫 묶음이면 `TB_MDM_LGC_LOAD` 행을 `LOADING` 으로 만듭니다. 아니면 같은 종류이고 끝나지 않은 회차인지 확인합니다.
+- **출력**: 회차 ID(다음 묶음이 이어 보냄)
+- **예외**: `적재 회차를 찾을 수 없습니다: n`, `다른 종류의 적재 회차입니다: n`, `이미 끝난 적재 회차입니다: n`
+- **소스**: `LgcColWriter.java` `openLoad` :64
+</details>
+
+<details>
+<summary>**P-03** 행 반영(새로·바뀜·그대로)</summary>
+
+- **입력**: P-01 행, 기존 행(같은 TABLE_NAME 으로 조회)
+- **처리**:
+  1. 없으면 INSERT. `SRC_SYS`·`TBL_GRP`·`EXCL_CAND_YN` 을 이때 정합니다. 설명은 4,000바이트로 자릅니다.
+  2. 설명이 다르거나 `원본에 없음` 제외 행이 다시 오면 UPDATE: 다듬기(사람 수정 행 제외)·분해를 다시 하게 표시, `NEW`·`TERM_WAIT`·`SPLIT` → `NEW`, `원본에 없음` 제외 → `NEW` 와 사유 삭제. 보류·담당자 제외 행은 상태 유지.
+  3. 그대로면 `LOAD_ID` 만 바꿉니다(감사 칸 안 바꿈).
+  4. 같은 회차 앞 묶음에서 이미 본 키는 `DUP_CNT` 로 셉니다.
+- **출력**: 새로·바뀜·중복 수 → 회차 누계에 더함(`addLoadCounts` :80)
+- **소스**: `LgcColWriter.java` `upsertColumns` :121
+</details>
+
+<details>
+<summary>**P-04** 마지막 묶음 — 원본에 없는 행 제외</summary>
+
+- **입력**: `last = true`
+- **처리**: 이번 회차에 나온 OWNER 의 행 중 이번 회차에 없던 행을 `EXCLUDED`·`EXCL_RSN = '원본에 없음'` 으로 둡니다. 삭제하지 않습니다. 이번 파일에 없는 OWNER 는 건드리지 않습니다. 회차를 `DONE` 으로 끝냅니다.
+- **출력**: `DEL_CNT`
+- **소스**: `LgcColWriter.java` `excludeMissing` :204 · `finishLoad` :97
+</details>
+
+### 타입 파일
+
+<details>
+<summary>**P-05** 타입 채우기</summary>
+
+- **입력**: 타입 파일 행, 화면에서 선택한 `typeSrc`(`WIKI`·`DB`·`MANUAL`, 비면 `DB`)
+- **처리**:
+  1. 필수 머리 `OWNER`·`TABLE_NAME`·`COLUMN_NAME`·`DATA_TYPE`. 행의 `TYPE_SRC` 칸이 있으면 그 값이 이깁니다.
+  2. 기존 행이 없으면 `MISS_CNT` 만 셉니다.
+  3. 기존 값이 `MANUAL` 이고 이번 값이 `MANUAL` 이 아니면 덮지 않습니다(`keptManual`).
+  4. `DATA_TYPE` 괄호 안 길이·소수를 읽고, 없으면 `DATA_LENGTH`·`DATA_LEN`·`LENGTH`·`CHAR_LENGTH`, `DATA_PRECISION`·`PRECISION`, `DATA_SCALE`·`SCALE` 칸을 사용합니다. 날짜·LOB 는 길이를 버립니다. `NULLABLE`·`NULL_YN` → Y/N, `PK_SEQ`·`PK` → 순번.
+- **출력**: 회차 `CHG_CNT` = 채운 행, `MISS_CNT` = 못 찾은 행
+- **예외**: `타입 파일 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE 이 있어야 합니다.`
+- **소스**: `uploadType` :299 · `LgcColWriter.java` `fillTypes` :226 · `LgcColRules` `parseType`
+</details>
+
+### 다듬기·분해
+
+<details>
+<summary>**P-06** 설명 다듬기(`clean`)</summary>
+
+- **입력**: `chunkSize`(화면 500, 최대 2,000). 화면은 `restart` 를 보내지 않습니다
+- **처리**:
+  1. 설명이 없는 대상 행은 다듬은 값을 비우고 끝냅니다(`cleanEmptyComments` :320).
+  2. 대상 원문 설명 종류를 글자 순으로 `chunkSize` 개 가져와 `LegacyDescCleaner.clean` 으로 다듬습니다.
+  3. 같은 원문의 대상 행 모두에 `CLEAN_CMT`·`CLEAN_RULES`(적용 규칙 JSON) 저장. 값이 바뀐 행은 분해 대상으로 표시합니다.
+- **규칙 순서**: 깨진 글자 떼기 → 첫 줄만 남기기 → 괄호 떼기(숫자뿐이면 숫자 남김, 전체가 괄호면 괄호만 뗌) → 코드 목록 떼기 → 번호 바꾸기(`#1` → `번호1`) → 꼬리표 분리(`_L2`) → 빗금 약어 잇기·밑줄·낙타 표기·한영 경계·숫자 경계 띄우기 → 공백 정리·앞뒤 기호 떼기
+- **출력**: `processed`·`rows`·`remaining`·`done`. 화면이 `done` 까지 반복합니다
+- **소스**: `clean` :341 · `LegacyDescCleaner.java` `clean` :82 · `LgcColWriter.java` `applyCleaned` :364
+</details>
+
+<details>
+<summary>**P-07** 용어 대조(`split`)</summary>
+
+- **입력**: `chunkSize`, 화면 첫 호출만 `restart = true`
+- **처리**:
+  1. `restart` 면 `NEW`·`TERM_WAIT`·`SPLIT` 행 전체를 분해 대상으로 되돌립니다(`markSplitRestart` :389).
+  2. 분해 단위 = 다듬은 설명 하나(설명이 없으면 COLUMN_NAME 하나). `chunkSize` 개를 가져옵니다.
+  3. 호출마다 용어 사전을 읽어 `ColumnNameComposer` 를 만들고 `forward` 로 분해합니다. 설명이 없거나 토큰이 0개면 COLUMN_NAME 을 `reverse` 로 역분해한 가안입니다.
+  4. 단위의 대상 행 모두에 `SPLIT_JSON`·`PROP_LOGICAL`·`PROP_PHYS`·`PLACEHOLDER_YN`·상태를 저장합니다.
+- **출력**: `termWaitRows`·`splitRows`·`newCands`(늘 0)·`notCleaned`(다듬기 전이라 건너뛴 행)·`remaining`·`done`
+- **소스**: `split` :374 · `compose` :415 · `LgcColWriter.java` `applySplit` :442 · `LgcSplitResult.java` `of` :34
+</details>
+
+### 다듬은 설명 수정
+
+<details>
+<summary>**P-08** 다듬은 설명 수정·되돌리기(`editClean`)</summary>
+
+- **입력**: 상세 대표 설명 묶음의 `lgcColIds`, `cleanCmt`, `revert`
+- **처리**:
+  1. 화면: 묶음 상태가 `NAMED`·`RULED`·`MIGRATED` 면 확인 창을 띄웁니다(`LegacyTab.tsx` `handleSaveClean` :612).
+  2. `revert = false`: `CLEAN_CMT` 를 사람 값으로, `CLEAN_EDITED_YN = 'Y'`(다시 다듬어도 유지).
+  3. `revert = true`: 사람 수정을 풀고 그 행의 원문을 바로 다시 다듬습니다.
+  4. 고른 행을 바로 다시 분해합니다. `HOLD`·`EXCLUDED` 행은 분해 칸만 바꾸고 상태는 유지합니다.
+- **출력**: `updated`·`termWaitRows`·`splitRows`·바뀐 행
+- **예외**: 대상 없음 → `대상 기존 컬럼을 고르세요`
+- **소스**: `editClean` :431 · `LgcColWriter.java` `setEditedClean` :505 · `revertEditedClean` :523 · `applySplitToRow` :568
+</details>
+
+## 쓰기 보조 동작
+
+<details>
+<summary>**P-09** 보류·제외·되돌리기</summary>
+
+- **입력**: 관련 테이블에서 체크한 `lgcColId` 목록, `reason`(화면은 보류·제외에서 필수, `LegacyTab.tsx` `submitStat` :591)
+- **처리**:
+  1. `hold`: `PROC_STAT = 'HOLD'`, 사유가 있으면 `MEMO` 에 저장(1,000자로 자름).
+  2. `exclude`: `PROC_STAT = 'EXCLUDED'`, `EXCL_RSN` = 사유(400자로 자름). 사유가 비면 `담당자 제외`.
+  3. `release`: `HOLD`·`EXCLUDED` 행만 「되돌리기 상태」로, `EXCL_RSN` 삭제.
+  4. IN 목록은 500개씩 나눠 실행합니다.
+- **출력**: `changed`
+- **소스**: `hold` :493 · `exclude` :500 · `release` :508 · `LgcColWriter.java` `hold` :598 · `exclude` :609 · `release` :620
+</details>
+
+## 조회 동작
+
+| action | 메서드 | 조회 테이블 | 하는 일 |
+|---|---|---|---|
+| `search` | `search` :79 · `LgcColReader.filter` :46 · `page` :145 | `TB_MDM_LGC_COL`·`TB_MDM_LGC_LOAD`·`TB_MDM_COLUMN` | COLUMN_NAME 묶음 한 쪽(기본 200, 최대 1,000, 테이블 수 많은 순), 묶음 상태별 수, 행 상태별 수, 테이블 묶음 값, 종류별 마지막 회차 |
+| `tables` | `tables` :128 · `rowsOf` :317 | `TB_MDM_LGC_COL` | COLUMN_NAME 의 테이블 행, 대표 설명·타입과 다른지, 필터 전 건수 |
+| `view` | `view` :175 · `refsOf` :363 | `TB_MDM_LGC_COL`·`TB_MDM_TERM_REF`·`TB_MDM_COLUMN` | 설명별 묶음(행 많은 순), 대표 묶음, 참고 사전 최대 50건, 다음 할 일 |
+
+- 원천 시스템·테이블 묶음은 행 조건, 테이블명·검색어·분해 결과는 「그런 행이 하나라도 있는 COLUMN_NAME」 조건입니다(`filter` 주석 :42-45).
+- 검색어는 `%`·`_`·`\` 를 글자 그대로 찾도록 막고 대문자로 비교합니다(`LgcColRules` `likeUpper`).
+- 다음 할 일 문구는 묶음 상태로 정합니다(`nextAction` :247).
+- [엑셀 내려받기]는 서버 동작이 없습니다. 받아 둔 지금 쪽 행만 내립니다(`LegacyTab.tsx` `exportList` :540).
+
+## 데이터
+
+### TB_MDM_LGC_COL 주요 컬럼
+
+| 컬럼 | 화면 | DB 길이 | 저장하는 곳 |
+|---|---|---|---|
+| `OWNER`·`TABLE_NAME`·`COLUMN_NAME` | OWNER·TABLE_NAME·COLUMN_NAME | 각 128자, 셋이 유일 키 | P-03 |
+| `SRC_SYS`·`TBL_GRP`·`EXCL_CAND_YN` | 원천 시스템·테이블 묶음·제외 후보 | 10자·30자·1자 | P-03(INSERT 때만) |
+| `COMMENTS` | 설명 원문 | 4,000바이트 | P-03 |
+| `CLEAN_CMT`·`CLEAN_RULES` | 다듬은 설명·적용 규칙 | 각 4,000바이트 | P-06·P-08 |
+| `CLEAN_EDITED_YN`·`CLEAN_DONE_YN` | 「사람 수정」·다듬기 대상 표시 | 1자 | P-06·P-08 |
+| `DATA_TYPE`·`DATA_LEN`·`DATA_SCALE`·`NULL_YN`·`PK_SEQ`·`TYPE_SRC` | 타입·PK | 30자·숫자·숫자·1자·숫자·10자 | P-05 |
+| `PROC_STAT` | 상태 | 20자, CHECK 8값 | P-03·P-07·P-08·P-09 |
+| `SPLIT_DONE_YN`·`SPLIT_JSON` | 분해 대상 표시·용어 분해 칩 | 1자·CLOB(JSON) | P-07·P-08 |
+| `PROP_LOGICAL`·`PROP_PHYS`·`PLACEHOLDER_YN` | 새 논리명·새 물리명·가안 | 4,000바이트·400자·1자 | P-07·P-08 |
+| `EXCL_RSN`·`MEMO` | 제외 사유·보류 사유 | 400자·1,000자 | P-04·P-09 |
+
+### 함께 보는 테이블
+
+| 테이블 | 이번 단계 사용 |
+|---|---|
+| `TB_MDM_LGC_LOAD` | 적재 회차. `LOAD_KIND`(`COLUMN`·`TYPE`), `LOAD_STAT`(`LOADING`·`DONE`), 건수 누계. 머리 줄 회차 표시 |
+| `TB_MDM_TERM_REF` | 참고사항 조회만. 적재 동작은 아직 없음 |
+| `TB_MDM_TERM_CAND`·`TB_MDM_TERM_CAND_SRC` | 사용하지 않음(다음 단계) |
+| `TB_MDM_TBL_MAP`·`TB_MDM_COL_MAP_RULE`·`TB_MDM_MIG_RUN` | 사용하지 않음(맵핑·이관 단계) |
+
+## 런타임
+
+1. 화면 → BFF(`/api/mdm/oasis/lgcColMng/{action}`) → OASIS BPMN → `lgcColMngService`. 캐시는 없습니다.
+2. 엑셀은 브라우저가 읽습니다(shared `importExcel`). 서버는 xlsx 를 읽지 않습니다.
+3. 다듬기·분해는 화면이 `done` 까지 반복 호출합니다. `done` 이 아닌데 처리 0건이면 화면이 오류로 멈춥니다(`helpers.ts` `runUntilDone` :212).
+4. [멈춤]은 다음 호출 전에 멈춥니다. 이미 끝난 호출은 커밋되어 있습니다.
+5. 다듬기는 화면이 `restart` 를 보내지 않아 이미 다듬은 행을 다시 다듬지 않습니다. 다듬기 규칙을 바꾼 뒤 전체를 다시 다듬으려면 `clean` 을 `restart = true` 로 호출해야 합니다(`markCleanRestart` :311). 화면에는 이 단추가 없습니다.
+6. 분해는 화면 첫 호출이 늘 `restart = true` 라 누를 때마다 `NEW`·`TERM_WAIT`·`SPLIT` 전체를 다시 분해합니다. 용어 사전은 호출마다 다시 읽습니다.
+7. 다듬기·분해에는 동시 실행을 막는 잠금이 없습니다. 여러 사람이 동시에 실행하지 않도록 운영으로 맞춥니다.
+
+## 처음 값과 권한
+
+| 파일 | 하는 일 |
+|---|---|
+| mdm Flyway `V23__legacy_column_migration.sql` | 테이블 8개(이번 단계는 `LGC_LOAD`·`LGC_COL` 사용) |
+| mcm-core Flyway `V53__mdm_legacy_column_screen.sql` | OBJECT `lgcColMng`, 메뉴 leaf(컬럼 사전 다음), 역할 퍼미션 2줄. 이미 채운 DB 용 |
+| `MdmMenuSeeder` `seedMdmLgcColMngMenu` | 새 DB 기동 시 같은 값을 넣음 |
+| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록 31개 |
+
+| 역할 | 이 탭에서 할 수 있는 일 |
+|---|---|
+| 표준 관리자 `MDM_STD_ADMIN` | 전부 |
+| 담당자 `MDM_STEWARD` | `search`·`tables`·`view`(조회만) |
+
+- 쓰기 8개 동작은 OBJECT 권한과 별도로 서버가 표준 관리자 역할을 다시 확인합니다(`MdmStdAdminGuard.requireStdAdmin`).
+- V53 은 역할의 `lgcColMng` 퍼미션 행이 없을 때만 넣어, 관리자가 고친 값을 덮지 않습니다.
+- 버튼 권한 31개 중 BPMN 분기가 있는 것은 11개입니다. 나머지 20개(`cand*`·`map*`·`infer*`·`boundaryStart` 등)는 역할에 부여되어 있지만 서버 분기가 없습니다.
+
+## 장애 대응
+
+### 볼 순서
+
+1. 쓰기 단추가 비활성 → 사용자 역할의 `lgcColMng` 버튼 권한 확인.
+2. 단추는 되는데 거절 → 서버 표준 관리자 역할(`MDM016`) 확인.
+3. 올리기 중간에 멈춤 → 앞 묶음은 이미 커밋되었고 그 회차는 `LOADING` 으로 남습니다. 다시 올리면 새 회차가 만들어집니다. 남은 `LOADING` 회차는 자동 정리하지 않습니다.
+4. 숫자가 맞지 않음 → `TB_MDM_LGC_LOAD` 의 마지막 회차 건수와 `PROC_STAT` 별 행 수 비교.
+5. 분해 결과가 예상과 다름 → 상세 「용어 분해」 칩과 `SPLIT_JSON` 의 `status`·`via` 확인, 용어 사전 확인 뒤 [용어 대조 실행].
+
+### 거절 문구
+
+| 문구 | 원인 | 할 일 |
+|---|---|---|
+| `표준 관리자 역할이 있어야 할 수 있습니다`(`MDM016`) | 쓰기 동작에 표준 관리자 역할 없음 | 역할 부여 |
+| `엑셀 첫 줄에 OWNER, TABLE_NAME, COLUMN_NAME 이 있어야 합니다.` | 필수 머리 없음 | 파일 수정 |
+| `한 번에 5000행까지 올릴 수 있습니다: n` | 화면 밖에서 큰 묶음 호출 | 묶음 크기 줄이기 |
+| `적재 회차를 찾을 수 없습니다: n` · `이미 끝난 적재 회차입니다: n` | 잘못된 `loadId` 로 이어 보냄 | 처음부터 다시 올리기 |
+| `상태 조건이 올바르지 않습니다: …` · `필터는 ALL·DESC_DIFF·TYPE_DIFF·EXCL_CAND 중 하나입니다: …` | 화면 밖 호출의 잘못된 값 | 값 확인 |
+| `대상 기존 컬럼을 고르세요` | `ids`·`columnNames` 가 비어 있음 | 행을 체크한 뒤 실행 |
+| `COLUMN_NAME 을 주세요` | `tables`·`view` 에 컬럼명 없음 | 화면 밖 호출 확인 |
+| `서버가 더 처리하지 않습니다(…)` | 처리 0건인데 `done` 아님 | 다시 실행. 계속되면 대상 조건(`CLEAN_PENDING`·`SPLIT_PENDING`)과 데이터 확인 |
+
+## 확인 필요
+
+- 「분해 결과」 `검토 전 용어 포함`(`WITH_CAND`)은 `SPLIT_JSON` 토큰의 `candId != null` 로 거릅니다(`LgcColReader.java` `filter` :73). 이번 단계는 `candId` 를 늘 null 로 저장하므로(`LgcSplitResult.java` :46) 결과가 늘 0건입니다.
+- 보류·제외는 현재 상태를 확인하지 않습니다(`LgcColWriter.java` `hold` :598, `exclude` :609). 맵핑 단계 뒤에는 `NAMED` 행도 보류·제외할 수 있고, 되돌리면 `SPLIT`·`TERM_WAIT` 로 돌아갑니다(`release` :620). 맵핑 연결과의 관계는 정해지지 않았습니다.
+- 확인 창 문구 `이미 이름이 확정된 컬럼입니다. 다시 분해하면 연결이 풀립니다.`(`LegacyTab.tsx` :635)와 달리 `applySplitToRow`(`LgcColWriter.java` :568)는 `PROC_STAT` 만 바꾸고 `TB_MDM_COL_MAP_RULE` 은 건드리지 않습니다.
+- 사유 입력 칸에 글자 수 제한이 없습니다(`LegacyTab.tsx` :788). 서버는 보류 사유를 1,000자, 제외 사유를 400자로 알리지 않고 자릅니다(`LgcColWriter.java` `hold` :598, `exclude` :609).
+- 「다듬은 설명」 입력 칸에 글자 수 제한이 없습니다(`LegacyDetail.tsx` :73). 서버는 4,000바이트로 알리지 않고 자릅니다(`setEditedClean` :505).
+- 버튼 권한 31개 중 20개는 BPMN 분기가 없습니다(`V53__mdm_legacy_column_screen.sql` :32-34, `lgcColMng.bpmn` :21-37).
+- 설계서 §7.2 의 「큰 덩어리 먼저」·「용어 대상도 최장 일치」·용어 대상 자동 등록은 아직 구현되지 않았습니다. `split` 은 `ColumnNameComposer.forward` 를 그대로 호출하고 `newCands` 는 0 입니다(`LgcColMngService.java` `split` :374-411).
+- 설계서 §7.1 의 다듬기 규칙(4개)과 실제 규칙(깨진 글자·첫 줄·코드 목록 포함 15개, `LegacyDescCleaner.java` :36-50)이 다릅니다. 동작은 코드 기준입니다.
+- 관련 테이블 필터 이름은 `제외 대상`(`types.ts` `TABLE_FILTERS`), 「확인」 열 표시는 `제외 후보`(`helpers.ts` `tableChecks` :183)입니다. 같은 대상을 두 이름으로 부릅니다.
+
+## 소스 위치
+
+| 층 | 경로 | 역할 |
+|---|---|---|
+| 화면 | `src/frontend/m-mdm/pages/dma/lgcColMng/page.tsx` | 탭·위 단추·머리 줄. 탭 ②·③ 단추는 비활성 |
+| 화면 | `…/lgcColMng/LegacyTab.tsx` | 탭 ① 조회조건·목록·관련 테이블·올리기·배치 반복·보류 창 |
+| 화면 | `…/lgcColMng/LegacyDetail.tsx` | 상세·다듬은 설명 수정·분해 칩 |
+| 화면 | `…/lgcColMng/CandTab.tsx` · `MapTab.tsx` | 탭 ②·③ 배치만 |
+| 화면 | `…/lgcColMng/api.ts` · `helpers.ts` · `types.ts` | 호출, 머리 검사·반복 호출·문구, 상태 이름 |
+| 서비스 흐름 | `src/backend/mdm/api/src/main/resources/services/dma/lgcColMng.bpmn` | action 분기 11개 |
+| 서비스 | `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/service/LgcColMngService.java` | 동작 진입 |
+| 서비스 | `…/lgcColMng/service/LgcColWriter.java` · `LgcColReader.java` | JDBC 쓰기·읽기 |
+| 규칙 | `…/lgcColMng/service/LgcColRules.java` · `LgcUploadRows.java` · `LgcSplitResult.java` | 상태 순서·원천 시스템·타입 읽기, 행 정리, 분해 JSON |
+| 규칙 | `…/dma/naming/legacy/LegacyDescCleaner.java` | 설명 다듬기 |
+| 요청 | `…/lgcColMng/dto/LgcCol*Request.java` | 동작별 입력 |
+| 데이터 | `src/backend/mdm/api/src/main/resources/db/migration/mdm/oracle/V23__legacy_column_migration.sql` | 테이블 8개 |
+| 권한 | `src/backend/mcm-core/src/main/resources/db/migration/oracle/mcmapuser/V53__mdm_legacy_column_screen.sql` · `MdmMenuSeeder.java` · `ObjPermCatalog.java` | OBJECT·메뉴·역할 퍼미션 |
+| 시험 | `…/lgcColMng/service/LgcColMngServiceTest.java` · `LgcColRulesTest.java` · `LgcUploadRowsTest.java` · `LegacyDescCleanerTest.java` · `LgcColMngOasisHttpTest.java` | 서버 규칙 |
+| 시험 | `src/frontend/m-mdm/tests/dma/lgcColMng/*.test.ts` | 화면 도우미·호출·화면 |
