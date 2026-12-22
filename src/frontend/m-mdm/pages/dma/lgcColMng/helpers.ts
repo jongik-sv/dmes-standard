@@ -28,6 +28,8 @@ import {
 export const UPLOAD_CHUNK = 2000;
 /** 컬럼 목록 한 쪽의 행 수(§3.2). */
 export const PAGE_SIZE = 200;
+/** 「기존 컬럼」 목록 한 쪽 행 수 고르기 — 서버 상한(MAX_PAGE_SIZE 1000)까지 */
+export const LEGACY_PAGE_SIZE_OPTIONS = [100, 200, 500, 1000];
 /** `clean`·`split` 한 번 호출의 설명 종류 수(설계 §7.2, 서버 최대 2,000). */
 export const BATCH_SIZE = 500;
 /** LLM 작업 상태 조회 간격(§6.1 B-101). */

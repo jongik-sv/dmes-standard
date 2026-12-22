@@ -44,6 +44,7 @@ import {
 } from "./api";
 import {
   EMPTY_TALLY,
+  LEGACY_PAGE_SIZE_OPTIONS,
   PAGE_SIZE,
   UPLOAD_CHUNK,
   addSplitTally,
@@ -399,12 +400,16 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     [showMessage],
   );
 
+  // 한 쪽 행 수 — 화면 안에서만 기억(바꾸면 1쪽부터 다시 조회)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const pageSizeRef = useRef(PAGE_SIZE);
+
   const doSearch = useCallback(
     (nextPage: number, f: LegacyFilter) =>
       run("list", async () => {
         setListLoading(true);
         try {
-          const res = await searchLegacy(toSearchParams(f, nextPage));
+          const res = await searchLegacy(toSearchParams(f, nextPage, pageSizeRef.current));
           appliedRef.current = f;
           setPage(nextPage);
           setRows(res.rows ?? []);
@@ -947,7 +952,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   );
   const noTblCheck = checkedIds.length === 0;
   const noListCheck = listChecked.length === 0;
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const srcText = srcSysBreakdownText(srcCounts);
   const tblTotal = tblCounts?.ALL ?? tables.length;
 
@@ -1055,6 +1060,13 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
             showFirstLast
             disabled={busy}
             onPageChange={(p) => void doSearch(p, appliedRef.current)}
+            pageSize={pageSize}
+            pageSizeOptions={LEGACY_PAGE_SIZE_OPTIONS}
+            onPageSizeChange={(size) => {
+              pageSizeRef.current = size;
+              setPageSize(size);
+              void doSearch(0, appliedRef.current);
+            }}
           />
         </ContentPanel>
         <ContentBody direction="column" resizable storageKey="mdm.dma.lgcColMng.v3.right" width="50%">
