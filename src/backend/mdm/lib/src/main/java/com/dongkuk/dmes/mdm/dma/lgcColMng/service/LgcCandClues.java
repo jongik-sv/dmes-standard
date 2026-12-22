@@ -49,7 +49,9 @@ public final class LgcCandClues {
         /** 낱말이 이미 용어(등록·사전)이고 그 자리 조각이 그 약어와 같다. */
         MATCHES_TERM,
         /** 자리를 못 맞춘 남은 조각 — 다른 낱말 것일 수 있다. */
-        LEFTOVER
+        LEFTOVER,
+        /** 사람이 정함 — 그 행을 직접 맞췄거나({@link LgcAlign}), 사람 옛 약어({@code OLD_ABBR})가 그 행 컬럼명에 있다. */
+        MANUAL
     }
 
     /** 분해 토큰 하나 — 순번·표기·용어가 정해졌을 때의 약어(아니면 null)·숫자 토큰인가. */
@@ -62,11 +64,17 @@ public final class LgcCandClues {
     }
 
     /**
-     * 단서 계산 한 행 — 기존 컬럼명·설명·낱말 토큰 순번(모르면 0)·분해 토큰·같은 (컬럼명, 설명) 행 수.
+     * 단서 계산 한 행 — 기존 컬럼명·설명·낱말 토큰 순번(모르면 0)·분해 토큰·같은 (컬럼명, 설명, 직접 맞춤) 행 수·직접 맞춤(없거나 설명과
+     * 어긋나면 null).
      */
-    public record Row(String columnName, String desc, int wordSeq, List<Tok> tokens, int cnt) {
+    public record Row(String columnName, String desc, int wordSeq, List<Tok> tokens, int cnt, List<LgcAlign.Part> align) {
+
+        public Row(String columnName, String desc, int wordSeq, List<Tok> tokens, int cnt) {
+            this(columnName, desc, wordSeq, tokens, cnt, null);
+        }
 
         public Row {
+            align = LgcAlign.valid(align, desc, columnName);
             tokens = tokens == null ? List.of() : tokens;
             cnt = Math.max(cnt, 1);
         }
@@ -197,6 +205,9 @@ public final class LgcCandClues {
         if (ps.isEmpty()) {
             return RowClue.NONE;
         }
+        if (r.align() != null) {
+            return manualClue(ps, r, word);
+        }
         List<Tok> toks = r.tokens();
         int wi = wordIndex(toks, r.wordSeq(), word);
         if (wi < 0) {
@@ -204,6 +215,67 @@ public final class LgcCandClues {
             return run != null ? runClue(r, ps, toks, run, owners) : leftoverClue(ps, leftoverAt(r));
         }
         return clueAt(ps, toks, wi, wordAbbr, word, owners);
+    }
+
+    /** 직접 맞춘 행 — 사람이 넣은 조각이 단서다. 「약어 없음」으로 두면 단서도 없다. */
+    private static RowClue manualClue(List<String> ps, Row r, String word) {
+        List<Integer> at = LgcAlign.atOf(r.align(), r.wordSeq(), word);
+        if (at.isEmpty()) {
+            return RowClue.NONE;
+        }
+        java.util.Set<String> nums = new java.util.HashSet<>();
+        r.align().stream().map(p -> LgcAlign.key(p.surface())).filter(LgcCandClues::digits).map(LgcCandClues::stripZeros).forEach(nums::add);
+        return new RowClue(HintKind.MANUAL, String.join("_", at.stream().map(i -> stripNumber(ps.get(i), nums)).toList()), at, List.of());
+    }
+
+    /** 맞추기 한 칸 — 낱말, 사전 약어(모르면 null), 컬럼명 조각 자리. */
+    public record AlignPart(String surface, String abbr, List<Integer> at) {
+
+        Map<String, Object> toMap() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("surface", surface);
+            m.put("abbr", abbr);
+            m.put("at", at);
+            return m;
+        }
+    }
+
+    /**
+     * 직접 맞추기 창의 처음 모습(2026-12-23) — 직접 맞춘 행은 그 값, 아니면 지금 분해 토큰으로 설명을 나누고 자리를 맞춘 조각({@code ALIGNED}·
+     * {@code MATCHES_TERM})을 넣는다. 분해가 빠뜨린 글자(반려한 낱말 등)도 낱말 한 칸으로 넣어, 이으면 늘 설명과 같다. 조각 하나는 한 낱말에만 넣는다.
+     */
+    public static List<AlignPart> alignParts(Row r, Map<String, Set<String>> owners) {
+        Map<String, String> abbrs = new java.util.HashMap<>();
+        r.tokens().stream().filter(t -> t.knownAbbr() != null).forEach(t -> abbrs.putIfAbsent(LgcAlign.key(t.surface()), t.knownAbbr()));
+        if (r.align() != null) {
+            return r.align().stream().map(p -> new AlignPart(p.surface(), abbrs.get(LgcAlign.key(p.surface())), p.at())).toList();
+        }
+        String text = r.desc() == null ? "" : r.desc().replaceAll("\\s+", "");
+        String upper = text.toUpperCase(Locale.ROOT);
+        List<String> ps = pieces(r.columnName());
+        Set<Integer> used = new java.util.HashSet<>();
+        List<AlignPart> out = new ArrayList<>();
+        int pos = 0;
+        for (int i = 0; i < r.tokens().size(); i++) {
+            Tok t = r.tokens().get(i);
+            String k = LgcAlign.key(t.surface());
+            int from = k.isEmpty() ? -1 : upper.indexOf(k, pos);
+            if (from < 0) {
+                continue;
+            }
+            if (from > pos) {
+                out.add(new AlignPart(text.substring(pos, from), null, List.of()));
+            }
+            RowClue c = ps.isEmpty() ? RowClue.NONE : clueAt(ps, r.tokens(), i, null, t.surface(), owners);
+            boolean placed = c.kind() == HintKind.ALIGNED || c.kind() == HintKind.MATCHES_TERM;
+            List<Integer> at = placed ? c.at().stream().filter(used::add).toList() : List.of();
+            out.add(new AlignPart(text.substring(from, from + k.length()), t.knownAbbr(), at));
+            pos = from + k.length();
+        }
+        if (pos < text.length()) {
+            out.add(new AlignPart(text.substring(pos), null, List.of()));
+        }
+        return out;
     }
 
     /**
@@ -523,12 +595,23 @@ public final class LgcCandClues {
                 }
             }
         }
+        // 직접 맞춘 약어와 같은 자동 단서는 하나로 합친다
+        for (String k : List.copyOf(count.keySet())) {
+            String manual = HintKind.MANUAL.name() + k.substring(k.indexOf(':'));
+            if (!k.equals(manual) && count.containsKey(manual)) {
+                count.merge(manual, count.remove(k), Integer::sum);
+            }
+        }
         List<String> order = new ArrayList<>(count.keySet());
         boolean aligned = order.stream().anyMatch(k -> !k.startsWith(HintKind.LEFTOVER.name() + ":"));
         List<String> sorted = new ArrayList<>(order.stream().filter(k -> !aligned || !k.startsWith(HintKind.LEFTOVER.name() + ":")).toList());
         sorted.sort((a, b) -> {
             // 자리 맞춤(ALIGNED)과 등록 약어 일치(MATCHES_TERM)는 한 무리로 행 수 많은 순 — 예: Code 는 CD ✓(182행)가 NO(5행)보다 앞
-            int c = Boolean.compare(kindOf(a) == HintKind.LEFTOVER, kindOf(b) == HintKind.LEFTOVER);
+            // 직접 맞춘 것이 맨 앞
+            int c = Boolean.compare(kindOf(b) == HintKind.MANUAL, kindOf(a) == HintKind.MANUAL);
+            if (c == 0) {
+                c = Boolean.compare(kindOf(a) == HintKind.LEFTOVER, kindOf(b) == HintKind.LEFTOVER);
+            }
             if (c == 0) {
                 c = Integer.compare(count.get(b), count.get(a));
             }
@@ -538,6 +621,41 @@ public final class LgcCandClues {
         for (String k : sorted.size() > max ? sorted.subList(0, max) : sorted) {
             out.add(new AbbrHint(k.substring(k.indexOf(':') + 1), count.get(k), List.copyOf(samples.get(k)), kindOf(k)));
         }
+        return out;
+    }
+
+    /** 사람이 정한 옛 약어가 놓인 조각 자리 — 이어진 조각. 컬럼명에 없으면 빈 목록. */
+    static List<Integer> manualAt(String columnName, String manual) {
+        if (manual == null || manual.isBlank()) {
+            return List.of();
+        }
+        List<String> ps = pieces(columnName);
+        List<String> want = abbrParts(manual);
+        int at = want.isEmpty() ? -1 : java.util.Collections.indexOfSubList(ps, want);
+        return at < 0 ? List.of() : range(at, want.size());
+    }
+
+    /**
+     * 화면 단서에 사람이 정한 옛 약어를 얹는다(2026-12-23) — 첫째 단서가 되고(행 수 = 그 조각이 있는 행), 자리 불확실한 남은 조각은 뺀다. 유추
+     * 입력({@code LgcInferJdbcStore.withManual})과 같은 규칙이다. 정하지 않았으면 그대로.
+     */
+    static List<AbbrHint> withManual(List<AbbrHint> hints, List<Row> rows, String manual) {
+        if (manual == null || manual.isBlank()) {
+            return hints;
+        }
+        int cnt = 0;
+        LinkedHashSet<String> samples = new LinkedHashSet<>();
+        for (Row r : rows) {
+            if (!manualAt(r.columnName(), manual).isEmpty()) {
+                cnt += r.cnt();
+                if (samples.size() < MAX_SAMPLES) {
+                    samples.add(r.columnName().trim());
+                }
+            }
+        }
+        List<AbbrHint> out = new ArrayList<>();
+        out.add(new AbbrHint(manual, cnt, List.copyOf(samples), HintKind.MANUAL));
+        hints.stream().filter(h -> h.kind() != HintKind.LEFTOVER && !h.abbr().equalsIgnoreCase(manual)).limit(MAX_HINTS - 1L).forEach(out::add);
         return out;
     }
 

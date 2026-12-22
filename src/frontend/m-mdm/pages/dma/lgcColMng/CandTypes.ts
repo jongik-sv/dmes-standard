@@ -210,7 +210,7 @@ export interface CandSourceGroup {
   columnName?: string | null;
   comment?: string | null;
   srcSys?: string[] | null;
-  tables?: Array<{ owner?: string | null; tableName?: string | null }> | null;
+  tables?: Array<{ owner?: string | null; tableName?: string | null; lgcColId?: number | null }> | null;
   rowCnt?: number | null;
   /** 설명 안 낱말 자리 [시작, 끝) — 분해 토큰 자리, 없으면 처음 나온 자리. 못 찾으면 null. */
   wordAt?: [number, number] | number[] | null;
@@ -218,6 +218,30 @@ export interface CandSourceGroup {
   hintAt?: number[] | null;
   /** 그 행 낱말 단서 종류. 없으면 null. */
   hintKind?: CandHintKind | null;
+  /** 직접 맞추기 처음 값(2026-12-23) — 이으면 설명(빈칸 뺌)과 같은 낱말들과 그 낱말이 쓰는 컬럼명 조각. */
+  parts?: CandAlignPart[] | null;
+  /** 사람이 직접 맞춘 행인가. */
+  aligned?: boolean | null;
+}
+
+/** 설명 낱말 하나와 기존 컬럼명 조각 자리(`_` 로 나눈 빈 아닌 조각 순번, 0부터). 빈 자리면 약어 없음. */
+export interface CandAlignPart {
+  surface: string;
+  /** 등록된 용어의 약어 — 화면 참고용. */
+  abbr?: string | null;
+  at: number[];
+}
+
+/** 직접 맞추기 저장 결과. */
+export interface CandAlignResult {
+  /** 값을 바꾼 행 수. */
+  changed?: number | null;
+  /** 다시 분해한 행 수. */
+  resplit?: number | null;
+  /** 새로 생긴 용어 대상 수. */
+  newCands?: number | null;
+  /** 보던 용어 대상에 아직 걸린 행 수. */
+  left?: number | null;
 }
 
 /** 옛 약어 단서 종류 — 자리 맞춤·등록 약어와 같음·남은 조각(자리 불확실). */
@@ -468,6 +492,8 @@ export interface InferStartResult {
   queued?: number | null;
   /** 고른 대상 중 유추할 수 없는 상태라 뺀 수. */
   skipped?: number | null;
+  /** 유추 전 다시 분해하니 걸린 행이 없어져 뺀 낱말(2026-12-23). */
+  cleared?: string[] | null;
   enabled?: boolean | null;
   /** 이번에 넣은 대상의 모델. */
   modelId?: string | null;

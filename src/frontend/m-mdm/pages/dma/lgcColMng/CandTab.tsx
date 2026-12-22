@@ -22,10 +22,12 @@ import { Tabs } from "@dk-oasis/shared/tabs";
 import { importExcel } from "@dk-oasis/shared/utils";
 import { uiCols } from "@/ui-meta";
 
-import { splitBatch } from "./api";
+import { splitBatch, splitCands } from "./api";
 import { WordCutModal, wordCutDefault } from "./WordCutModal";
 import { BATCH_SIZE, JOB_POLL_MS, PAGE_SIZE, UPLOAD_CHUNK, percent, runUntilDone, sendInChunks } from "./helpers";
+import { type CandAlignSave } from "./CandAlign";
 import {
+  candAlign,
   candAdd,
   candAliasCancel,
   candAliasQuick,
@@ -57,6 +59,7 @@ import { CandDetail, type CandDetailPerms } from "./CandDetail";
 import {
   aliasTermIdOf,
   collectProgressText,
+  alignDoneMessage,
   collectUntilDone,
   deleteCheckedConfirmText,
   deleteCheckedLabel,
@@ -65,6 +68,7 @@ import {
   goalText,
   inferDoneText,
   inferProgressText,
+  inferStartMessage,
   modelOptions,
   pickModelId,
   isStatKey,
@@ -74,6 +78,7 @@ import {
   registeredPercent,
   repCandValue,
   repTermText,
+  resplitLabel,
   statusTabItems,
   toCompoundRow,
   toListRow,
@@ -438,13 +443,14 @@ export const CandTab = memo(
               showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
               return;
             }
-            const skipped = r.skipped ?? 0;
-            const skipNote = skipped > 0 ? ` 유추할 수 없는 상태라 뺀 대상 ${skipped.toLocaleString()}건.` : "";
-            if (r.queued === 0) {
-              showMessage({ message: `유추할 대상이 없습니다.${skipNote}`, alertType: "warning" });
+            const m = inferStartMessage(r);
+            if (!m.started) {
+              showMessage({ message: m.message, alertType: "warning" });
+              // 유추 전에 다시 분해했으므로 목록·상세가 바뀌었을 수 있다
+              await refreshRef.current();
               return;
             }
-            showMessage({ message: `유추를 시작했습니다.${typeof r.queued === "number" ? ` 대상 ${r.queued.toLocaleString()}건.` : ""}${skipNote}`, alertType: "success", toast: true });
+            showMessage({ message: m.message, alertType: "success", toast: true });
             wasRunning.current = true;
             await restartPoll();
           } catch (e) {
@@ -683,6 +689,51 @@ export const CandTab = memo(
       [act, candId, word],
     );
 
+    /** [재분해] — 용어 대상에 걸린 행만 지금 용어 사전으로 다시 분해한다(상세·목록 체크 함께 사용). */
+    const resplit = useCallback(
+      (ids: readonly number[]) =>
+        run("resplit", async () => {
+          try {
+            const r = await splitCands(ids);
+            if (!aliveRef.current) return;
+            const n = r.processed ?? 0;
+            showMessage({
+              message: n > 0 ? `근거 ${n.toLocaleString()}행을 다시 분해했습니다.` : "다시 분해할 행이 없습니다.",
+              alertType: n > 0 ? "success" : "warning",
+              toast: true,
+            });
+            await refreshRef.current();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [fail, run, showMessage],
+    );
+    const onResplit = useCallback(() => {
+      if (candId != null) void resplit([candId]);
+    }, [candId, resplit]);
+
+    /** 직접 맞추기 저장 — 저장 뒤 유추까지 고르면 이 낱말만 다시 유추한다. */
+    const onAlign = useCallback(
+      (v: CandAlignSave) => {
+        if (candId == null) return;
+        void run("align", async () => {
+          try {
+            const r = await candAlign(candId, v.lgcColIds, v.parts, v.sameRows);
+            if (!aliveRef.current) return;
+            showMessage({ message: alignDoneMessage(word, r, v.parts.length === 0), alertType: "success", toast: true });
+            await refreshRef.current();
+            if (!v.reinfer || r.left === 0) return;
+          } catch (e) {
+            fail(e);
+            return;
+          }
+          await startInfer({ candIds: [candId] });
+        });
+      },
+      [candId, fail, run, showMessage, startInfer, word],
+    );
+
     /** [힌트 넣고 유추 다시] — 힌트를 먼저 저장(빈 글이면 지움)하고 이 낱말만 다시 유추한다. */
     const onHintReinfer = useCallback(
       (hint: string) => {
@@ -896,8 +947,9 @@ export const CandTab = memo(
         release: can.release,
         del: can.del,
         uncut: can.wordCut,
+        resplit: can.split,
       }),
-      [can.chunkSplit, can.del, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
+      [can.split, can.chunkSplit, can.del, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
     );
 
     // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
@@ -1151,9 +1203,21 @@ export const CandTab = memo(
                     count={totalCount}
                     serverPaged
                     headerExtra={
-                      <Button size="sm" aiPress="confirm" disabled={busy || !can.del || checked.length === 0} onClick={() => void deleteChecked()}>
-                        {deleteCheckedLabel(checked.length)}
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          aiPress="confirm"
+                          disabled={busy || !can.split || checked.length === 0}
+                          title="체크한 낱말에 걸린 행을 지금 용어 사전으로 다시 분해"
+                          onClick={() => void resplit(checked)}
+                          data-testid="lgc-cand-resplit-checked"
+                        >
+                          {resplitLabel(checked.length)}
+                        </Button>
+                        <Button size="sm" aiPress="confirm" disabled={busy || !can.del || checked.length === 0} onClick={() => void deleteChecked()}>
+                          {deleteCheckedLabel(checked.length)}
+                        </Button>
+                      </>
                     }
                   >
                     <AgDataGrid
@@ -1238,6 +1302,8 @@ export const CandTab = memo(
               onSaveHint={onSaveHint}
               onSaveOldAbbr={onSaveOldAbbr}
               onHintReinfer={onHintReinfer}
+              onResplit={onResplit}
+              onAlign={onAlign}
               onSplit={() => setSplitOpen(true)}
               onRename={() => setRenameOpen(true)}
               onUncut={() => void onUncut()}

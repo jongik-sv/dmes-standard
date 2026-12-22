@@ -248,6 +248,40 @@ public class LgcTermCandStore {
         return out.stream().distinct().toList();
     }
 
+    /** 대상에 걸린 기존 컬럼 중 다시 분해할 수 있는 행(미처리·용어 대기·분해 끝) ID — 행 ID 순. */
+    public List<Long> splittableLinkedRowIds(Collection<Long> candIds) {
+        java.util.TreeSet<Long> out = new java.util.TreeSet<>();
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            out.addAll(jdbc.queryForList("""
+                    SELECT DISTINCT S.LGC_COL_ID
+                    FROM   TB_MDM_TERM_CAND_SRC S
+                    JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                    WHERE  S.CAND_ID IN (:ids)
+                    AND    L.PROC_STAT IN ('NEW','TERM_WAIT','SPLIT')""", new MapSqlParameterSource("ids", chunk), Long.class));
+        }
+        return List.copyOf(out);
+    }
+
+    /** 걸린 행(제외 행 뺌)이 있는 대상만 — 준 순서. */
+    public List<Long> candsWithLinks(Collection<Long> candIds) {
+        java.util.Set<Long> has = new java.util.HashSet<>();
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            has.addAll(jdbc.queryForList("""
+                    SELECT DISTINCT S.CAND_ID
+                    FROM   TB_MDM_TERM_CAND_SRC S
+                    JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                    WHERE  S.CAND_ID IN (:ids)
+                    AND    L.PROC_STAT <> 'EXCLUDED'""", new MapSqlParameterSource("ids", chunk), Long.class));
+        }
+        return candIds.stream().filter(has::contains).toList();
+    }
+
+    /** 유추 전 대상 ID. */
+    public List<Long> newCandIds() {
+        return jdbc.queryForList("SELECT A.CAND_ID FROM TB_MDM_TERM_CAND A WHERE A.CAND_STAT = 'NEW' ORDER BY A.CAND_ID",
+                new MapSqlParameterSource(), Long.class);
+    }
+
     /** 다듬은 설명에 낱말이 든 행(제외 행 뺌) — 이미 아는 낱말을 합성어로 바꿀 때 다시 분해할 행. */
     public List<Long> idsContaining(String word) {
         return jdbc.queryForList("""
@@ -459,7 +493,7 @@ public class LgcTermCandStore {
     public List<Map<String, Object>> sourceGroups(long candId, int limit, int rowLimit) {
         Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT L.SRC_SYS, L.OWNER, L.TABLE_NAME, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS) CMT
+                SELECT L.LGC_COL_ID, L.SRC_SYS, L.OWNER, L.TABLE_NAME, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS) CMT, L.MANUAL_ALIGN
                 FROM   TB_MDM_TERM_CAND_SRC S
                 JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
                 WHERE  S.CAND_ID = :id
@@ -468,13 +502,14 @@ public class LgcTermCandStore {
                 FETCH FIRST :lim ROWS ONLY""", new MapSqlParameterSource("id", candId).addValue("lim", rowLimit), rs -> {
             String col = rs.getString("COLUMN_NAME");
             String cmt = rs.getString("CMT");
-            Map<String, Object> g = groups.computeIfAbsent(col + "\u0000" + cmt, k -> {
+            Map<String, Object> g = groups.computeIfAbsent(clueKey(col, cmt, LgcAlign.valid(LgcAlign.parse(rs.getString("MANUAL_ALIGN")), cmt, col)), k -> {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("columnName", col);
                 m.put("comment", cmt);
                 m.put("srcSys", new java.util.ArrayList<String>());
                 m.put("tables", new java.util.ArrayList<Map<String, Object>>());
                 m.put("rowCnt", 0);
+                m.put("groupKey", k);
                 return m;
             });
             @SuppressWarnings("unchecked")
@@ -488,6 +523,7 @@ public class LgcTermCandStore {
             Map<String, Object> t = new LinkedHashMap<>();
             t.put("owner", rs.getString("OWNER"));
             t.put("tableName", rs.getString("TABLE_NAME"));
+            t.put("lgcColId", rs.getLong("LGC_COL_ID"));
             if (!tables.contains(t)) {
                 tables.add(t);
             }
@@ -508,7 +544,7 @@ public class LgcTermCandStore {
         List<Long> ids = candIds == null ? List.of() : candIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
         for (List<Long> chunk : LgcColWriter.chunks(ids)) {
             bulk.query("""
-                    SELECT G.CAND_ID, G.SEQ, G.COLUMN_NAME, G.DESC_TEXT, G.CNT
+                    SELECT G.CAND_ID, G.SEQ, G.COLUMN_NAME, G.DESC_TEXT, G.CNT, L.MANUAL_ALIGN
                          , (SELECT LISTAGG(T.TSEQ || CHR(31) || T.SURF || CHR(31) || CASE WHEN T.TID IS NOT NULL THEN T.ABBR END
                                                   || CHR(31) || T.NUM, CHR(30)
                                            ON OVERFLOW TRUNCATE '' WITHOUT COUNT) WITHIN GROUP (ORDER BY T.TSEQ)
@@ -518,9 +554,9 @@ public class LgcTermCandStore {
                     FROM  (SELECT B.CAND_ID, B.SEQ, B.COLUMN_NAME, B.DESC_TEXT, B.CNT, B.LGC_COL_ID
                                 , ROW_NUMBER() OVER (PARTITION BY B.CAND_ID ORDER BY B.CNT DESC, B.COLUMN_NAME, B.DESC_TEXT) GRN
                            FROM  (SELECT S.CAND_ID, S.SEQ, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS) DESC_TEXT, L.LGC_COL_ID
-                                       , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS)
+                                       , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS), L.MANUAL_ALIGN
                                                             ORDER BY L.LGC_COL_ID) RN
-                                       , COUNT(*) OVER (PARTITION BY S.CAND_ID, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS)) CNT
+                                       , COUNT(*) OVER (PARTITION BY S.CAND_ID, L.COLUMN_NAME, NVL(L.CLEAN_CMT, L.COMMENTS), L.MANUAL_ALIGN) CNT
                                   FROM   TB_MDM_TERM_CAND_SRC S
                                   JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
                                   WHERE  S.CAND_ID IN (:ids)
@@ -530,10 +566,16 @@ public class LgcTermCandStore {
                     WHERE  G.GRN <= :lim
                     ORDER BY G.CAND_ID, G.GRN""", new MapSqlParameterSource("ids", chunk).addValue("lim", groupLimit), rs -> {
                 out.computeIfAbsent(rs.getLong("CAND_ID"), k -> new ArrayList<>()).add(new LgcCandClues.Row(rs.getString("COLUMN_NAME"),
-                        rs.getString("DESC_TEXT"), rs.getInt("SEQ"), packedTokens(rs.getString("TOKS")), rs.getInt("CNT")));
+                        rs.getString("DESC_TEXT"), rs.getInt("SEQ"), packedTokens(rs.getString("TOKS")), rs.getInt("CNT"),
+                        LgcAlign.parse(rs.getString("MANUAL_ALIGN"))));
             });
         }
         return out;
+    }
+
+    /** 근거 표 묶음 열쇠 — 기존 컬럼명·설명·직접 맞춤. */
+    static String clueKey(String columnName, String desc, List<LgcAlign.Part> align) {
+        return columnName + "\u0000" + desc + "\u0000" + (align == null ? "" : LgcAlign.toJson(align));
     }
 
     /** {@code seq US surface US 아는약어 [US numeric]} 을 RS 로 이은 글 → 토큰. 숫자 표시가 없으면 표기가 숫자만인지로 본다. */

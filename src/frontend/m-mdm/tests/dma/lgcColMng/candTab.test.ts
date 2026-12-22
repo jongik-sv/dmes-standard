@@ -421,6 +421,79 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect([...cols[2].querySelectorAll("strong")].map((b) => b.textContent)).toEqual(["YN"]);
   });
 
+  const ALIGN_VIEW = {
+    ...VIEW_1,
+    cand: { ...VIEW_1.cand, word: "무늬" },
+    sourceGroups: [
+      {
+        columnName: "EBS_CD",
+        comment: "엠보싱무늬코드",
+        srcSys: ["MES"],
+        rowCnt: 2,
+        tables: [
+          { owner: "A", tableName: "TB_A", lgcColId: 11 },
+          { owner: "A", tableName: "TB_B", lgcColId: 12 },
+        ],
+        hintAt: [0],
+        hintKind: "LEFTOVER",
+        parts: [
+          { surface: "엠보싱무늬", abbr: null, at: [0] },
+          { surface: "코드", abbr: "CD", at: [1] },
+        ],
+        aligned: false,
+      },
+    ],
+  };
+
+  it("재분해 — 상세는 이 낱말만, 목록은 체크한 낱말 모두 split candIds", async () => {
+    await render();
+    await openRow(1);
+    await click("재분해", detail());
+    expect(last("split")).toEqual({ candIds: [1] });
+    await check([1, 3]);
+    await click("재분해 2");
+    expect(last("split")).toEqual({ candIds: [1, 3] });
+  });
+
+  it("직접 맞추기 — 설명을 나누고 조각을 눌러 옮겨 저장, 이 행만·되돌리기·저장하고 유추 다시", async () => {
+    view = ALIGN_VIEW;
+    await render();
+    await openRow(1);
+    expect(container.querySelector('[data-testid="lgc-cand-evidence-col"]')?.textContent).toContain("자리 불확실");
+    await click("직접 맞추기", detail());
+    const box = () => container.querySelector('[data-testid="lgc-cand-align"]') as HTMLElement;
+    const press = async (el: Element | null) => {
+      expect(el).not.toBeNull();
+      await act(async () => (el as HTMLElement).click());
+      await flush();
+    };
+    await press(box().querySelector('[data-align-cut="3"]'));
+    expect([...box().querySelectorAll('[data-testid^="lgc-cand-align-word-"] > strong')].map((x) => x.textContent)).toEqual(["엠보싱", "무늬", "코드"]);
+    await press(box().querySelector('[aria-label="약어 조각 EBS"]'));
+    await press(box().querySelector('[data-testid="lgc-cand-align-word-1"]'));
+    await click("맞춤 저장", box());
+    const parts = [
+      { surface: "엠보싱", at: [] },
+      { surface: "무늬", at: [0] },
+      { surface: "코드", at: [1] },
+    ];
+    expect(last("candHint")).toEqual({ candId: 1, target: "align", lgcColIds: [11], align: parts, sameRows: true });
+    const before = count("inferStart");
+    await click("저장하고 유추 다시", box());
+    expect(count("inferStart")).toBe(before + 1);
+    expect(last("inferStart")).toMatchObject({ candIds: [1] });
+  });
+
+  it("직접 맞춘 행 — 표지와 [자동으로 되돌리기](빈 목록, 그 묶음 행만)", async () => {
+    view = { ...ALIGN_VIEW, sourceGroups: [{ ...ALIGN_VIEW.sourceGroups[0], aligned: true, hintKind: "MANUAL" }] };
+    await render();
+    await openRow(1);
+    expect(container.querySelector('[data-testid="lgc-cand-evidence-col"]')?.textContent).toContain("직접 맞춤 ✎");
+    await click("직접 맞추기", detail());
+    await click("자동으로 되돌리기", detail());
+    expect(last("candHint")).toEqual({ candId: 1, target: "align", lgcColIds: [11, 12], align: [], sameRows: false });
+  });
+
   it("옛 약어 단서 종류 — 등록 약어와 같음 ✓, 자리 맞춘 단서가 없으면 「남은 조각(자리 불확실)」", async () => {
     view = {
       ...VIEW_1,

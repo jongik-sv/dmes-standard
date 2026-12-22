@@ -32,6 +32,10 @@ public class LgcCandRequest {
     private String target;
     /** 사람 옛 약어 — candHint {@code target=oldAbbr}. 비면 지운다. */
     private String oldAbbr;
+    /** candHint target=align 만 — 직접 맞춤 [{surface, at:[조각 순번]}]. 비면 지운다. 고칠 행은 lgcColIds. */
+    private List<Map<String, Object>> align;
+    /** candHint target=align 만 — 컬럼명과 설명이 같은 행 모두에 저장. */
+    private Boolean sameRows;
     /** 나눈 조각(낱말 순서대로) — candSplit. 빈칸을 빼고 이으면 낱말과 같아야 한다. */
     private List<String> parts;
     /** 미리 보기만(쓰지 않음) — candSplit. 조각이 없으면 제안 조각으로 본다. */
@@ -56,6 +60,10 @@ public class LgcCandRequest {
     public String getHint() { return hint; }
     public String getTarget() { return target; }
     public String getOldAbbr() { return oldAbbr; }
+    public List<Map<String, Object>> getAlign() { return align; }
+    public void setAlign(List<Map<String, Object>> v) { this.align = v; }
+    public Boolean getSameRows() { return sameRows; }
+    public void setSameRows(Boolean v) { this.sameRows = v; }
     public List<String> getParts() { return parts; }
     public Boolean getDryRun() { return dryRun; }
 

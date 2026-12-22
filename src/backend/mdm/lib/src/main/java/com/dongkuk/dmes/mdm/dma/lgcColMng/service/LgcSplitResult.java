@@ -64,6 +64,21 @@ public record LgcSplitResult(Map<String, Object> json, String logical, String ph
         return new LgcSplitResult(json, c.logicalName(), phys, placeholder);
     }
 
+    /** 낱말마다 따로 분해한 결과를 하나로 잇는다(직접 맞춤) — 토큰 순번을 다시 매긴다. */
+    static LgcSplitResult join(String input, List<NameComposition> parts) {
+        List<NameToken> tokens = new ArrayList<>();
+        List<String> logical = new ArrayList<>();
+        boolean placeholder = false;
+        for (NameComposition c : parts) {
+            for (NameToken t : c.tokens()) {
+                tokens.add(new NameToken(tokens.size() + 1, t.surface(), t.status(), t.selected(), t.abbr(), t.candidates()));
+            }
+            logical.add(c.logicalName());
+            placeholder |= c.placeholder();
+        }
+        return of(new NameComposition(Direction.FORWARD, input, tokens, String.join(" ", logical), dedupPhys(tokens), placeholder));
+    }
+
     /**
      * 정방향 물리명 — 토큰 약어를 {@code _} 로 잇되, 바로 앞 토큰과 약어가 같으면 한 번만 쓴다(동음 반복 제거, 2026-12-22).
      * 「ANN 소둔」 {@code ANN_ANN} → {@code ANN}, 「종류 구분」 {@code TP_TP} → {@code TP}. 자리 표시 {@code ***} 는 줄이지 않는다.

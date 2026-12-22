@@ -560,8 +560,57 @@ public class LgcColWriter {
 
     // ── 사람 손질(editClean) ─────────────────────────────────────────
 
-    /** 행 하나의 분해 입력 — 다듬은 설명·컬럼명. */
-    public record EditTarget(long lgcColId, String cleanCmt, String columnName, String procStat) {
+    /** 행 하나의 분해 입력 — 다듬은 설명·컬럼명·직접 맞춤(없으면 null). */
+    public record EditTarget(long lgcColId, String cleanCmt, String columnName, String procStat, String manualAlign) {
+
+        public EditTarget(long lgcColId, String cleanCmt, String columnName, String procStat) {
+            this(lgcColId, cleanCmt, columnName, procStat, null);
+        }
+
+        /** 분해 결과가 같은 행끼리 같은 열쇠 — 설명(없으면 컬럼명), 직접 맞춘 행은 컬럼명과 맞춤까지. */
+        String splitKey() {
+            return cleanCmt == null ? "N:" + columnName
+                    : manualAlign == null ? "D:" + cleanCmt : "A:" + cleanCmt + "\u0000" + columnName + "\u0000" + manualAlign;
+        }
+    }
+
+    /** 직접 맞춤 저장(2026-12-23). null 이면 지워 자동으로 돌아간다. 바뀐 행 수. */
+    public int saveManualAlign(List<Long> ids, String json) {
+        int n = 0;
+        for (List<Long> chunk : chunks(ids)) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_LGC_COL A
+                    SET    A.MANUAL_ALIGN = :align
+                         , %s
+                    WHERE  A.LGC_COL_ID IN (:ids)""".formatted(AUDIT_SET),
+                    audit(new MapSqlParameterSource("ids", chunk).addValue("align", json, Types.VARCHAR)));
+        }
+        return n;
+    }
+
+    /** 컬럼명과 다듬은 설명이 같은 행(제외 행 뺌) ID. */
+    public List<Long> sameRowIds(String columnName, String cleanCmt) {
+        return jdbc.queryForList("""
+                SELECT A.LGC_COL_ID
+                FROM   TB_MDM_LGC_COL A
+                WHERE  A.COLUMN_NAME = :col
+                AND    A.CLEAN_CMT = :cmt
+                AND    A.PROC_STAT <> 'EXCLUDED'
+                ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("col", columnName).addValue("cmt", cleanCmt), Long.class);
+    }
+
+    /** 이 설명들의 행 중 직접 맞춘, 다시 분해할 수 있는 행 ID. */
+    public List<Long> alignedRowIds(List<String> cleanCmts) {
+        List<Long> out = new ArrayList<>();
+        for (List<String> chunk : chunks(cleanCmts)) {
+            out.addAll(jdbc.queryForList("""
+                    SELECT A.LGC_COL_ID
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.MANUAL_ALIGN IS NOT NULL
+                    AND    A.CLEAN_CMT IN (:cmts)
+                    AND    A.PROC_STAT IN %s""".formatted(SPLITTABLE_IN), new MapSqlParameterSource("cmts", chunk), Long.class));
+        }
+        return out;
     }
 
     /** 다듬은 설명을 사람 값으로 바꾼다(다시 다듬어도 유지). */
@@ -615,11 +664,11 @@ public class LgcColWriter {
         List<EditTarget> out = new ArrayList<>();
         for (List<Long> chunk : chunks(ids)) {
             out.addAll(jdbc.query("""
-                    SELECT A.LGC_COL_ID, A.CLEAN_CMT, A.COLUMN_NAME, A.PROC_STAT
+                    SELECT A.LGC_COL_ID, A.CLEAN_CMT, A.COLUMN_NAME, A.PROC_STAT, A.MANUAL_ALIGN
                     FROM   TB_MDM_LGC_COL A
                     WHERE  A.LGC_COL_ID IN (:ids)
                     ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("ids", chunk),
-                    (rs, i) -> new EditTarget(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4))));
+                    (rs, i) -> new EditTarget(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5))));
         }
         return out;
     }

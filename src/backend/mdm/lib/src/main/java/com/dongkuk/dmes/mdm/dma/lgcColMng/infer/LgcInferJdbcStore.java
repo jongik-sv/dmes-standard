@@ -2,6 +2,7 @@ package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
 import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
 import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcAlign;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandClues;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcTokenSimilarity;
 import com.dongkuk.dmes.mdm.dma.naming.TermCandidate;
@@ -199,8 +200,8 @@ public class LgcInferJdbcStore implements LgcInferStore {
         Map<Long, List<SrcRow>> out = new HashMap<>();
         for (List<Long> chunk : chunks(new ArrayList<>(candIds))) {
             jdbc.query("""
-                    SELECT B.CAND_ID, B.SEQ, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON, B.TABLE_NAME
-                    FROM  (SELECT S.CAND_ID, S.SEQ, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON, C.TABLE_NAME
+                    SELECT B.CAND_ID, B.SEQ, B.COLUMN_NAME, B.DESC_TEXT, B.SPLIT_JSON, B.TABLE_NAME, B.MANUAL_ALIGN
+                    FROM  (SELECT S.CAND_ID, S.SEQ, C.COLUMN_NAME, NVL(C.CLEAN_CMT, C.COMMENTS) DESC_TEXT, C.SPLIT_JSON, C.TABLE_NAME, C.MANUAL_ALIGN
                                 , ROW_NUMBER() OVER (PARTITION BY S.CAND_ID ORDER BY C.LGC_COL_ID) RN
                            FROM   TB_MDM_TERM_CAND_SRC S
                            JOIN   TB_MDM_LGC_COL C ON C.LGC_COL_ID = S.LGC_COL_ID
@@ -211,14 +212,18 @@ public class LgcInferJdbcStore implements LgcInferStore {
                     rs -> {
                         out.computeIfAbsent(rs.getLong("CAND_ID"), k -> new ArrayList<>())
                                 .add(new SrcRow(rs.getString("COLUMN_NAME"), rs.getString("DESC_TEXT"), rs.getString("SPLIT_JSON"),
-                                        rs.getString("TABLE_NAME"), rs.getInt("SEQ")));
+                                        rs.getString("TABLE_NAME"), rs.getInt("SEQ"), LgcAlign.parse(rs.getString("MANUAL_ALIGN"))));
                     });
         }
         return out;
     }
 
-    /** 걸린 기존 컬럼 한 행 — 낱말 토큰 순번({@code TB_MDM_TERM_CAND_SRC.SEQ}, 모르면 0). */
-    record SrcRow(String columnName, String desc, String splitJson, String tableName, int wordSeq) {
+    /** 걸린 기존 컬럼 한 행 — 낱말 토큰 순번({@code TB_MDM_TERM_CAND_SRC.SEQ}, 모르면 0), 직접 맞춤(없으면 null). */
+    record SrcRow(String columnName, String desc, String splitJson, String tableName, int wordSeq, List<LgcAlign.Part> align) {
+
+        SrcRow(String columnName, String desc, String splitJson, String tableName, int wordSeq) {
+            this(columnName, desc, splitJson, tableName, wordSeq, null);
+        }
 
         SrcRow(String columnName, String desc, String splitJson) {
             this(columnName, desc, splitJson, null, 0);
@@ -321,7 +326,7 @@ public class LgcInferJdbcStore implements LgcInferStore {
     static Hints abbrHints(List<SrcRow> rows, String word, String wordAbbr, Map<String, Set<String>> owners) {
         List<LgcCandClues.Row> in = new ArrayList<>(rows.size());
         for (SrcRow r : rows) {
-            in.add(new LgcCandClues.Row(r.columnName(), r.desc(), r.wordSeq(), LgcCandClues.tokensOf(r.splitJson()), 1));
+            in.add(new LgcCandClues.Row(r.columnName(), r.desc(), r.wordSeq(), LgcCandClues.tokensOf(r.splitJson()), 1, r.align()));
         }
         List<String> sure = new ArrayList<>();
         List<String> uncertain = new ArrayList<>();

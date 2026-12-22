@@ -97,6 +97,11 @@ export function splitChecked(columnNames: readonly string[]): Promise<BatchResul
   return call<BatchResult>("split", { columnNames: [...columnNames] });
 }
 
+/** 용어 대상에 걸린 행만 다시 분해(2026-12-23, [재분해]) — 지금 용어 사전·직접 맞춤으로 옛 약어 단서를 다시 계산한다. 한 번에 끝난다. */
+export function splitCands(candIds: readonly number[]): Promise<BatchResult> {
+  return call<BatchResult>("split", { candIds: [...candIds] });
+}
+
 /** 전체 용어 대조 확인 창 수 — 다시 분해할 미처리·용어 대기·분해 끝 행 수(쓰지 않음). */
 export async function splitTargetRows(): Promise<number> {
   const res = await call<BatchResult>("split", { dryRun: true });

@@ -544,7 +544,8 @@ public class LgcColMngService {
      */
     public Map<String, Object> split(LgcColBatchRequest request) {
         guard.requireStdAdmin();
-        if (request != null && (notEmpty(request.getColumnNames()) || notEmpty(request.getLgcColIds()))) {
+        if (request != null && (notEmpty(request.getColumnNames()) || notEmpty(request.getLgcColIds())
+                || notEmpty(request.getCandIds()))) {
             return splitChecked(request);
         }
         if (request != null && Boolean.TRUE.equals(request.getDryRun())) {
@@ -580,6 +581,12 @@ public class LgcColMngService {
             }
             newCands = candCollector.relinkCleanCmts(units.stream().map(LgcColWriter.SplitUnit::cleanCmt)
                     .filter(Objects::nonNull).distinct().toList()).newCands();
+            // 직접 맞춘 행은 설명 단위 분해를 따르지 않는다 — 사람이 나눈 낱말로 다시 쓴다(2026-12-23)
+            List<Long> aligned = writer.alignedRowIds(units.stream().map(LgcColWriter.SplitUnit::cleanCmt).filter(Objects::nonNull)
+                    .distinct().toList());
+            if (!aligned.isEmpty()) {
+                newCands += candCollector.resplit(aligned).newCands();
+            }
         }
         int remaining = writer.pendingSplitUnitCount();
         int notCleaned = writer.notCleanedForSplit();
@@ -603,13 +610,22 @@ public class LgcColMngService {
      * 체크한 행만 용어 대조(2026-12-22) — 「기존 컬럼」 목록에서 체크한 컬럼명(목록 한 행)의 행 전체({@code columnNames}, 다른 묶음 동작과 같이
      * {@link #resolveIds})를 한 번에 다시 분해한다. 미처리·용어 대기·분해 끝이고 다듬기가 끝난(또는 사람이 고친) 행만 바꾼다. 나머지는
      * 건너뛴다 — 상태별 수 {@code skipped}(보류·제외·이름 확정 등), 다듬기 전 {@code notCleaned}. 다시 분해는 용어 대상 연결도 그 행만 다시
-     * 잇는다({@link LgcCandCollector#resplit}). 그 뒤 빈 대상 정리(전체 배치의 마지막 묶음과 같은 규칙). {@code dryRun} 이면 수만 센다.
+     * 잇는다({@link LgcCandCollector#resplit}). 그 뒤 빈 대상 정리(전체 배치의 마지막 묶음과 같은 규칙).
+     * {@code candIds} 가 오면(2026-12-23, [근거 다시 계산]) 그 용어 대상의 행을 다시 분해하고 빈 대상은 정리하지 않는다. {@code dryRun} 이면 수만 센다.
      *
      * @return {@code checked = true, checkedRows, processed(다시 분해한 행), termWaitRows, splitRows, newCands, skippedRows, skipped,
      *         notCleaned, orphansRemoved, remaining = 0, done = true}
      */
     private Map<String, Object> splitChecked(LgcColBatchRequest req) {
-        List<Long> ids = resolveIds(req.getLgcColIds(), req.getColumnNames());
+        boolean byCand = notEmpty(req.getCandIds());
+        java.util.LinkedHashSet<Long> picked = new java.util.LinkedHashSet<>();
+        if (notEmpty(req.getColumnNames()) || notEmpty(req.getLgcColIds())) {
+            picked.addAll(resolveIds(req.getLgcColIds(), req.getColumnNames()));
+        }
+        if (byCand) {
+            picked.addAll(candCollector.evidenceRows(req.getCandIds().stream().filter(Objects::nonNull).distinct().toList()));
+        }
+        List<Long> ids = List.copyOf(picked);
         List<LgcColWriter.SplitCheck> checks = writer.splitChecks(ids);
         List<Long> targets = new ArrayList<>();
         Map<String, Integer> skipped = new LinkedHashMap<>();
@@ -635,7 +651,8 @@ public class LgcColMngService {
             return out;
         }
         LgcCandCollector.Resplit r = candCollector.resplit(targets);
-        int orphans = candCollector.deleteOrphans();
+        // [근거 다시 계산]은 보고 있는 용어 대상을 지우지 않는다 — 걸린 행이 없어지면 화면이 알리고 사람이 지운다
+        int orphans = byCand ? 0 : candCollector.deleteOrphans();
         log.info("[lgcColMng] split(checked) — rows={} target={} termWait={} split={} newCands={} skipped={} notCleaned={} orphansRemoved={}",
                 checks.size(), targets.size(), r.termWaitRows(), r.splitRows(), r.newCands(), skipped, notCleaned, orphans);
         out.put("processed", r.rows());
@@ -693,6 +710,30 @@ public class LgcColMngService {
         return LgcSplitResult.of(composer.reverse(columnName == null ? "" : columnName));
     }
 
+    /**
+     * 행 하나의 분해 — 직접 맞춤({@link LgcAlign}, 2026-12-23)이 있으면 사람이 나눈 낱말 그대로, 없으면 {@link #compose} 다. 사람이 나눈 낱말은 더
+     * 쪼개지 않는다: 사전 용어면 그 용어, 아니면 통째로 모르는 낱말(용어 대상)이다. 나눔 규칙은 쓰지 않고 반려한 낱말은 뺀다.
+     */
+    static LgcSplitResult composeRow(ColumnNameComposer composer, LgcColWriter.EditTarget t, List<String> drop,
+                                     java.util.Map<String, List<String>> splits, java.util.Map<String, ComposeOptions.ExtraWord> extras) {
+        List<LgcAlign.Part> align = LgcAlign.valid(LgcAlign.parse(t.manualAlign()), t.cleanCmt(), t.columnName());
+        if (align != null) {
+            java.util.Map<String, ComposeOptions.ExtraWord> words = new LinkedHashMap<>(extras);
+            for (LgcAlign.Part p : align) {
+                if (!LgcCandRules.digitsOnly(p.surface())) {
+                    words.putIfAbsent(p.surface(), new ComposeOptions.ExtraWord(null, null));
+                }
+            }
+            ComposeOptions options = ComposeOptions.migration(words);
+            List<NameComposition> parts = align.stream().filter(p -> drop.stream().noneMatch(d -> LgcAlign.key(d).equals(LgcAlign.key(p.surface()))))
+                    .map(p -> composer.forward(p.surface(), options)).filter(c -> !c.tokens().isEmpty()).toList();
+            if (!parts.isEmpty()) {
+                return LgcSplitResult.join(t.cleanCmt(), parts);
+            }
+        }
+        return compose(composer, t.cleanCmt(), t.columnName(), drop, splits, extras);
+    }
+
     // ── action: editClean ─────────────────────────────────────────────
 
     /**
@@ -728,8 +769,7 @@ public class LgcColMngService {
         int termWaitRows = 0;
         int splitRows = 0;
         for (LgcColWriter.EditTarget t : writer.editTargets(ids)) {
-            String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> compose(composer, t.cleanCmt(), t.columnName(), drop, splits, extras));
+            LgcSplitResult r = cache.computeIfAbsent(t.splitKey(), k -> composeRow(composer, t, drop, splits, extras));
             writer.applySplitToRow(t.lgcColId(), r, toJson(r.json()));
             if (r.placeholder()) {
                 termWaitRows++;
@@ -750,7 +790,7 @@ public class LgcColMngService {
     private static List<Map<String, Object>> afterEdit(List<LgcColWriter.EditTarget> targets, Map<String, LgcSplitResult> cache) {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (LgcColWriter.EditTarget t : targets) {
-            LgcSplitResult r = cache.get(t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName());
+            LgcSplitResult r = cache.get(t.splitKey());
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("lgcColId", t.lgcColId());
             m.put("cleanCmt", t.cleanCmt());

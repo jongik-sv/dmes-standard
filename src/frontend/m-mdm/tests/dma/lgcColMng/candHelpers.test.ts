@@ -17,6 +17,16 @@ import {
   draftToFix,
   editedKeys,
   confBadge,
+  alignDoneMessage,
+  alignDraftOf,
+  alignPartsOf,
+  alignPlace,
+  alignToggleCut,
+  alignWords,
+  columnPartList,
+  evidenceMark,
+  inferStartMessage,
+  resplitLabel,
   evidenceRows,
   evidenceTables,
   abbrHintLabel,
@@ -244,8 +254,8 @@ describe("상세 초안", () => {
       { columnName: "ENT_CUT_SHT_CNT_TOP", cleanCmt: "입측Cutting매수Top", srcSys: "APS" },
     ];
     expect(evidenceRows([...src, { columnName: "SHT_CNT", cleanCmt: "매수", srcSys: "APS", owner: "B", tableName: "TB_2" }])).toEqual([
-      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"], wordAt: null, hintAt: [], hintKind: null },
-      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"], wordAt: null, hintAt: [], hintKind: null },
+      { desc: "매수", columnName: "SHT_CNT", tables: [{ owner: "B", tableName: "TB_2" }], srcSys: ["MES", "APS"], wordAt: null, hintAt: [], hintKind: null, parts: [], aligned: false },
+      { desc: "입측Cutting매수Top", columnName: "ENT_CUT_SHT_CNT_TOP", tables: [], srcSys: ["APS"], wordAt: null, hintAt: [], hintKind: null, parts: [], aligned: false },
     ]);
     // 서버 묶음이 있으면 그대로, 사용 테이블 3개 넘으면 「외 n」과 전체 목록 툴팁
     const rows = evidenceRows(src, [
@@ -547,5 +557,54 @@ describe("나누기 조치(SPLIT)", () => {
     const out = refFillDraft(d, { termName: "소둔", abbr: "anl", engName: "Annealing" });
     expect(out).toMatchObject({ action: "NEW_TERM", termName: "소둔", engAbbr: "ANL", engName: "Annealing", definition: "정의", aliases: ["a"] });
     expect(refFillDraft({ ...d, action: "COMPOUND" }, { termName: "전적재", abbr: null, engName: null })).toMatchObject({ action: "COMPOUND", engAbbr: "", engName: "Old" });
+  });
+});
+
+describe("직접 맞추기", () => {
+  const PARTS = [
+    { surface: "엠보싱무늬", at: [0] },
+    { surface: "코드", abbr: "CD", at: [1] },
+  ];
+
+  it("나누기·잇기 — 뒤 낱말의 조각 자리가 함께 밀리고, 되돌리면 처음 값", () => {
+    const d0 = alignDraftOf(PARTS);
+    expect(alignWords(d0)).toEqual(["엠보싱무늬", "코드"]);
+    const d1 = alignToggleCut(d0, 3);
+    expect(alignPartsOf(d1)).toEqual([
+      { surface: "엠보싱", at: [0] },
+      { surface: "무늬", at: [] },
+      { surface: "코드", at: [1] },
+    ]);
+    expect(alignToggleCut(d1, 3)).toEqual(d0);
+    // 이으면 두 낱말의 조각을 모은다
+    expect(alignPartsOf(alignToggleCut(d0, 5))).toEqual([{ surface: "엠보싱무늬코드", at: [0, 1] }]);
+    expect(alignToggleCut(d0, 0)).toBe(d0);
+    expect(alignToggleCut(d0, 7)).toBe(d0);
+  });
+
+  it("조각 넣기·빼기 — 조각 하나는 한 낱말에만", () => {
+    const d = alignPlace(alignToggleCut(alignDraftOf(PARTS), 3), 0, 1);
+    expect(alignPartsOf(d).map((p) => p.at)).toEqual([[], [0], [1]]);
+    expect(alignPartsOf(alignPlace(d, 1, null)).map((p) => p.at)).toEqual([[], [0], []]);
+    expect(columnPartList("_EBS__CD_")).toEqual(["EBS", "CD"]);
+  });
+
+  it("표지·알림 글", () => {
+    expect(evidenceMark({ aligned: true, hintKind: "MANUAL" })?.label).toBe("직접 맞춤 ✎");
+    expect(evidenceMark({ aligned: false, hintKind: "LEFTOVER" })?.label).toBe("자리 불확실");
+    expect(evidenceMark({ aligned: false, hintKind: "ALIGNED" })?.label).toBe("자동 맞춤");
+    expect(evidenceMark({ aligned: false, hintKind: null })).toBeNull();
+    expect(resplitLabel(0)).toBe("재분해");
+    expect(resplitLabel(1200)).toBe("재분해 1,200");
+    expect(alignDoneMessage("무늬", { changed: 2, newCands: 1, left: 3 }, false)).toBe("직접 맞춤을 2행에 저장했습니다. 새 용어 대상 1건.");
+    expect(alignDoneMessage("무늬", { changed: 1, left: 0 }, true)).toBe(
+      "직접 맞춤 1행을 지우고 자동으로 다시 맞췄습니다. 「무늬」에 걸린 행이 없습니다. [삭제]로 정리하세요.",
+    );
+    expect(inferStartMessage({ queued: 3 })).toEqual({ message: "유추를 시작했습니다. 대상 3건.", started: true });
+    expect(inferStartMessage({ queued: 0, cleared: ["하부누유"] })).toEqual({
+      message: "유추할 대상이 없습니다. 다시 분해하니 걸린 행이 없어 뺀 낱말: 「하부누유」.",
+      started: false,
+    });
+    expect(inferStartMessage({ queued: 1, skipped: 2, cleared: ["가", "나", "다", "라", "마", "바"] }).message).toContain("「마」 외 1건.");
   });
 });

@@ -7,7 +7,7 @@
  * 확정 칸 초안·힌트 초안은 이 부품 안에 둔다(입력마다 탭 전체가 다시 그려지지 않게). 고른 대상·상세가 바뀌면 초안을 새로 채운다.
  * 대표 용어는 KURE 후보가 먼저 보이고, 「사전 찾기」 칸에 치면 잠시 뒤 사전 전체(`termLookup`)에서 찾아 선택지에 더한다.
  */
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
@@ -19,6 +19,7 @@ import { uiCols } from "@/ui-meta";
 
 import { termLookup } from "./CandApi";
 import { CandStatBadge, KureActCell, KureActionContext, kureScoreText, type KureActionValue } from "./CandParts";
+import { CandAlignEditor, type CandAlignSave } from "./CandAlign";
 import {
   kureRepValue,
   repCandValue,
@@ -33,6 +34,7 @@ import {
   confBadge,
   draftToFix,
   editedKeys,
+  evidenceMark,
   evidenceRows,
   evidenceTables,
   initialDraft,
@@ -204,6 +206,8 @@ export interface CandDetailPerms {
   del: boolean;
   /** 합치기 취소(`wordCut` undo — 낱말 합치기와 같은 권한). */
   uncut: boolean;
+  /** 근거 다시 분해(`split`, 표준 관리자). */
+  resplit: boolean;
 }
 
 export interface CandDetailProps {
@@ -229,6 +233,10 @@ export interface CandDetailProps {
   onSaveOldAbbr: (oldAbbr: string) => void;
   /** [힌트 넣고 유추 다시] — 힌트를 저장한 뒤 이 낱말을 다시 유추한다. */
   onHintReinfer: (hint: string) => void;
+  /** [재분해] — 이 낱말에 걸린 행을 지금 용어 사전으로 다시 분해한다(표준 관리자). */
+  onResplit: () => void;
+  /** 직접 맞추기 저장·되돌리기. */
+  onAlign: (v: CandAlignSave) => void;
   /** [나누기] — 붙여 쓴 덩어리를 조각으로 나누는 창을 연다. */
   onSplit: () => void;
   /** [낱말 바꾸기] — 잘못 자른 낱말을 바른 낱말로 바꾸는 창을 연다. */
@@ -279,6 +287,8 @@ export const CandDetail = memo(function CandDetail({
   onSaveHint,
   onSaveOldAbbr,
   onHintReinfer,
+  onResplit,
+  onAlign,
   onSplit,
   onRename,
   onUncut,
@@ -429,6 +439,11 @@ export const CandDetail = memo(function CandDetail({
   const evidence = useMemo(() => evidenceRows(view?.sources, view?.sourceGroups), [view?.sourceGroups, view?.sources]);
   const [evidenceAll, setEvidenceAll] = useState(false);
   useEffect(() => setEvidenceAll(false), [view?.cand.candId]);
+  /** 직접 맞추기를 연 근거 행. 저장하면 행의 맞춤 상태가 바뀌어 저절로 닫힌다. */
+  const [alignKey, setAlignKey] = useState<string | null>(null);
+  useEffect(() => setAlignKey(null), [view?.cand.candId]);
+  // 등록 끝 용어도 근거는 다시 맞출 수 있다(등록된 약어는 그대로)
+  const evidenceOff = !view || busy;
   const shownEvidence = evidenceAll ? evidence : evidence.slice(0, EVIDENCE_ROWS);
   const abbrHints = view?.abbrHints ?? [];
   // 자리 맞춘 단서가 없을 때만 남은 조각이 온다 — 그때는 「남은 조각(자리 불확실)」 로 부른다
@@ -742,7 +757,19 @@ export const CandDetail = memo(function CandDetail({
 
           {/* D-104 근거 */}
           <section style={SECTION} data-testid="lgc-cand-evidence">
-            <strong>근거(유추 입력)</strong>
+            <div style={CELL_ROW}>
+              <strong>근거(유추 입력)</strong>
+              <Button
+                size="sm"
+                aiPress="confirm"
+                disabled={evidenceOff || !perms.resplit || evidence.length === 0}
+                title="걸린 행을 지금 용어 사전으로 다시 분해하고 옛 약어를 다시 계산"
+                onClick={onResplit}
+                data-testid="lgc-cand-resplit"
+              >
+                재분해
+              </Button>
+            </div>
             <div style={CHIPS} data-testid="lgc-cand-abbr-hints">
               <MutedText>{leftoverOnly ? "옛 약어 단서 · 남은 조각(자리 불확실)" : "옛 약어 단서"}</MutedText>
               {abbrHints.length > 0 ? (
@@ -771,14 +798,26 @@ export const CandDetail = memo(function CandDetail({
                 <tbody>
                   {shownEvidence.map((r, i) => {
                     const t = evidenceTables(r, EVIDENCE_TABLES_SHOWN);
+                    const key = `${r.desc}\u0000${r.columnName}\u0000${r.aligned}`;
+                    const mark = evidenceMark(r);
+                    const open = alignKey === key;
                     return (
-                      <tr key={i}>
+                      <Fragment key={i}>
+                      <tr>
                         <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-desc">
                           {/* 설명 안 낱말 — 서버 자리(wordAt), 없으면 처음 나온 자리 */}
                           <HighlightText text={r.desc} range={r.wordAt} query={word} empty={EMPTY_TEXT} />
                         </td>
                         <td style={{ ...DETAIL_VALUE_CELL, ...MONO }} data-testid="lgc-cand-evidence-col">
                           <ColumnMarked name={r.columnName} at={r.hintAt} kind={r.hintKind} />
+                          <div style={{ ...CHIPS, marginTop: 4 }}>
+                            {mark ? <Badge label={mark.label} tone={mark.tone} variant="outline" /> : null}
+                            {r.parts.length > 0 && r.columnName !== "" ? (
+                              <Button size="mini" aria-expanded={open} disabled={evidenceOff || !perms.hint} onClick={() => setAlignKey(open ? null : key)}>
+                                직접 맞추기
+                              </Button>
+                            ) : null}
+                          </div>
                         </td>
                         <td style={DETAIL_VALUE_CELL} data-testid="lgc-cand-evidence-tables" title={t.title || undefined}>
                           {r.srcSys.map((sys) => (
@@ -796,6 +835,22 @@ export const CandDetail = memo(function CandDetail({
                           {t.rest > 0 ? <MutedText>{` 외 ${t.rest}`}</MutedText> : null}
                         </td>
                       </tr>
+                      {open ? (
+                        <tr>
+                          <td colSpan={3} style={DETAIL_VALUE_CELL}>
+                            <CandAlignEditor
+                              key={JSON.stringify(r.parts)}
+                              row={r}
+                              word={word ?? ""}
+                              busy={busy}
+                              canInfer={perms.infer && !registered && !splitDone}
+                              onSave={onAlign}
+                              onClose={() => setAlignKey(null)}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
                     );
                   })}
                 </tbody>

@@ -2,6 +2,9 @@
  * 탭 ② 용어 대상 — 서버 응답을 화면 칸으로 바꾸는 순수 함수. 그리드 열 키는 시안 열(CandTab 의 열 정의)을 그대로 두고, 서버 칸 이름은 여기서만 안다.
  */
 import {
+  type InferStartResult,
+  type CandAlignResult,
+  type CandAlignPart,
   CAND_ACTION_LABEL,
   CAND_CONF_LABEL,
   CAND_TAB_KEYS,
@@ -360,7 +363,7 @@ export function sysUseText(sources: readonly CandSource[] | null | undefined): s
 export interface EvidenceRow {
   desc: string;
   columnName: string;
-  tables: Array<{ owner: string; tableName: string }>;
+  tables: Array<{ owner: string; tableName: string; lgcColId?: number }>;
   srcSys: string[];
   /** 설명 안 낱말 자리 [시작, 끝) — 서버 묶음이 줄 때만. */
   wordAt: [number, number] | null;
@@ -368,6 +371,10 @@ export interface EvidenceRow {
   hintAt: number[];
   /** 그 행 낱말 단서 종류 — 서버 묶음이 줄 때만. */
   hintKind: CandHintKind | null;
+  /** 직접 맞추기 처음 값 — 서버 묶음이 줄 때만(없으면 빈 목록, 맞추기 불가). */
+  parts: CandAlignPart[];
+  /** 사람이 직접 맞춘 행. */
+  aligned: boolean;
 }
 
 /**
@@ -386,11 +393,17 @@ export function evidenceRows(
       return {
         desc: raw.trim(),
         columnName: (g.columnName ?? "").trim(),
-        tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({ owner: (t.owner ?? "").trim(), tableName: String(t.tableName).trim() })),
+        tables: (g.tables ?? []).filter((t) => has(t?.tableName)).map((t) => ({
+          owner: (t.owner ?? "").trim(),
+          tableName: String(t.tableName).trim(),
+          ...(typeof t.lgcColId === "number" ? { lgcColId: t.lgcColId } : {}),
+        })),
         srcSys: (g.srcSys ?? []).filter(has).map(String),
         wordAt: Array.isArray(g.wordAt) && g.wordAt.length === 2 ? [Number(g.wordAt[0]) - lead, Number(g.wordAt[1]) - lead] : null,
         hintAt: (g.hintAt ?? []).map(Number).filter((n) => Number.isInteger(n) && n >= 0),
         hintKind: g.hintKind ?? null,
+        parts: (g.parts ?? []).filter((p) => has(p?.surface)).map((p) => ({ surface: p.surface, abbr: p.abbr ?? null, at: (p.at ?? []).map(Number) })),
+        aligned: g.aligned === true,
       };
     });
   }
@@ -403,7 +416,7 @@ export function evidenceRows(
     const k = `${desc}\u0000${col}`;
     let row = byKey.get(k);
     if (!row) {
-      row = { desc, columnName: col, tables: [], srcSys: [], wordAt: null, hintAt: [], hintKind: null };
+      row = { desc, columnName: col, tables: [], srcSys: [], wordAt: null, hintAt: [], hintKind: null, parts: [], aligned: false };
       byKey.set(k, row);
       out.push(row);
     }
@@ -435,7 +448,7 @@ const HINT_TIP: Record<CandHintKind, string> = {
 
 /** 단서 칩 글 — 「SLV · 18행」, 등록 약어와 같으면 「FIN ✓ · 256행」. */
 export function abbrHintLabel(h: CandAbbrHint): string {
-  return `${h.abbr}${hintKindOf(h.kind) === "MATCHES_TERM" ? " ✓" : ""} · ${num(h.rows)}행`;
+  return `${h.abbr}${hintKindOf(h.kind) === "LEFTOVER" ? "" : HINT_MARK[hintKindOf(h.kind)]} · ${num(h.rows)}행`;
 }
 
 /** 단서 칩 모습 — 자리 맞춤은 보통, 등록 약어와 같음은 초록, 남은 조각은 흐리게. */
@@ -447,7 +460,7 @@ export function abbrHintTone(h: CandAbbrHint): { tone: "neutral" | "success"; va
 /** 단서 칩 툴팁 — 종류 설명(자리 맞춤이 아니면)과 예 기존 컬럼명 줄마다. */
 export function abbrHintTitle(h: CandAbbrHint): string {
   const k = hintKindOf(h.kind);
-  const head = k === "MATCHES_TERM" ? "등록 약어와 같음" : k === "LEFTOVER" ? "자리 불확실 — 다른 낱말 조각일 수 있음" : "";
+  const head = k === "MATCHES_TERM" ? "등록 약어와 같음" : k === "LEFTOVER" ? "자리 불확실 — 다른 낱말 조각일 수 있음" : k === "MANUAL" ? HINT_TIP.MANUAL : "";
   const s = (h.samples ?? []).filter(has).map(String);
   const body = s.length > 0 ? `예 기존 컬럼명\n${s.join("\n")}` : "";
   return [head, body].filter((x) => x !== "").join("\n");
@@ -487,6 +500,98 @@ export function evidenceTables(row: EvidenceRow, shown: number): { shown: Eviden
     rest: Math.max(0, row.tables.length - shown),
     title: row.tables.map((t) => (t.owner ? `${t.owner}.${t.tableName}` : t.tableName)).join("\n"),
   };
+}
+
+// ── 직접 맞추기(2026-12-23) ───────────────────────────────────────────────
+
+/** 맞추기 초안 — 설명 글자, 나눈 자리(글자 순번 앞, 오름차순), 조각 순번 → 낱말 순번(없으면 남은 조각). */
+export interface AlignDraft {
+  text: string;
+  cuts: number[];
+  at: Record<number, number>;
+}
+
+export function alignDraftOf(parts: readonly CandAlignPart[]): AlignDraft {
+  const cuts: number[] = [];
+  const at: Record<number, number> = {};
+  let text = "";
+  parts.forEach((p, i) => {
+    if (i > 0) cuts.push([...text].length);
+    text += p.surface;
+    p.at.forEach((n) => (at[n] = i));
+  });
+  return { text, cuts, at };
+}
+
+/** 나눈 낱말 글. */
+export function alignWords(d: AlignDraft): string[] {
+  const chars = [...d.text];
+  const edges = [0, ...d.cuts, chars.length];
+  return edges.slice(1).map((e, i) => chars.slice(edges[i], e).join(""));
+}
+
+/** 글자 사이를 나누거나 잇는다. 나누면 그 낱말의 조각은 앞 낱말에 남고, 이으면 두 낱말의 조각을 모은다. */
+export function alignToggleCut(d: AlignDraft, pos: number): AlignDraft {
+  if (pos <= 0 || pos >= [...d.text].length) return d;
+  const on = d.cuts.includes(pos);
+  const cuts = on ? d.cuts.filter((c) => c !== pos) : [...d.cuts, pos].sort((a, b) => a - b);
+  // 나누거나 이은 자리의 앞 낱말 순번 — 그 뒤 낱말만 한 칸씩 밀거나 당긴다
+  const left = d.cuts.filter((c) => c < pos).length;
+  const at: Record<number, number> = {};
+  for (const [piece, w] of Object.entries(d.at)) at[Number(piece)] = w > left ? w + (on ? -1 : 1) : w;
+  return { ...d, cuts, at };
+}
+
+/** 조각을 낱말에 넣는다. word 가 null 이면 남은 조각으로 뺀다. 조각 하나는 한 낱말에만 든다. */
+export function alignPlace(d: AlignDraft, piece: number, word: number | null): AlignDraft {
+  const at = { ...d.at };
+  if (word == null) delete at[piece];
+  else at[piece] = word;
+  return { ...d, at };
+}
+
+/** 저장할 모양 — 낱말 순서대로, 조각은 오름차순. */
+export function alignPartsOf(d: AlignDraft): CandAlignPart[] {
+  return alignWords(d).map((surface, i) => ({
+    surface,
+    at: Object.keys(d.at).map(Number).filter((n) => d.at[n] === i).sort((a, b) => a - b),
+  }));
+}
+
+/** 기존 컬럼명 조각 — `_` 로 나눈 빈 아닌 조각(서버 자리 번호와 같은 순번). */
+export function columnPartList(columnName: string): string[] {
+  return columnName.split("_").filter((p) => p !== "");
+}
+
+/** 근거 행 표지 — 직접 맞춤·자리 불확실·자동 맞춤. 단서가 없으면 null. */
+export function evidenceMark(row: Pick<EvidenceRow, "aligned" | "hintKind">): { label: string; tone: "primary" | "warning" | "neutral" } | null {
+  if (row.aligned) return { label: "직접 맞춤 ✎", tone: "primary" };
+  if (row.hintKind === "LEFTOVER") return { label: "자리 불확실", tone: "warning" };
+  return row.hintKind ? { label: "자동 맞춤", tone: "neutral" } : null;
+}
+
+/** 직접 맞추기 저장 알림. */
+export function alignDoneMessage(word: string, r: CandAlignResult, cleared: boolean): string {
+  const n = (r.changed ?? 0).toLocaleString();
+  const head = cleared ? `직접 맞춤 ${n}행을 지우고 자동으로 다시 맞췄습니다.` : `직접 맞춤을 ${n}행에 저장했습니다.`;
+  const born = (r.newCands ?? 0) > 0 ? ` 새 용어 대상 ${(r.newCands ?? 0).toLocaleString()}건.` : "";
+  return `${head}${born}${r.left === 0 ? ` 「${word}」에 걸린 행이 없습니다. [삭제]로 정리하세요.` : ""}`;
+}
+
+/** [재분해 n] 단추 글. */
+export function resplitLabel(n: number): string {
+  return n > 0 ? `재분해 ${n.toLocaleString()}` : "재분해";
+}
+
+/** 유추 시작 알림 — 넣은 수, 뺀 수, 다시 분해하니 걸린 행이 없어진 낱말(5개까지). */
+export function inferStartMessage(r: InferStartResult): { message: string; started: boolean } {
+  const skipped = r.skipped ?? 0;
+  const cleared = r.cleared ?? [];
+  const skipNote = skipped > 0 ? ` 유추할 수 없는 상태라 뺀 대상 ${skipped.toLocaleString()}건.` : "";
+  const more = cleared.length > 5 ? ` 외 ${(cleared.length - 5).toLocaleString()}건` : "";
+  const clearNote = cleared.length > 0 ? ` 다시 분해하니 걸린 행이 없어 뺀 낱말: ${cleared.slice(0, 5).map((w) => `「${w}」`).join(", ")}${more}.` : "";
+  if (r.queued === 0) return { message: `유추할 대상이 없습니다.${skipNote}${clearNote}`, started: false };
+  return { message: `유추를 시작했습니다.${typeof r.queued === "number" ? ` 대상 ${r.queued.toLocaleString()}건.` : ""}${skipNote}${clearNote}`, started: true };
 }
 
 /** 신뢰도 표지 — H·M·L → 상·중·하와 색. 없으면 null. */

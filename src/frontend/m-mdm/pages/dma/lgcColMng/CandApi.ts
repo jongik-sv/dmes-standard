@@ -10,6 +10,8 @@ import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
 import { SERVICE_ID } from "./api";
 import { normalizeCandRow, normalizeCandView } from "./CandHelpers";
 import type {
+  CandAlignPart,
+  CandAlignResult,
   CandCollectResult,
   CandDeleteResult,
   CandFixPayload,
@@ -56,6 +58,11 @@ export function candSave(candId: number, fix: CandFixPayload, accept = false): P
 export function candOldAbbr(candIds: number[], oldAbbr: string | null): Promise<{ changed?: number; skipped?: number; oldAbbr?: string | null }> {
   const v = oldAbbr?.trim().toUpperCase() ?? "";
   return call("candHint", { candIds, target: "oldAbbr", oldAbbr: v === "" ? null : v });
+}
+
+/** 직접 맞추기 저장(2026-12-23) — 행의 설명 낱말마다 기존 컬럼명 조각을 정한다. 빈 목록이면 지우고 자동으로 돌아간다. sameRows 면 컬럼명·설명이 같은 행 모두. */
+export function candAlign(candId: number, lgcColIds: readonly number[], parts: readonly CandAlignPart[], sameRows: boolean): Promise<CandAlignResult> {
+  return call("candHint", { candId, target: "align", lgcColIds: [...lgcColIds], align: parts.map((p) => ({ surface: p.surface, at: [...p.at] })), sameRows });
 }
 
 /** 사람 힌트 저장(B-110) — 다음 유추에 넣는다. 빈 글이면 지운다. */

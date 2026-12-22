@@ -286,4 +286,30 @@ class LgcCandCluesTest {
         assertEquals(true, LgcCandClues.tokensOf("{\"tokens\":[{\"seq\":1,\"surface\":\"7\",\"numeric\":true}]}").get(0).numeric());
         assertEquals(List.of(), LgcTermCandStore.packedTokens(null));
     }
+
+    @Test
+    void 직접_맞춘_행은_사람이_넣은_조각이_단서고_자동_단서보다_앞선다() {
+        List<Tok> toks = List.of(u(1, "엠보싱"), u(2, "무늬"), k(3, "코드", "CD"));
+        List<LgcAlign.Part> align = LgcAlign.parse("[{\"s\":\"엠보싱\",\"at\":[]},{\"s\":\"무늬\",\"at\":[0]},{\"s\":\"코드\",\"at\":[1]}]");
+        Row manual = new Row("EBS_CD", "엠보싱 무늬코드", 2, toks, 1, align);
+        assertEquals(HintKind.MANUAL, LgcCandClues.clue(manual, "무늬", null).kind());
+        assertEquals("EBS", LgcCandClues.clue(manual, "무늬", null).abbr());
+        assertNull(LgcCandClues.clue(manual, "엠보싱", null).kind(), "약어 없음이면 단서 없음");
+        assertEquals("EBS", LgcCandClues.clue(manual, "엠보싱무늬", null).abbr(), "이어서 낱말이 되면 조각을 모은다");
+        List<Row> rows = List.of(new Row("PTRN", "무늬", 1, List.of(u(1, "무늬")), 9), manual);
+        assertEquals(List.of("EBS", "PTRN"), LgcCandClues.abbrHints(rows, "무늬", null, 5).stream().map(LgcCandClues.AbbrHint::abbr).toList());
+        // 설명을 고쳐 낱말을 이은 글이 달라지면 쓰지 않는다
+        assertNull(new Row("EBS_CD", "무늬코드", 1, toks, 1, align).align());
+        assertNull(LgcAlign.parse("깨짐"));
+    }
+
+    @Test
+    void 맞추기_처음_모습은_분해가_빠뜨린_글자도_넣어_이으면_설명과_같다() {
+        Row r = new Row("BOTTOM_LEAK", "차량 하부누유", 0, List.of(k(1, "하부", "BOT"), u(2, "누유")), 1);
+        List<LgcCandClues.AlignPart> parts = LgcCandClues.alignParts(r, java.util.Map.of());
+        assertEquals(List.of("차량", "하부", "누유"), parts.stream().map(LgcCandClues.AlignPart::surface).toList());
+        assertEquals("BOT", parts.get(1).abbr());
+        long placed = parts.stream().flatMap(p -> p.at().stream()).count();
+        assertEquals(placed, parts.stream().flatMap(p -> p.at().stream()).distinct().count(), "조각 하나는 한 낱말에만");
+    }
 }

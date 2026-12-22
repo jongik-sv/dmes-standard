@@ -21,6 +21,11 @@ public class LgcColBatchRequest {
     private List<String> columnNames;
     /** split 만 — 체크한 기존 컬럼 ID(LGC_COL_ID). */
     private List<Long> lgcColIds;
+    /**
+     * split 만(2026-12-23, [근거 다시 계산]) — 용어 대상 ID. 오면 그 대상에 걸린 행과 다듬은 설명에 그 낱말이 든 행을 다시 분해한다. 위 두 칸과
+     * 합친다.
+     */
+    private List<Long> candIds;
     /** split 만 — 쓰지 않고 다시 분해할 행 수만 센다(전체 실행 확인 창 {@code targetRows}). */
     private Boolean dryRun;
 
@@ -28,11 +33,13 @@ public class LgcColBatchRequest {
     public Boolean getRestart() { return restart; }
     public List<String> getColumnNames() { return columnNames; }
     public List<Long> getLgcColIds() { return lgcColIds; }
+    public List<Long> getCandIds() { return candIds; }
     public Boolean getDryRun() { return dryRun; }
 
     public void setChunkSize(Integer v) { this.chunkSize = v; }
     public void setRestart(Boolean v) { this.restart = v; }
     public void setColumnNames(List<String> v) { this.columnNames = v; }
     public void setLgcColIds(List<Long> v) { this.lgcColIds = v; }
+    public void setCandIds(List<Long> v) { this.candIds = v; }
     public void setDryRun(Boolean v) { this.dryRun = v; }
 }

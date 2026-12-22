@@ -449,6 +449,18 @@ flowchart TD
 - 낱말 바꾸기 값 옮기기(`carryFrom`)도 `OLD_ABBR` 를 옮깁니다(옛 값 우선).
 - 끝말 조각 빼기(`LgcCandClues.elided`)는 낱말이 주인 용어명으로 시작·끝나면 빼지 않습니다(「개수」 ⊃ 「수」 → `CNT` 유지).
 
+### 재분해·직접 맞추기
+
+- 재분해: `split {candIds}`(2026-12-23, 표준 관리자). 대상에 걸린 행(`LgcCandCollector.evidenceRows`)만 지금 용어 사전으로 다시 분해합니다. 이 호출은 빈 대상을 정리하지 않습니다(보던 대상 유지).
+- 유추 전 재분해: `inferStart` 는 대상에 걸린 행을 먼저 다시 분해합니다(`LgcTermCandService.inferStart`). 걸린 행이 없어진 낱말은 줄에 넣지 않고 `cleared` 로 반환합니다.
+- 직접 맞추기 저장: `candHint {candId, target: "align", lgcColIds[], align: [{surface, at[]}], sameRows}`. 응답 `{changed, resplit, newCands, left}`. 권한은 힌트와 같습니다(담당자 가능).
+- `at` = 기존 컬럼명을 `_` 로 나눈 빈 아닌 조각 순번(0부터). `align` 이 빈 목록이면 직접 맞춤을 삭제합니다. `sameRows` 면 컬럼명·다듬은 설명이 같은 행 모두에 저장합니다.
+- 검사(`LgcAlign.problem`, `MDM021`): 낱말을 이은 글 ≠ 다듬은 설명(빈칸 제외), 없는 조각 순번, 두 낱말에 겹친 조각, 4,000바이트 초과.
+- 저장 위치: `TB_MDM_LGC_COL.MANUAL_ALIGN`(mdm V30, JSON `[{"s":"무늬","at":[0]}]`). 다듬은 설명이 바뀌어 이은 글이 달라지면 값은 남지만 사용하지 않습니다.
+- 분해: 직접 맞춘 행은 나눈 낱말마다 따로 용어를 대조하고 결과를 잇습니다(`LgcColMngService.composeRow`, `LgcSplitResult.join`). 같은 설명이라도 맞춤이 다르면 따로 분해합니다.
+- 단서: 직접 맞춘 행은 자리 맞춤을 계산하지 않고 저장한 조각을 사용합니다(`LgcCandClues.manualClue`, 종류 `MANUAL`). `candView.abbrHints`·유추 약어 단서에서 맨 앞입니다. 대상에 저장한 `OLD_ABBR` 가 있으면 그 값이 더 앞입니다.
+- 화면 처음 값: `candView.sourceGroups[].parts`(`LgcCandClues.alignParts`)·`aligned`·`tables[].lgcColId`. 화면 부품은 `CandAlign.tsx`, 나누기·잇기·넣기 규칙은 `CandHelpers.ts` 의 `align*` 함수입니다.
+
 ### 합치기 취소
 
 - `wordCut {word, undo: true, dryRun}`(`LgcTermCandService.wordUncut`, 2026-12-22). 권한은 `wordCut` 과 같습니다(확인 저장, 담당자도).

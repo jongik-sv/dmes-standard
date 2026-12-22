@@ -143,6 +143,10 @@ public class MdmLgcCol extends CactusAuditEntity {
     @Column(name = "REG_PHYS", length = 50)
     private String regPhys;
 
+    /** 직접 맞춤(사람) — 설명 낱말 나누기와 낱말별 컬럼명 조각 자리(JSON). 없으면 NULL(자동). */
+    @Column(name = "MANUAL_ALIGN", length = 4000)
+    private String manualAlign;
+
     protected MdmLgcCol() {
         // JPA 기본 생성자
     }
@@ -219,4 +223,6 @@ public class MdmLgcCol extends CactusAuditEntity {
     public void setRegTgtBy(String v) { this.regTgtBy = v; }
     public void setRegLogical(String v) { this.regLogical = v; }
     public void setRegPhys(String v) { this.regPhys = v; }
+    public String getManualAlign() { return manualAlign; }
+    public void setManualAlign(String v) { this.manualAlign = v; }
 }

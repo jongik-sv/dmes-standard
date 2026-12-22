@@ -249,6 +249,100 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))).path("rows").size());
     }
 
+    @Test
+    void C2e_용어를_나중에_등록하면_근거_다시_계산으로_옛_약어가_바로잡히고_보던_대상은_남는다() throws Exception {
+        load(row("A", "TB_A", "BOTTOM_LEAK", "하부누유"));
+        long whole = candIdOf("하부누유");
+        insertTerm("하부", "BOT");
+        ObjectNode p = json.createObjectNode();
+        p.putArray("candIds").add(whole);
+        assertFalse(post("split", STEWARD, p).path("meta").path("success").asBoolean(true), "표준 관리자만");
+        JsonNode r = result(post("split", STD_ADMIN, p));
+        assertEquals(1, r.path("processed").asInt(), r.toString());
+        assertEquals(0, r.path("orphansRemoved").asInt());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", Integer.class, whole), "보던 대상은 남는다");
+        JsonNode leak = rowOf(result(post("candSearch", STEWARD, json.createObjectNode())), "누유");
+        assertEquals("LEAK", leak.path("abbrHint").asText(), leak.toString());
+        assertEquals("ALIGNED", leak.path("abbrHintKind").asText());
+    }
+
+    @Test
+    void C2f_직접_맞추기는_같은_행_모두에_저장되고_다시_분해해도_남으며_지우면_자동으로_돌아간다() throws Exception {
+        insertTerm("코드", "CD");
+        load(row("A", "TB_A", "EBS_CD", "엠보싱무늬코드"), row("A", "TB_B", "EBS_CD", "엠보싱무늬코드"), row("A", "TB_C", "EBS_CD2", "엠보싱무늬코드"));
+        long whole = candIdOf("엠보싱무늬");
+        JsonNode g0 = groupOf(whole, "EBS_CD");
+        assertFalse(g0.path("aligned").asBoolean(true));
+        assertEquals("엠보싱무늬", g0.path("parts").get(0).path("surface").asText(), g0.toString());
+        assertEquals("CD", g0.path("parts").get(1).path("abbr").asText());
+        assertEquals("[1]", g0.path("parts").get(1).path("at").toString());
+        long rowId = g0.path("tables").get(0).path("lgcColId").asLong();
+
+        // 이은 글이 설명과 다르거나, 조각이 겹치거나, 없는 조각이면 막는다
+        for (String bad : new String[] {"[{\"surface\":\"무늬\",\"at\":[0]}]",
+                "[{\"surface\":\"엠보싱\",\"at\":[0]},{\"surface\":\"무늬\",\"at\":[0]},{\"surface\":\"코드\",\"at\":[1]}]",
+                "[{\"surface\":\"엠보싱무늬코드\",\"at\":[5]}]"}) {
+            JsonNode b = post("candHint", STEWARD, align(whole, rowId, true, bad));
+            assertFalse(b.path("meta").path("success").asBoolean(true), b.toString());
+        }
+
+        String parts = "[{\"surface\":\"엠보싱\",\"at\":[]},{\"surface\":\"무늬\",\"at\":[0]},{\"surface\":\"코드\",\"at\":[1]}]";
+        JsonNode saved = result(post("candHint", STEWARD, align(whole, rowId, true, parts)));
+        assertEquals(2, saved.path("changed").asInt(), saved.toString());
+        assertEquals(1, saved.path("left").asInt(), "컬럼명이 다른 EBS_CD2 행은 그대로");
+        long word = candIdOf("무늬");
+        checkManual(word, 2);
+        // 전체 다시 분해·고른 대상 다시 계산 뒤에도 남는다
+        for (int i = 0; i < 5; i++) {
+            if (result(post("split", STD_ADMIN, json.createObjectNode().put("restart", i == 0))).path("done").asBoolean(false)) {
+                break;
+            }
+        }
+        checkManual(word, 2);
+        ObjectNode p = json.createObjectNode();
+        p.putArray("candIds").add(word);
+        result(post("split", STD_ADMIN, p));
+        checkManual(word, 2);
+
+        // 이 행만 지우기 — 그 행만 자동으로 돌아간다
+        assertEquals(1, result(post("candHint", STEWARD, align(word, rowId, false, "[]"))).path("changed").asInt());
+        checkManual(word, 1);
+        // 설명을 고치면 직접 맞춤은 쓰지 않는다
+        jdbc.update("UPDATE TB_MDM_LGC_COL SET CLEAN_CMT = '무늬 코드'");
+        result(post("split", STD_ADMIN, p));
+        assertFalse(groupOf(word, "EBS_CD").path("aligned").asBoolean(true));
+    }
+
+    private void checkManual(long candId, int rows) throws Exception {
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", candId)));
+        JsonNode h = view.path("abbrHints").get(0);
+        assertEquals("EBS", h.path("abbr").asText(), view.path("abbrHints").toString());
+        assertEquals("MANUAL", h.path("kind").asText());
+        assertEquals(rows, h.path("rows").asInt());
+        JsonNode g = groupOf(candId, "EBS_CD");
+        assertTrue(g.path("aligned").asBoolean(false), g.toString());
+        assertEquals("[0]", g.path("hintAt").toString());
+        assertEquals("엠보싱", g.path("parts").get(0).path("surface").asText());
+        JsonNode row = rowOf(result(post("candSearch", STEWARD, json.createObjectNode())), "무늬");
+        assertEquals("MANUAL", row.path("abbrHintKind").asText(), row.toString());
+    }
+
+    private JsonNode groupOf(long candId, String columnName) throws Exception {
+        for (JsonNode g : result(post("candView", STEWARD, json.createObjectNode().put("candId", candId))).path("sourceGroups")) {
+            if (columnName.equals(g.path("columnName").asText())) {
+                return g;
+            }
+        }
+        throw new AssertionError("근거 묶음 없음: " + columnName);
+    }
+
+    private ObjectNode align(long candId, long rowId, boolean same, String parts) throws Exception {
+        ObjectNode p = json.createObjectNode().put("candId", candId).put("target", "align").put("sameRows", same);
+        p.putArray("lgcColIds").add(rowId);
+        p.set("align", json.readTree(parts));
+        return p;
+    }
+
     private static JsonNode rowOf(JsonNode list, String word) {
         for (JsonNode r : list.path("rows")) {
             if (word.equals(r.path("word").asText())) {

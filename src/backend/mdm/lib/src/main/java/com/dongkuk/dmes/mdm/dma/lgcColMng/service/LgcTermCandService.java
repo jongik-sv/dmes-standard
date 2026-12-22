@@ -81,6 +81,7 @@ public class LgcTermCandService {
 
     private final LgcTermCandStore store;
     private final LgcCandCollector collector;
+    private final LgcColWriter writer;
     private final TermMngService termMngService;
     private final MdmTermRepository termRepository;
     private final LgcTokenSimilarity tokenSimilarity;
@@ -88,11 +89,12 @@ public class LgcTermCandService {
     private final MdmStdAdminGuard guard;
     private final TransactionTemplate itemTx;
 
-    public LgcTermCandService(LgcTermCandStore store, LgcCandCollector collector, TermMngService termMngService,
+    public LgcTermCandService(LgcTermCandStore store, LgcCandCollector collector, LgcColWriter writer, TermMngService termMngService,
                               MdmTermRepository termRepository, LgcTokenSimilarity tokenSimilarity, LgcInferService inferService,
                               MdmStdAdminGuard guard, PlatformTransactionManager transactionManager) {
         this.store = store;
         this.collector = collector;
+        this.writer = writer;
         this.termMngService = termMngService;
         this.termRepository = termRepository;
         this.tokenSimilarity = tokenSimilarity;
@@ -303,7 +305,8 @@ public class LgcTermCandService {
         c.put("inferErr", cand.inferErr());
         c.put("memo", cand.memo());
         c.put("hint", cand.hint());
-        c.put("oldAbbr", store.oldAbbrOf(cand.candId()));
+        String manualAbbr = store.oldAbbrOf(cand.candId());
+        c.put("oldAbbr", manualAbbr);
         // 사람이 합치거나 자른 낱말 — 화면 [합치기 취소] 를 켠다(2026-12-22)
         c.put("manual", store.isManual(cand.candId()));
         if (cand.termId() != null) {
@@ -320,11 +323,12 @@ public class LgcTermCandService {
         String wAbbr = c.get("termAbbr") instanceof String a && !a.isBlank() ? a : wordAbbr(cand.word(), null, dict, Map.of());
         List<LgcCandClues.Row> clues = store.clueRows(List.of(cand.candId()), CLUE_GROUP_LIMIT).getOrDefault(cand.candId(), List.of());
         Map<String, java.util.Set<String>> owners = LgcCandClues.abbrOwners(dict);
-        out.put("abbrHints", LgcCandClues.abbrHints(clues, cand.word(), wAbbr, LgcCandClues.MAX_HINTS, owners).stream()
+        out.put("abbrHints", LgcCandClues.withManual(LgcCandClues.abbrHints(clues, cand.word(), wAbbr, LgcCandClues.MAX_HINTS, owners), clues,
+                manualAbbr).stream()
                 .map(LgcCandClues.AbbrHint::toMap).toList());
         out.put("wordContext", LgcCandClues.context(clues, cand.word()));
-        out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word(), wAbbr,
-                owners));
+        out.put("sourceGroups", markManual(withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word(),
+                wAbbr, owners), manualAbbr));
         out.putAll(store.sourceCounts(cand.candId()));
         List<LgcCandRules.Peer> peers = store.confirmedPeers();
         Map<String, Object> kure = kure(cand.word(), cand.candId(), peers);
@@ -358,17 +362,33 @@ public class LgcTermCandService {
             Map<String, java.util.Set<String>> owners) {
         Map<String, LgcCandClues.Row> byKey = new HashMap<>();
         for (LgcCandClues.Row r : clues) {
-            byKey.putIfAbsent(r.columnName() + "\u0000" + r.desc(), r);
+            byKey.putIfAbsent(LgcTermCandStore.clueKey(r.columnName(), r.desc(), r.align()), r);
         }
         for (Map<String, Object> g : groups) {
             String col = (String) g.get("columnName");
             String cmt = (String) g.get("comment");
-            LgcCandClues.Row r = byKey.get(col + "\u0000" + cmt);
+            Object key = g.remove("groupKey");
+            LgcCandClues.Row r = byKey.get(key == null ? LgcTermCandStore.clueKey(col, cmt, null) : key.toString());
             int[] at = r == null ? LgcCandClues.wordSpan(cmt, List.of(), 0, word) : LgcCandClues.wordSpan(cmt, r.tokens(), r.wordSeq(), word);
             g.put("wordAt", at == null ? null : List.of(at[0], at[1]));
             LgcCandClues.RowClue rc = r == null ? null : LgcCandClues.clue(r, word, wordAbbr, owners);
             g.put("hintAt", rc == null ? List.of() : rc.at());
             g.put("hintKind", rc == null || rc.kind() == null ? null : rc.kind().name());
+            // 직접 맞추기 창(2026-12-23) — 낱말마다 조각 자리, 사람이 맞춘 묶음인가
+            g.put("parts", r == null ? List.of() : LgcCandClues.alignParts(r, owners).stream().map(LgcCandClues.AlignPart::toMap).toList());
+            g.put("aligned", r != null && r.align() != null);
+        }
+        return groups;
+    }
+
+    /** 사람이 정한 옛 약어가 컬럼명에 있는 묶음은 그 조각을 낱말 자리로 표시한다({@code hintKind = MANUAL}, 2026-12-23). */
+    static List<Map<String, Object>> markManual(List<Map<String, Object>> groups, String manualAbbr) {
+        for (Map<String, Object> g : groups) {
+            List<Integer> at = LgcCandClues.manualAt((String) g.get("columnName"), manualAbbr);
+            if (!at.isEmpty() && !Boolean.TRUE.equals(g.get("aligned"))) { // 그 행을 직접 맞춘 값이 낱말 전체 옛 약어보다 앞선다
+                g.put("hintAt", at);
+                g.put("hintKind", LgcCandClues.HintKind.MANUAL.name());
+            }
         }
         return groups;
     }
@@ -1089,12 +1109,65 @@ public class LgcTermCandService {
             out.put("oldAbbr", v);
             return out;
         }
+        if ("align".equals(request.getTarget())) {
+            return saveAlign(ids.get(0), request);
+        }
         String hint = LgcInferService.hintOf(request.getHint());
         int n = store.saveHint(ids, hint);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("changed", n);
         out.put("skipped", ids.size() - n);
         out.put("hint", hint);
+        return out;
+    }
+
+    /**
+     * 직접 맞추기(2026-12-23, {@code candHint} {@code target=align}) — 근거 한 행의 설명을 사람이 낱말로 나누고 낱말마다 컬럼명 조각을 정한다
+     * ({@code align = [{surface, at}]}). {@code sameRows} 면 컬럼명과 설명이 같은 행 모두, 아니면 고른 행만 바꾼다. {@code align} 이 비면 지워 자동으로
+     * 돌아간다. 저장한 행은 바로 다시 분해하고 다시 잇는다 — 새 낱말은 용어 대상이 된다. 용어 대상 상태(등록 끝 포함)와 등록된 용어의 약어는
+     * 바꾸지 않는다. 옛 낱말 대상은 걸린 행이 없어져도 지우지 않는다({@code left} = 이 대상에 남은 행).
+     */
+    private Map<String, Object> saveAlign(long candId, LgcCandRequest request) {
+        List<Long> picked = request.getLgcColIds() == null ? List.of()
+                : request.getLgcColIds().stream().filter(java.util.Objects::nonNull).distinct().toList();
+        List<LgcColWriter.EditTarget> rows = picked.isEmpty() ? List.of() : writer.editTargets(picked);
+        if (rows.isEmpty()) {
+            throw invalid("직접 맞출 기존 컬럼 행을 고르세요");
+        }
+        LgcColWriter.EditTarget base = rows.get(0);
+        if (base.cleanCmt() == null) {
+            throw invalid("다듬은 설명이 없는 행은 직접 맞출 수 없습니다: " + base.columnName());
+        }
+        if (rows.stream().anyMatch(r -> !base.columnName().equals(r.columnName()) || !base.cleanCmt().equals(r.cleanCmt()))) {
+            throw invalid("컬럼명과 설명이 같은 행만 함께 맞출 수 있습니다");
+        }
+        String json = null;
+        if (request.getAlign() != null && !request.getAlign().isEmpty()) {
+            List<LgcAlign.Part> parts = new ArrayList<>();
+            for (Map<String, Object> m : request.getAlign()) {
+                List<Integer> at = m.get("at") instanceof List<?> l
+                        ? l.stream().filter(Number.class::isInstance).map(n -> ((Number) n).intValue()).toList() : List.of();
+                parts.add(new LgcAlign.Part(m.get("surface") == null ? "" : m.get("surface").toString().trim(), at));
+            }
+            String problem = LgcAlign.problem(parts, base.cleanCmt(), base.columnName());
+            if (problem != null) {
+                throw invalid(problem + ": " + base.columnName() + " 「" + base.cleanCmt() + "」");
+            }
+            json = LgcAlign.toJson(parts);
+            if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > LgcAlign.MAX_BYTES) {
+                throw invalid("설명이 너무 길어 직접 맞춤을 저장할 수 없습니다");
+            }
+        }
+        List<Long> target = Boolean.TRUE.equals(request.getSameRows()) ? writer.sameRowIds(base.columnName(), base.cleanCmt())
+                : rows.stream().map(LgcColWriter.EditTarget::lgcColId).toList();
+        int n = writer.saveManualAlign(target, json);
+        LgcCandCollector.Resplit r = collector.resplit(target);
+        log.info("[lgcColMng] align — cand={} column={} rows={} clear={} newCands={}", candId, base.columnName(), n, json == null, r.newCands());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("changed", n);
+        out.put("resplit", r.rows());
+        out.put("newCands", r.newCands());
+        out.put("left", store.activeLinkCount(candId));
         return out;
     }
 
@@ -1801,10 +1874,41 @@ public class LgcTermCandService {
 
     // ── action: inferStart·inferStatus·inferStop ──────────────────────
 
-    /** 유추 시작 — {@link LgcInferService#start} 로 넘긴다(표준 관리자, LLM 꺼짐이면 막음). */
+    /**
+     * 유추 시작 — {@link LgcInferService#start} 로 넘긴다(표준 관리자, LLM 꺼짐이면 막음). 넘기기 전에 대상에 걸린 행을 지금 사전으로 다시 분해해
+     * 근거를 새로 한다(2026-12-23, {@link LgcCandCollector#refreshLinked}) — 나중에 등록된 용어가 근거에 빠져 엉뚱한 조각을 약어 단서로 주지
+     * 않게. 작업자가 새 근거를 읽도록 따로 확정한 뒤 시작한다. 다시 분해하니 걸린 행이 없어진 대상은 유추하지 않고 {@code cleared}(낱말)로 알린다.
+     */
     public Map<String, Object> inferStart(LgcInferStartRequest request) {
         guard.requireStdAdmin();
-        return inferService.start(request);
+        if (request == null || !Boolean.TRUE.equals(inferService.status().get("enabled"))) {
+            return inferService.start(request); // 막는 오류는 시작이 낸다
+        }
+        boolean all = Boolean.TRUE.equals(request.getAll());
+        List<Long> ids = all ? store.newCandIds() : LgcCandRules.longs(request.getCandIds());
+        if (ids.isEmpty()) {
+            return inferService.start(request);
+        }
+        List<String> cleared = itemTx.execute(st -> {
+            List<Long> gone = collector.refreshLinked(ids);
+            List<String> words = gone.stream().map(store::find).flatMap(java.util.Optional::stream).map(LgcTermCandStore.Cand::word).toList();
+            if (all) {
+                collector.deleteOrphans();
+            } else {
+                request.setCandIds(ids.stream().filter(id -> !gone.contains(id)).toList());
+            }
+            return words;
+        });
+        Map<String, Object> out;
+        if (!all && request.getCandIds().isEmpty()) {
+            out = new LinkedHashMap<>();
+            out.put("queued", 0);
+            out.put("skipped", 0);
+        } else {
+            out = new LinkedHashMap<>(inferService.start(request));
+        }
+        out.put("cleared", cleared);
+        return out;
     }
 
     /** 유추 진행 — {@link LgcInferService#status}. 읽기라 담당자도 본다. */

@@ -131,9 +131,7 @@ public class LgcCandCollector {
         int split = 0;
         List<LgcColWriter.EditTarget> targets = writer.editTargets(lgcColIds);
         for (LgcColWriter.EditTarget t : targets) {
-            String key = t.cleanCmt() != null ? "D:" + t.cleanCmt() : "N:" + t.columnName();
-            LgcSplitResult r = cache.computeIfAbsent(key, k -> LgcColMngService.compose(composer, t.cleanCmt(), t.columnName(), drop, splits,
-                    extras));
+            LgcSplitResult r = cache.computeIfAbsent(t.splitKey(), k -> LgcColMngService.composeRow(composer, t, drop, splits, extras));
             writer.applySplitToRow(t.lgcColId(), r, LgcTermCandService.toJson(r.json()));
             if (r.placeholder()) {
                 termWait++;
@@ -143,6 +141,27 @@ public class LgcCandCollector {
         }
         Collected c = relink(targets.stream().map(LgcColWriter.EditTarget::lgcColId).toList(), composer);
         return new Resplit(targets.size(), termWait, split, c.newCands());
+    }
+
+    /**
+     * 용어 대상의 근거 행(2026-12-23, [근거 다시 계산]) — 걸린 행과 다듬은 설명에 그 낱말이 든 행. 용어가 나중에 등록돼 옛 분해가 남은 행을 다시
+     * 분해할 때 쓴다(「하부」 등록 전 「하부누유」 → 누유 근거가 BOTTOM).
+     */
+    public List<Long> evidenceRows(List<Long> candIds) {
+        Set<Long> rows = new LinkedHashSet<>(store.splittableLinkedRowIds(candIds));
+        candIds.forEach(id -> store.find(id).ifPresent(c -> rows.addAll(store.wordCutRowIds(c.word()))));
+        return List.copyOf(rows);
+    }
+
+    /**
+     * 유추 전 근거 새로 하기(2026-12-23) — 대상에 걸린 행을 지금 사전으로 다시 분해한다. 걸린 행이 있던 대상인데 다시 분해한 뒤 하나도 안 남으면
+     * (낱말이 이미 등록 용어로 풀림) 그 대상 ID 를 돌려준다.
+     */
+    public List<Long> refreshLinked(List<Long> candIds) {
+        List<Long> had = store.candsWithLinks(candIds);
+        resplit(store.splittableLinkedRowIds(candIds));
+        Set<Long> left = new java.util.HashSet<>(store.candsWithLinks(had));
+        return had.stream().filter(id -> !left.contains(id)).toList();
     }
 
     /**
