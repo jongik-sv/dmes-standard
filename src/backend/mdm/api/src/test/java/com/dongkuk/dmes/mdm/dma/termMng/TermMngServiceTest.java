@@ -123,6 +123,41 @@ class TermMngServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void 조회한_뒤_바뀌거나_지워진_용어는_옛_지문으로_저장하지_못한다() {
+        Long id = service.save(req("수", 1, "세는 값")).getTermId();
+        String opened = service.search(new TermSearchRequest()).getList().get(0).getRev();
+        TermSaveRequest alias = new TermSaveRequest();
+        alias.setAliasOf(id);
+        alias.setTermName("갯수");
+        service.save(alias);
+
+        TermSaveRequest stale = req("수", 1, "고친 정의");
+        stale.setTermId(id);
+        stale.setBaseRev(opened);
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.save(stale));
+        assertTrue(ex.getMessage().contains("변경되거나 삭제"), ex.getMessage());
+        TermRow kept = service.search(new TermSearchRequest()).getList().get(0);
+        assertEquals(List.of("갯수"), kept.getAliases());
+
+        stale.setBaseRev(kept.getRev());
+        stale.setAliases("갯수,개수");
+        service.save(stale);
+        TermRow saved = service.search(new TermSearchRequest()).getList().get(0);
+        assertEquals(List.of("갯수", "개수"), saved.getAliases());
+
+        // 지문이 없는 저장(용어 대상 등록)은 비교하지 않는다
+        stale.setBaseRev(null);
+        service.save(stale);
+
+        TermDeleteRequest del = new TermDeleteRequest();
+        del.setTermId(id);
+        service.delete(del);
+        stale.setBaseRev(saved.getRev());
+        assertThrows(BusinessException.class, () -> service.save(stale));
+        assertEquals(0, service.search(new TermSearchRequest()).getTotalCount());
+    }
+
+    @Test
     void 저장_응답에는_전체_용어_목록을_싣지_않는다() throws Exception {
         service.save(req("코일", 1, "코일 정의"));
         TermSaveResult saved = service.save(req("두께", 1, "두께 정의"));

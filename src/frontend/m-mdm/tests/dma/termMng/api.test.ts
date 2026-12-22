@@ -45,6 +45,14 @@ describe("termMng — 화면별 차이", () => {
     expect(calls[1].body.params?.impactConfirmed).toBe(true);
   });
 
+  it("saveTerm 은 고치는 용어면 조회한 때의 지문(rev)을 baseRev 로 보내고, 새 용어면 보내지 않는다", async () => {
+    const calls = stubOasis(SUCCESS_ENVELOPE);
+    await saveTerm({ ...emptyTermForm(), termId: 7, termName: "수", rev: "r1" });
+    expect(calls[0].body.params?.baseRev).toBe("r1");
+    await saveTerm({ ...emptyTermForm(), termName: "수", rev: "r1" });
+    expect(calls[1].body.params).not.toHaveProperty("baseRev");
+  });
+
   it("recommend 는 합성어 확인을 주면 withCompound·engAbbr·partIds 를 싣는다", async () => {
     const calls = stubOasis(SUCCESS_ENVELOPE);
     await recommend(7, "고객사", "", undefined, undefined, { engAbbr: "CUS_CMP", partIds: "" });

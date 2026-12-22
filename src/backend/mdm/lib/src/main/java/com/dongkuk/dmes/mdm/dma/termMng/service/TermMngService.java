@@ -1,5 +1,9 @@
 package com.dongkuk.dmes.mdm.dma.termMng.service;
 
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import com.dongkuk.dmes.mdm.common.support.MdmErrors;
+import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
 import static com.dongkuk.dmes.mdm.common.support.MdmStrings.trimToNull;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
@@ -61,6 +65,9 @@ import org.springframework.stereotype.Service;
 @Service("termMngService")
 public class TermMngService {
 
+    /** 조회한 뒤 다른 화면·사용자가 바꾼 용어를 저장하려 할 때. */
+    private static final String STALE_TERM_MESSAGE =
+            "조회한 뒤 이 용어가 변경되거나 삭제되었습니다. 저장하지 않았습니다. [조회]를 다시 누른 뒤 수정하세요. 입력한 값은 사라지니 필요하면 먼저 복사하세요.";
     private static final Logger log = LoggerFactory.getLogger(TermMngService.class);
     /** JSON 목록 파싱 실패 경고 로그 앞머리. */
     private static final String LOG_LABEL = "termMng";
@@ -270,6 +277,10 @@ public class TermMngService {
         }
 
         MdmTerm existing = request.getTermId() != null ? termRepository.findById(request.getTermId()).orElse(null) : null;
+        String baseRev = trimToNull(request.getBaseRev());
+        if (request.getTermId() != null && baseRev != null && (existing == null || !baseRev.equals(revOf(existing)))) {
+            throw MdmErrors.of(MdmErrorCode.ROW_VERSION_CONFLICT, STALE_TERM_MESSAGE, List.of());
+        }
 
         // I6 — (표기, 의미 번호) 중복 저장 거부(자기 자신 제외).
         termRepository.findByTermNameAndSenseNo(termName, senseNo).ifPresent(dup -> {
@@ -847,7 +858,19 @@ public class TermMngService {
         row.setSystems(p.systems());
         row.setStdBasis(t.getStdBasis());
         row.setPartIds(CompoundTermGraph.readIds(t.getPartTermIds()));
+        row.setRev(revOf(t));
         return row;
+    }
+
+    /** 화면에서 고칠 수 있는 값의 지문. {@code VER} 는 저장마다 늘지 않아 쓰지 않는다. 재인코딩처럼 화면 값이 그대로인 변경은 지문도 그대로다. */
+    static String revOf(MdmTerm t) {
+        StringBuilder sb = new StringBuilder();
+        for (Object v : new Object[] {t.getTermName(), t.getSenseNo(), t.getDefinition(), t.getContext(), t.getEngName(), t.getEngAbbr(),
+                t.getSynonyms(), t.getAliases(), t.getSystems(), t.getStdBasis(), t.getPartTermIds()}) {
+            String s = v == null ? "" : v.toString();
+            sb.append(s.length()).append(':').append(s);
+        }
+        return UUID.nameUUIDFromBytes(sb.toString().getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     /**

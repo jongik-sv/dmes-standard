@@ -21,6 +21,8 @@ export interface TermRow {
   parts?: PartRef[];
   /** 같은 표기의 다른 용어가 있는가(동음이의어, D-172 결정 18). 옛 응답에는 없다. */
   homonym?: boolean;
+  /** 조회한 때의 값 지문 — 저장 때 되돌려 보내 그사이 바뀌었으면 서버가 거절한다. 옛 응답에는 없다. */
+  rev?: string;
 }
 
 /**
@@ -105,6 +107,8 @@ export interface TermForm {
   stdBasis: string;
   /** 구성 용어(순서 있음, D-172). 비었으면 단일어. 저장 때 ID 를 쉼표로 이어 보낸다. */
   parts: TermPart[];
+  /** 이 폼을 채운 행의 값 지문(TermRow.rev). 새 용어는 없다. */
+  rev?: string;
 }
 
 export function emptyTermForm(): TermForm {
@@ -138,6 +142,7 @@ export function termFormFromRow(row: TermRow): TermForm {
     systems: (row.systems ?? []).join(","),
     stdBasis: row.stdBasis ?? "",
     parts: row.parts ?? [],
+    rev: row.rev,
   };
 }
 

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ab33ca67161af648c182472f7bebfe16a3219f8c129c6586e1773e89521709c5 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=b227e60e914af841ef833c337c6db71a2b1f2f89de125b3df7aa11948ebd8203 -->
 # 사용자 도움말 목록
 
 ## 공통관리

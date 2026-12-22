@@ -83,6 +83,7 @@ export async function searchTerms(
 /**
  * action=save — §4 D-001~D-011. synonyms/aliases/systems 는 콤마 구분 원본 문자열 그대로 보낸다.
  * 구성 용어(D-172)는 ID 를 순서대로 쉼표로 이어 `partIds` 로 보낸다("" 면 단일어) — 있으면 서버가 약어를 구성 용어 약어로 채운다.
+ * `baseRev` 는 조회한 때의 값 지문 — 그사이 다른 화면이 이 용어를 바꿨으면 서버가 저장을 거절한다(2026-12-22).
  * `impactConfirmed` 는 약어 변경 영향 목록을 사람이 확인한 뒤 다시 보낼 때만 싣는다(결정 14).
  */
 export async function saveTerm(form: TermForm, impactConfirmed = false): Promise<TermSavePayload> {
@@ -100,6 +101,7 @@ export async function saveTerm(form: TermForm, impactConfirmed = false): Promise
     stdBasis: form.stdBasis,
     partIds: partsCsv(form.parts),
     impactConfirmed: impactConfirmed ? true : undefined,
+    baseRev: form.termId != null ? form.rev : undefined,
   });
 }
 

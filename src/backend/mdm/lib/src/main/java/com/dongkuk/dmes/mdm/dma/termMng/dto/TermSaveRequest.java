@@ -40,6 +40,11 @@ public class TermSaveRequest {
      * {@code impact} 를 돌려준다. 화면은 목록을 보인 뒤 참으로 다시 보낸다.
      */
     private Boolean impactConfirmed;
+    /**
+     * 화면이 조회한 때의 값 지문({@code TermRow.rev}). 오면 지금 값과 비교해 다르면 저장을 거절한다 — 오래 열어 둔 화면이 그사이 다른 화면에서
+     * 넣은 별칭을 지우지 않게(2026-12-22). 비우면 비교하지 않는다(용어 대상 등록처럼 서버가 방금 읽은 값으로 저장하는 경우).
+     */
+    private String baseRev;
 
     public Long getTermId() { return termId; }
     public String getTermName() { return termName; }
@@ -55,6 +60,7 @@ public class TermSaveRequest {
     public Long getAliasOf() { return aliasOf; }
     public String getPartIds() { return partIds; }
     public Boolean getImpactConfirmed() { return impactConfirmed; }
+    public String getBaseRev() { return baseRev; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setTermName(String v) { this.termName = v; }
@@ -70,4 +76,5 @@ public class TermSaveRequest {
     public void setAliasOf(Long v) { this.aliasOf = v; }
     public void setPartIds(String v) { this.partIds = v; }
     public void setImpactConfirmed(Boolean v) { this.impactConfirmed = v; }
+    public void setBaseRev(String v) { this.baseRev = v; }
 }
