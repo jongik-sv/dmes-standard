@@ -220,9 +220,9 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("MANUAL", row.path("abbrHintKind").asText());
         assertEquals("CNT", result(post("candView", STEWARD, json.createObjectNode().put("candId", cnt))).path("cand").path("oldAbbr").asText());
 
-        // 낱말 찾기 — 약어로도 찾는다: 사람 옛 약어(CNT), 걸린 기존 컬럼명 조각(WHS → 개수), 조각이 아니면 안 잡힌다(WH)
+        // 낱말 찾기 — 약어로도 찾는다: 사람 옛 약어(CNT). 같은 컬럼의 다른 조각(WHS)·조각 일부(WH)로는 안 잡힌다
         assertEquals(cnt, rowOf(result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "cnt"))), "개수").path("candId").asLong());
-        assertEquals(cnt, rowOf(result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))), "개수").path("candId").asLong());
+        assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))).path("rows").size());
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WH"))).path("rows").size());
 
         // KURE — 낱말이 별칭인 등록 용어(수 ALIASES ["개수"])는 점수와 상관없이 맨 위(같은 말)
@@ -241,6 +241,12 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         JsonNode back = rowOf(result(post("candSearch", STEWARD, json.createObjectNode())), "개수");
         assertTrue(back.path("oldAbbr").isNull(), back.toString());
         assertTrue(!"MANUAL".equals(back.path("abbrHintKind").asText()), back.toString());
+
+        // 계산한 옛 약어로도 찾는다 — 상태별 수도 같은 조건이다. 같은 컬럼의 다른 조각은 안 잡힌다
+        JsonNode byCalc = result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "CNT")));
+        assertEquals(cnt, rowOf(byCalc, "개수").path("candId").asLong());
+        assertEquals(byCalc.path("rows").size(), byCalc.path("counts").path("ALL").asInt());
+        assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))).path("rows").size());
     }
 
     private static JsonNode rowOf(JsonNode list, String word) {

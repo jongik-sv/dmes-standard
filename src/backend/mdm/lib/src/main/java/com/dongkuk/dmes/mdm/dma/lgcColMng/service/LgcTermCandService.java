@@ -188,8 +188,13 @@ public class LgcTermCandService {
         int pageSize = req.getPageSize() == null || req.getPageSize() <= 0 ? DEFAULT_PAGE_SIZE : req.getPageSize();
         int page = req.getPage() == null || req.getPage() < 1 ? 1 : req.getPage();
 
-        List<Map<String, Object>> raw = store.page(stat, keyword, (page - 1) * pageSize, pageSize);
-        TermDictionary dict = raw.isEmpty() ? null : TermDictionaryLoader.load(termRepository);
+        List<LgcTermCandStore.HintCand> hintCands = keyword == null ? List.of() : store.hintCands(keyword);
+        TermDictionary dict = hintCands.isEmpty() ? null : TermDictionaryLoader.load(termRepository);
+        List<Long> hintIds = hintMatched(hintCands, keyword, dict);
+        List<Map<String, Object>> raw = store.page(stat, keyword, hintIds, (page - 1) * pageSize, pageSize);
+        if (dict == null && !raw.isEmpty()) {
+            dict = TermDictionaryLoader.load(termRepository);
+        }
         Map<String, Long> candAbbrs = raw.isEmpty() ? Map.of() : store.openCandAbbrs();
         List<LgcCandRules.Peer> peers = raw.isEmpty() ? List.of() : store.confirmedPeers();
         // 옛 약어·주변 말 — 이 쪽 대상만 한 번에 읽는다
@@ -241,7 +246,7 @@ public class LgcTermCandService {
                     : List.of());
             rows.add(m);
         }
-        Map<String, Integer> counts = store.statCounts(keyword);
+        Map<String, Integer> counts = store.statCounts(keyword, hintIds);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("rows", rows);
         out.put("totalCount", stat == null ? counts.get("ALL") : counts.getOrDefault(stat, 0));
@@ -249,6 +254,29 @@ public class LgcTermCandService {
         out.put("pageSize", pageSize);
         out.put("counts", counts);
         out.put("progress", store.progress());
+        return out;
+    }
+
+    /**
+     * 목록 「옛 약어」(계산 값 첫째)에 찾기 글 조각이 있는 대상 ID(2026-12-22) — 컬럼명 어딘가에 조각이 있다는 것만으로 찾으면 같은 컬럼의 다른
+     * 낱말이 섞인다(CNT → L2·사용 등 93건). 목록에 보이는 값과 같은 계산({@link LgcCandClues#abbrHints})을 쓴다.
+     */
+    private List<Long> hintMatched(List<LgcTermCandStore.HintCand> cands, String keyword, TermDictionary dict) {
+        if (cands.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<LgcCandClues.Row>> clues = store.clueRows(cands.stream().map(LgcTermCandStore.HintCand::candId).toList(), CLUE_GROUP_LIMIT);
+        Map<Long, String> abbrById = termAbbrs(dict);
+        Map<String, java.util.Set<String>> owners = LgcCandClues.abbrOwners(dict);
+        String piece = "_" + keyword.toUpperCase(java.util.Locale.ROOT) + "_";
+        List<Long> out = new ArrayList<>();
+        for (LgcTermCandStore.HintCand c : cands) {
+            List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(clues.getOrDefault(c.candId(), List.of()), c.word(),
+                    wordAbbr(c.word(), c.termId(), dict, abbrById), 1, owners);
+            if (!top.isEmpty() && ("_" + top.get(0).abbr().toUpperCase(java.util.Locale.ROOT) + "_").contains(piece)) {
+                out.add(c.candId());
+            }
+        }
         return out;
     }
 

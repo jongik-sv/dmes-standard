@@ -431,14 +431,13 @@ flowchart TD
 
 ### 낱말 찾기
 
-- `candSearch {keyword}`(`LgcTermCandStore.where`, 2026-12-22): `WORD`, `AI_JSON`·`FIX_JSON` 의 `termName`·`engAbbr`·`engName`, `OLD_ABBR` 를 대문자 LIKE.
-- 찾기 글이 `[A-Z0-9]{1,30}`(대소문자 무시)이면 걸린 기존 컬럼(`TB_MDM_TERM_CAND_SRC` → `TB_MDM_LGC_COL`, 제외 행 빼고)의 `'_'||COLUMN_NAME||'_'` 에 `%\_<글>\_%` 가 맞는 대상도 넣습니다(`abbrPiece`). 조각 전체가 같아야 합니다(`WH` 는 `WHS_CNT` 에 안 맞음).
+- `candSearch {keyword}`(`LgcTermCandStore.where`, 2026-12-22): `WORD`, `AI_JSON`·`FIX_JSON` 의 `termName`, `OLD_ABBR` 를 대문자 LIKE.
+- 찾기 글이 `[A-Z0-9]{1,30}`(대소문자 무시)이면 목록 「옛 약어」 계산 값도 찾습니다. `store.hintCands` 가 걸린 기존 컬럼명에 그 조각이 있는 대상을 모으고, `LgcTermCandService.hintMatched` 가 옛 약어 첫째를 계산해 그 조각이 든 대상만 남깁니다. 조각 전체가 같아야 합니다(`WH` 는 `WHS` 에 안 맞음). 사람 옛 약어가 있으면 그 값만 비교합니다.
 
 ### KURE 같은 말·구분·링크
 
 - `candView.kure` 는 `LgcTermCandService.withSame` 이 `store.sameTerms(word)`(용어명·약어 같음, 별칭·동의어 JSON 배열에 `"낱말"` 그대로) 를 맨 위에 둡니다. 점수 상위에 있으면 그 행을 올리고, 없으면 점수 없이 넣습니다. `sameBy` = NAME·ABBR·ALIAS·SYNONYM, `reason` = 같은 용어명·같은 약어·별칭·동의어.
 - 화면 「구분」: `provisional` 또는 `termId` 없음 = 등록 대상, 그 밖 = 등록. 등록 용어명은 `openMdmPage("dma/termMng", {keyword, termId})`. 용어 관리(`termMng/page.tsx`)는 `useMdmPageParams` 로 받아 그 검색어로 조회하고 그 용어를 고릅니다.
-- 낱말 찾기 조각 조건은 대상 ID 를 먼저 한 번 모아 `A.CAND_ID IN (...)` 로 붙입니다. OR 안의 상관 EXISTS 는 대상마다 기존 컬럼을 다시 훑어 43초 걸렸습니다(2026-12-22).
 
 ### 옛 약어 직접 정하기
 

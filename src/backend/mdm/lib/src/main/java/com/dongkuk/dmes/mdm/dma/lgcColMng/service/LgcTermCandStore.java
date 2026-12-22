@@ -306,41 +306,54 @@ public class LgcTermCandStore {
     }
 
     /** 목록 조건 — 상태·검색어(낱말·유추·확정 용어명). */
-    private String where(String stat, String keyword, MapSqlParameterSource p) {
+    private static String where(String stat, String keyword, Collection<Long> hintIds, MapSqlParameterSource p) {
         List<String> cond = new ArrayList<>();
         if (stat != null) {
             cond.add("A.CAND_STAT = :stat");
             p.addValue("stat", stat);
         }
         if (keyword != null) {
-            // 낱말·용어명·약어·영문명·사람 옛 약어(2026-12-22 「CNT 를 넣으면 다 나오게」)
+            // 옛 약어·낱말·용어명(유추·확정)만 — 유추 약어·영문명은 보지 않는다(2026-12-22 사용자)
             StringBuilder c = new StringBuilder("(UPPER(A.WORD) LIKE :kw ESCAPE '\\'");
-            for (String f : List.of("termName", "engAbbr", "engName")) {
-                c.append(" OR UPPER(JSON_VALUE(A.AI_JSON, '$.").append(f).append("')) LIKE :kw ESCAPE '\\'");
-                c.append(" OR UPPER(JSON_VALUE(A.FIX_JSON, '$.").append(f).append("')) LIKE :kw ESCAPE '\\'");
-            }
+            c.append(" OR UPPER(JSON_VALUE(A.AI_JSON, '$.termName')) LIKE :kw ESCAPE '\\'");
+            c.append(" OR UPPER(JSON_VALUE(A.FIX_JSON, '$.termName')) LIKE :kw ESCAPE '\\'");
             c.append(" OR UPPER(A.OLD_ABBR) LIKE :kw ESCAPE '\\'");
-            String piece = abbrPiece(keyword);
-            if (piece != null) {
-                // 걸린 기존 컬럼명 조각이 그 약어와 같다(예 CNT → CSM_CNT·WHS_CNT 의 낱말) — 옛 약어 계산 값도 여기서 잡힌다.
-                // 대상 ID 를 먼저 한 번 모은다 — OR 안의 상관 EXISTS 는 대상마다 기존 컬럼을 다시 훑어 43초 걸렸다(H2SO, 2026-12-22)
-                List<Long> ids = jdbc.queryForList("""
-                        SELECT DISTINCT KS.CAND_ID
-                        FROM   TB_MDM_TERM_CAND_SRC KS
-                        JOIN   TB_MDM_LGC_COL KL ON KL.LGC_COL_ID = KS.LGC_COL_ID
-                        WHERE  KL.PROC_STAT <> 'EXCLUDED'
-                        AND    '_' || UPPER(KL.COLUMN_NAME) || '_' LIKE :kwPiece ESCAPE '\\'""",
-                        new MapSqlParameterSource("kwPiece", piece), Long.class);
-                List<List<Long>> chunks = LgcColWriter.chunks(ids);
-                for (int i = 0; i < chunks.size(); i++) {
-                    c.append(" OR A.CAND_ID IN (:kwIds").append(i).append(")");
-                    p.addValue("kwIds" + i, chunks.get(i));
-                }
+            // 계산한 옛 약어가 찾기 글과 맞는 대상 — 서비스가 단서를 계산해 ID 로 준다(hintCands)
+            List<List<Long>> chunks = LgcColWriter.chunks(List.copyOf(hintIds));
+            for (int i = 0; i < chunks.size(); i++) {
+                c.append(" OR A.CAND_ID IN (:kwIds").append(i).append(")");
+                p.addValue("kwIds" + i, chunks.get(i));
             }
             cond.add(c.append(")").toString());
             p.addValue("kw", LgcColRules.likeUpper(keyword));
         }
         return cond.isEmpty() ? "" : "WHERE  " + String.join(" AND ", cond);
+    }
+
+    /** 옛 약어를 계산해 볼 대상 — ID·낱말·용어 ID(없으면 null). */
+    public record HintCand(long candId, String word, Long termId) {
+    }
+
+    /**
+     * 걸린 기존 컬럼명에 찾기 글 조각이 있는 대상(제외 행 뺌, 사람 옛 약어가 있는 대상 뺌 — 그 값은 {@link #where} 가 본다). 조각이 다른 낱말 것일 수
+     * 있어 그대로 찾기 결과로 쓰지 않는다. 서비스가 옛 약어를 계산해 거른다. 약어 모양이 아니면 빈 목록.
+     */
+    public List<HintCand> hintCands(String keyword) {
+        String piece = abbrPiece(keyword);
+        if (piece == null) {
+            return List.of();
+        }
+        return jdbc.query("""
+                SELECT A.CAND_ID, A.WORD, A.TERM_ID
+                FROM   TB_MDM_TERM_CAND A
+                WHERE  A.OLD_ABBR IS NULL
+                AND    A.CAND_ID IN (SELECT S.CAND_ID
+                                     FROM   TB_MDM_TERM_CAND_SRC S
+                                     JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                                     WHERE  L.PROC_STAT <> 'EXCLUDED'
+                                     AND    '_' || UPPER(L.COLUMN_NAME) || '_' LIKE :piece ESCAPE '\\')""",
+                new MapSqlParameterSource("piece", piece),
+                (rs, i) -> new HintCand(rs.getLong("CAND_ID"), rs.getString("WORD"), rs.getObject("TERM_ID", Long.class)));
     }
 
     /** 약어 모양 찾기 글(영문·숫자만, {@code _} 없음)이면 컬럼명 조각 LIKE 글({@code %\_CNT\_%}), 아니면 null. */
@@ -350,7 +363,7 @@ public class LgcTermCandStore {
     }
 
     /** 목록 한 쪽 — 걸린 행 많은 순, 같으면 낱말 순. */
-    public List<Map<String, Object>> page(String stat, String keyword, int offset, int limit) {
+    public List<Map<String, Object>> page(String stat, String keyword, Collection<Long> hintIds, int offset, int limit) {
         MapSqlParameterSource p = new MapSqlParameterSource("off", offset).addValue("lim", limit);
         String sql = """
                 SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO, A.HINT, A.OLD_ABBR
@@ -359,7 +372,7 @@ public class LgcTermCandStore {
                 LEFT JOIN %s N ON N.CAND_ID = A.CAND_ID
                 %s
                 ORDER BY NVL(N.ROW_CNT, 0) DESC, A.WORD, A.CAND_ID
-                OFFSET :off ROWS FETCH NEXT :lim ROWS ONLY""".formatted(SRC_COUNTS, where(stat, keyword, p));
+                OFFSET :off ROWS FETCH NEXT :lim ROWS ONLY""".formatted(SRC_COUNTS, where(stat, keyword, hintIds, p));
         return jdbc.query(sql, p, (rs, i) -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("candId", rs.getLong("CAND_ID"));
@@ -380,12 +393,12 @@ public class LgcTermCandStore {
     }
 
     /** 상태별 수(검색어 조건만) — {@code ALL} 포함. */
-    public Map<String, Integer> statCounts(String keyword) {
+    public Map<String, Integer> statCounts(String keyword, Collection<Long> hintIds) {
         MapSqlParameterSource p = new MapSqlParameterSource();
         Map<String, Integer> out = new LinkedHashMap<>();
         out.put("ALL", 0);
         LgcCandRules.STATS.forEach(s -> out.put(s, 0));
-        jdbc.query("SELECT A.CAND_STAT, COUNT(*) N FROM TB_MDM_TERM_CAND A " + where(null, keyword, p) + " GROUP BY A.CAND_STAT", p,
+        jdbc.query("SELECT A.CAND_STAT, COUNT(*) N FROM TB_MDM_TERM_CAND A " + where(null, keyword, hintIds, p) + " GROUP BY A.CAND_STAT", p,
                 rs -> {
                     out.put(rs.getString(1), rs.getInt(2));
                     out.merge("ALL", rs.getInt(2), Integer::sum);
