@@ -1,7 +1,7 @@
 ---
 이름: 기존 컬럼 관리 — IT 담당자 안내
 설명: 기존 컬럼 적재·다듬기·분해 규칙과 장애 대응, 소스 위치를 설명합니다
-찾는 말: [lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING]
+찾는 말: [lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING, confirmedPeers, repCandId, DUP, 겹쳐도 등록]
 ---
 
 # 기존 컬럼 관리 IT 담당자 안내
@@ -395,6 +395,23 @@ flowchart TD
 - `SPLIT` 은 열린 상태(`OPEN_IN`)가 아닙니다. 다시 이을 때 연결을 지우지 않고, 유추·확인 저장·힌트·보류·반려·[별칭으로 등록] 대상이 아닙니다.
 - `candView.suggestParts` = 제안 조각(나눔이면 나눈 조각). `dryRun` 은 조각마다 `kind`(`NUMBER`·`TERM`·`CAND`·`NEW`)를 돌려줍니다.
 - `candSplit` 은 확인 저장 권한이라 담당자도 부릅니다. 걸린 행을 다시 분해하므로 기존 컬럼 행을 씁니다. 되돌리기 `candRelease` 는 편집(표준 관리자)입니다.
+
+## 확인함 대상 = 등록 전 용어
+
+`LgcTermCandStore.confirmedPeers`(2026-12-22)는 확인함 대상의 확정 값을 `LgcCandRules.Peer` 로 읽습니다. 확인함 대상을 등록한 용어처럼 다룹니다.
+
+- KURE: `candView.kure` 에 `LgcTokenSimilarity.scorePeers` 결과를 섞어 점수 순 5개. 대표가 될 대상만(`Peer.repCapable` = 새 용어·합성어 + 용어명), 입력은 `TermWriter.buildEncodingInput(용어명, 영문명)`. 벡터는 입력 글로 메모리에 둡니다(5,000 넘으면 비움). 행은 `termId` = null, `candId`·`provisional`·`word`. 기존 컬럼 탭 `tokenSim`·LLM 유추 입력에는 넣지 않습니다(유추 값 `repTermId` 가 대상을 가리킬 수 없음).
+- 대표: 확정 값 `repCandId`(별칭·동의어, `repTermId` 가 없을 때만, `normalizeFix`). `candAliasQuick {candId, repCandId}` 는 사전을 바꾸지 않고 `{action: ALIAS, termName, repCandId, quick}` 로 `saveFix`(확인함)한 뒤 `wordRows` 를 다시 분해합니다. `candAliasCancel` 은 확인함·`quick`·`repCandId` 면 `clearFixToOpen`(유추 값 있으면 유추됨, 없으면 유추 전).
+- 분해: `manualOpenWords` 가 `repCandId` 를 그 대상 확정 약어로(등록 끝이면 그 용어 약어, `repCandAbbr`) 풉니다. `wordRows` 는 대표로 둔 대상(`dependents`)의 행도 더합니다. 저장·보류·되돌리기·반려가 함께 다시 분해합니다.
+- `candView` 의 `fix.repCandName`(「소둔 (ANN)」)·`repCandStat`.
+
+### 등록 순서·겹침 검사
+
+- `candRegister` 는 별칭·동의어를 뒤로 보냅니다(`registerOrder`). 대표 용어는 `repTermIdOf` 로 정합니다: `repTermId` → `repCandId`(또는 용어명이 같은 확인함 대상)의 `TERM_ID`(등록 끝 아니면 `MDM021` 「대표 대상 … 먼저 등록하세요」) → 용어명이 같은 사전 용어.
+- 검사(`LgcCandRules.checks(…, peers)`, 경고)에 겹침 표시 `dup` = true 를 붙인 것: `NAME_DUP`(용어명·의미 번호 = 사전 또는 확인함 대상), `ABBR_DICT`(약어 = 사전), `ABBR_PEER`(약어 = 확인함 새 용어·합성어). 자기 자신·자기 용어(`ownTermId`)는 뺍니다.
+- `ABBR_CAND`(열린 대상 유추·확정 약어)는 상대가 확인함이면 `ABBR_PEER` 로 넘기고 `dup` 이 아닙니다. `ENG_NAME`·`ALIAS_CLASH`·`SYNONYM_CLASH` 도 확인함 대상과 비교합니다(경고만).
+- `registerOne` 은 `dupBlocked` 면 `DupBlocked` 를 던지고 결과 행 `code` = `DUP`. 요청 `force` = true 면 넘깁니다. 화면 결과 창 [겹쳐도 등록 n건]이 `DUP` 행만 `force` 로 다시 부릅니다.
+- 저장은 겹쳐도 됩니다(`candSave` 의 `checks` 경고). 사전 저장(`TermMngService.save`)도 이름·의미 번호 중복은 막고(I6) 약어 중복은 경고(I8)입니다.
 
 ## 낱말 바꾸기·낱말로 자르기·긴 용어명 등록
 

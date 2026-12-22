@@ -38,6 +38,9 @@ import {
   pickModelId,
   registeredPercent,
   registerLines,
+  repCandIdOf,
+  repTermText,
+  kureRepValue,
   registerTargets,
   renameWordsCheck,
   renameWordsOf,
@@ -196,6 +199,7 @@ describe("상세 초안", () => {
       aliases: ["화학"],
       synonyms: ["Chem"],
       repTermId: 12,
+      repCandId: null,
       partAbbrs: [],
       parts: [],
     });
@@ -360,9 +364,31 @@ describe("일괄 등록", () => {
 
   it("결과 줄 — 낱말이 없으면 아는 행에서 찾는다", () => {
     expect(registerLines([{ candId: 3, ok: true }, { candId: 9, ok: false, message: "XV-104 대표 용어 없음" }], new Map([[3, "유무"]]))).toEqual([
-      { candId: 3, word: "유무", ok: true, message: "등록함" },
-      { candId: 9, word: "#9", ok: false, message: "XV-104 대표 용어 없음" },
+      { candId: 3, word: "유무", ok: true, message: "등록함", dup: false },
+      { candId: 9, word: "#9", ok: false, message: "XV-104 대표 용어 없음", dup: false },
     ]);
+    // 겹침으로 멈춘 줄 — [겹쳐도 등록] 대상
+    expect(registerLines([{ candId: 4, ok: false, code: "DUP", message: "겹침 — 약어 ANN" }], new Map([[4, "가열처리"]]))[0].dup).toBe(true);
+  });
+
+  it("대표가 확인함 대상(등록 전 용어) — 대표 칸 값은 「cand:ID」, 확정 값은 repCandId", () => {
+    expect(repCandIdOf("cand:120")).toBe(120);
+    expect(repCandIdOf("12")).toBeNull();
+    const d = initialDraft(null, { action: "ALIAS", termName: "소둔", repCandId: 120 });
+    expect(d.repTermId).toBe("cand:120");
+    const fix = draftToFix(d);
+    expect(fix.repCandId).toBe(120);
+    expect(fix.repTermId).toBeNull();
+    const kure = [
+      { termId: 7, termName: "케미컬", abbr: "CHM", score: 0.7 },
+      { termId: null, candId: 120, provisional: true, word: "소둔", termName: "소둔", abbr: "ANN", score: 0.6 },
+    ];
+    expect(repTermOptions(kure, "")).toEqual([
+      { value: "7", label: "케미컬 (CHM)" },
+      { value: "cand:120", label: "소둔 (ANN) · 확인함" },
+    ]);
+    expect(repTermText("cand:120", kure)).toBe("소둔 (ANN) · 확인함");
+    expect(kureRepValue(kure[1])).toBe("cand:120");
   });
 });
 

@@ -287,6 +287,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
         aliases: [],
         synonyms: [],
         repTermId: null,
+        repCandId: null,
         partAbbrs: ["SHT", "CNT"],
         parts: [],
       },

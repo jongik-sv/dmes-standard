@@ -523,6 +523,7 @@ public final class LgcCandRules {
             fix.put("aliases", List.of());
             fix.put("synonyms", List.of());
             fix.put("repTermId", null);
+            fix.put("repCandId", null);
             fix.put("partAbbrs", List.of());
             fix.put("parts", partWords(raw.get("parts")));
             return fix;
@@ -537,6 +538,9 @@ public final class LgcCandRules {
         fix.put("aliases", aliases);
         fix.put("synonyms", synonyms);
         fix.put("repTermId", toLong(raw.get("repTermId")));
+        // 대표가 확인함 대상(등록 전, 2026-12-22) — 대표 용어가 없을 때만 둔다. 등록 때 대표 대상이 먼저 등록돼 그 용어로 바뀐다
+        boolean repAction = ALIAS.equals(action) || SYNONYM.equals(action);
+        fix.put("repCandId", repAction && fix.get("repTermId") == null ? toLong(raw.get("repCandId")) : null);
         fix.put("partAbbrs", partAbbrs(raw.get("partAbbrs")));
         Object sense = raw.get("senseNo");
         if (sense != null && !String.valueOf(sense).isBlank()) {
@@ -762,6 +766,66 @@ public final class LgcCandRules {
 
     // ── 자동 검사(XV-101~107) ────────────────────────────────────────
 
+    /**
+     * 확인함 대상 하나(등록 전 용어, 2026-12-22) — 등록과 같이 다룬다: 겹침 검사의 상대, KURE 비슷한 용어, 별칭·동의어의 대표. 조치는 새 용어·
+     * 합성어만 대표가 된다({@link #repCapable}).
+     */
+    public record Peer(long candId, String word, String action, String termName, int senseNo, String engAbbr, String engName,
+                       List<String> aliases, List<String> synonyms) {
+
+        public Peer {
+            aliases = aliases == null ? List.of() : aliases;
+            synonyms = synonyms == null ? List.of() : synonyms;
+        }
+
+        /** 대표가 될 수 있는가 — 새 용어·합성어이고 용어명이 있다. */
+        public boolean repCapable() {
+            return (NEW_TERM.equals(action) || COMPOUND.equals(action)) && termName != null && !termName.isBlank();
+        }
+
+        /** 「용어명 (약어)」. */
+        public String label() {
+            return engAbbr == null || engAbbr.isBlank() ? termName : termName + " (" + engAbbr + ")";
+        }
+    }
+
+    /** 확인함 대상 확정 값 → {@link Peer}. 확정 값이 깨졌거나 조치가 없으면 null. */
+    public static Peer peerOf(long candId, String word, Map<String, Object> fix) {
+        if (fix == null || fix.get("action") == null) {
+            return null;
+        }
+        Object sense = fix.get("senseNo");
+        Long s = sense == null ? null : toLong(sense);
+        String action = upper(str(fix.get("action")));
+        String abbr = upper(str(fix.get("engAbbr")));
+        if (COMPOUND.equals(action) && abbr == null) {
+            List<String> parts = partAbbrs(fix.get("partAbbrs"));
+            abbr = parts.isEmpty() ? null : String.join("_", parts);
+        }
+        return new Peer(candId, word, action, str(fix.get("termName")), s == null ? 1 : s.intValue(), abbr, str(fix.get("engName")),
+                wordItems(fix.get("aliases")), wordItems(fix.get("synonyms")));
+    }
+
+    /** 겹침 검사 표시 — 이 칸이 참인 검사가 걸리면 등록이 「겹침」으로 멈춘다({@link #dupBlocked}, 사람이 [겹쳐도 등록] 으로 넘길 수 있다). */
+    public static final String DUP = "dup";
+
+    private static Map<String, Object> dupCheck(String code, boolean ok, String message) {
+        Map<String, Object> m = check(code, ok, "WARN", message);
+        m.put(DUP, true);
+        return m;
+    }
+
+    /** 겹침 검사(약어·용어명)가 하나라도 걸렸는지 — 등록 때 [겹쳐도 등록] 없이는 멈춘다. */
+    public static boolean dupBlocked(List<Map<String, Object>> checks) {
+        return checks.stream().anyMatch(c -> Boolean.TRUE.equals(c.get(DUP)) && !Boolean.TRUE.equals(c.get("ok")));
+    }
+
+    /** 걸린 겹침 검사의 문장. */
+    public static String dupMessage(List<Map<String, Object>> checks) {
+        return "겹침 — " + String.join(" ", checks.stream().filter(c -> Boolean.TRUE.equals(c.get(DUP)) && !Boolean.TRUE.equals(c.get("ok")))
+                .map(c -> (String) c.get("message")).toList());
+    }
+
     /** 검사 결과 하나 — {@code level} 은 {@code WARN}(저장·등록 됨) 또는 {@code BLOCK}(등록 막음). */
     public static Map<String, Object> check(String code, boolean ok, String level, String message) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -791,6 +855,24 @@ public final class LgcCandRules {
      */
     public static List<Map<String, Object>> checks(Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, Long selfId,
                                                    Long ownTermId) {
+        return checks(v, dict, candAbbrs, selfId, ownTermId, List.of());
+    }
+
+    /**
+     * {@link #checks(Map, TermDictionary, Map, Long, Long)} 에 확인함 대상({@code peers}, 등록 전 용어)을 더한 것(2026-12-22) — 확인함 대상을
+     * 등록한 용어처럼 본다.
+     * <ul>
+     *   <li>대표: 별칭·동의어의 대표가 확인함 대상({@code repCandId})이거나, 대표 용어 ID 없이 용어명만 있으면 사전·확인함 대상에서 이름으로 찾는다.</li>
+     *   <li>겹침(경고, {@link #DUP}): 약어가 사전 용어({@code ABBR_DICT})·확인함 대상({@code ABBR_PEER})과 같다, 용어명·의미 번호가 사전 용어·
+     *       확인함 대상과 같다({@code NAME_DUP}). 등록은 이 겹침에서 멈춘다.</li>
+     *   <li>영문명·별칭·동의어 겹침(경고)도 확인함 대상과 비교한다.</li>
+     * </ul>
+     */
+    public static List<Map<String, Object>> checks(Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, Long selfId,
+                                                   Long ownTermId, List<Peer> peers) {
+        List<Peer> others = peers == null ? List.of() : peers.stream().filter(p -> selfId == null || p.candId() != selfId).toList();
+        java.util.Set<Long> peerIds = new java.util.HashSet<>();
+        others.forEach(p -> peerIds.add(p.candId()));
         List<Map<String, Object>> out = new ArrayList<>();
         String action = v == null ? null : (String) v.get("action");
         if (action == null) {
@@ -811,8 +893,16 @@ public final class LgcCandRules {
         switch (action) {
             case ALIAS, SYNONYM -> {
                 Long rep = (Long) v.get("repTermId");
+                Long repCand = toLong(v.get("repCandId"));
                 TermEntry t = rep == null ? null : byId.get(rep);
-                out.add(check("REP_TERM", t != null, "BLOCK", t != null ? "대표 용어 「" + t.termName() + "」"
+                Peer pr = rep != null ? null : repPeer(repCand, termName, others);
+                if (rep == null && repCand == null && pr == null && termName != null) {
+                    t = dict.all().stream().filter(e -> termName.equals(e.termName())).findFirst().orElse(null);
+                }
+                boolean ok = t != null || pr != null;
+                out.add(check("REP_TERM", ok, "BLOCK", t != null ? "대표 용어 「" + t.termName() + "」"
+                        : pr != null ? "대표 「" + pr.label() + "」(확인함, 등록 전) — 등록할 때 대표를 먼저 등록합니다."
+                        : repCand != null ? "대표 대상 " + repCand + " 이(가) 확인함 새 용어·합성어가 아닙니다."
                         : rep == null ? "대표 용어가 없습니다." : "대표 용어 " + rep + " 이(가) 사전에 없습니다."));
             }
             case NEW_TERM, COMPOUND -> {
@@ -833,21 +923,48 @@ public final class LgcCandRules {
                             : ok ? "구성 용어 모두 등록됨" : "사전에 없는 구성 약어: " + String.join("·", missing)));
                     abbr = parts.isEmpty() ? null : String.join("_", parts);
                 }
+                if (termName != null && !termName.isBlank()) {
+                    Object sv = v.get("senseNo");
+                    Long sl = sv == null ? null : toLong(sv);
+                    int sense = sl == null ? 1 : sl.intValue();
+                    String tn = termName.trim();
+                    TermEntry sameName = dict.all().stream()
+                            .filter(e -> tn.equals(e.termName()) && e.senseNo() == sense && !java.util.Objects.equals(e.termId(), ownTermId))
+                            .findFirst().orElse(null);
+                    Peer peerName = others.stream().filter(p -> tn.equals(p.termName()) && p.senseNo() == sense && p.repCapable())
+                            .findFirst().orElse(null);
+                    out.add(dupCheck("NAME_DUP", sameName == null && peerName == null, sameName != null
+                            ? "용어명 「" + tn + "」(의미 " + sense + ")이(가) 사전에 있습니다."
+                            : peerName != null ? "용어명 「" + tn + "」(의미 " + sense + ")이(가) 확인함 대상 「" + peerName.word() + "」와 같습니다."
+                            : "같은 용어명·의미 번호 없음"));
+                }
                 if (abbr != null) {
+                    String ab = abbr.toUpperCase(Locale.ROOT);
                     TermEntry same = dict.byAbbr(abbr);
-                    out.add(check("ABBR_DICT", same == null, "WARN", same == null ? "사전에 같은 약어 없음"
+                    if (same != null && java.util.Objects.equals(same.termId(), ownTermId)) {
+                        same = null;
+                    }
+                    out.add(dupCheck("ABBR_DICT", same == null, same == null ? "사전에 같은 약어 없음"
                             : "약어 " + abbr + " 이(가) 용어 「" + same.termName() + "」와 같습니다."));
-                    Long other = candAbbrs == null ? null : candAbbrs.get(abbr.toUpperCase(Locale.ROOT));
-                    boolean candOk = other == null || other.equals(selfId);
+                    Peer peerAbbr = others.stream().filter(p -> p.repCapable() && ab.equalsIgnoreCase(p.engAbbr())).findFirst().orElse(null);
+                    out.add(dupCheck("ABBR_PEER", peerAbbr == null, peerAbbr == null ? "확인함 대상과 약어 겹침 없음"
+                            : "약어 " + abbr + " 이(가) 확인함 대상 「" + peerAbbr.word() + "」(" + peerAbbr.label() + ")와 같습니다."));
+                    Long other = candAbbrs == null ? null : candAbbrs.get(ab);
+                    boolean candOk = other == null || other.equals(selfId) || peerIds.contains(other);
                     out.add(check("ABBR_CAND", candOk, "WARN", candOk ? "다른 용어 대상과 약어 겹침 없음"
                             : "약어 " + abbr + " 이(가) 다른 용어 대상(" + other + ")과 같습니다."));
                 }
                 if (engName != null && !engName.isBlank()) {
                     TermEntry same = dict.all().stream()
-                            .filter(t -> t.engName() != null && t.engName().trim().equalsIgnoreCase(engName.trim()))
+                            .filter(t -> t.engName() != null && t.engName().trim().equalsIgnoreCase(engName.trim())
+                                    && !java.util.Objects.equals(t.termId(), ownTermId))
                             .findFirst().orElse(null);
-                    out.add(check("ENG_NAME", same == null, "WARN", same == null ? "사전에 같은 영문명 없음"
-                            : "영문명 " + engName + " 이(가) 용어 「" + same.termName() + "」와 같습니다."));
+                    Peer peerEng = others.stream().filter(p -> p.repCapable() && p.engName() != null
+                            && p.engName().trim().equalsIgnoreCase(engName.trim())).findFirst().orElse(null);
+                    out.add(check("ENG_NAME", same == null && peerEng == null, "WARN", same != null
+                            ? "영문명 " + engName + " 이(가) 용어 「" + same.termName() + "」와 같습니다."
+                            : peerEng != null ? "영문명 " + engName + " 이(가) 확인함 대상 「" + peerEng.word() + "」와 같습니다."
+                            : "사전에 같은 영문명 없음"));
                 }
             }
             default -> {
@@ -856,8 +973,10 @@ public final class LgcCandRules {
         }
         if (!NOT_TERM.equals(action)) {
             Long rep = ALIAS.equals(action) || SYNONYM.equals(action) ? (Long) v.get("repTermId") : null;
-            clashCheck(out, "ALIAS_CLASH", "별칭", v.get("aliases"), dict, rep, ownTermId);
-            clashCheck(out, "SYNONYM_CLASH", "동의어", v.get("synonyms"), dict, rep, ownTermId);
+            Peer repP = rep == null && (ALIAS.equals(action) || SYNONYM.equals(action)) ? repPeer(toLong(v.get("repCandId")), termName, others) : null;
+            List<Peer> clashPeers = repP == null ? others : others.stream().filter(p -> p.candId() != repP.candId()).toList();
+            clashCheck(out, "ALIAS_CLASH", "별칭", v.get("aliases"), dict, rep, ownTermId, clashPeers);
+            clashCheck(out, "SYNONYM_CLASH", "동의어", v.get("synonyms"), dict, rep, ownTermId, clashPeers);
         }
         return out;
     }
@@ -868,7 +987,13 @@ public final class LgcCandRules {
      */
     public static List<Map<String, Object>> checks(String word, Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs,
                                                    Long selfId, Long ownTermId) {
-        List<Map<String, Object>> out = checks(v, dict, candAbbrs, selfId, ownTermId);
+        return checks(word, v, dict, candAbbrs, selfId, ownTermId, List.of());
+    }
+
+    /** {@link #checks(String, Map, TermDictionary, Map, Long, Long)} 에 확인함 대상({@code peers})을 더한 것. */
+    public static List<Map<String, Object>> checks(String word, Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs,
+                                                   Long selfId, Long ownTermId, List<Peer> peers) {
+        List<Map<String, Object>> out = checks(v, dict, candAbbrs, selfId, ownTermId, peers);
         String action = v == null ? null : (String) v.get("action");
         if (SPLIT_ACTION.equals(action)) {
             List<String> parts = partWords(v.get("parts"));
@@ -903,8 +1028,19 @@ public final class LgcCandRules {
                 + "」 는 나머지 행에 남습니다.";
     }
 
+    /** 별칭·동의어의 대표가 될 확인함 대상 — {@code repCandId} 의 대상, 없으면 용어명이 같은 대상(새 용어·합성어). 없으면 null. */
+    static Peer repPeer(Long repCandId, String termName, List<Peer> peers) {
+        if (repCandId != null) {
+            return peers.stream().filter(p -> p.candId() == repCandId && p.repCapable()).findFirst().orElse(null);
+        }
+        if (termName == null || termName.isBlank()) {
+            return null;
+        }
+        return peers.stream().filter(p -> p.repCapable() && termName.trim().equals(p.termName())).findFirst().orElse(null);
+    }
+
     private static void clashCheck(List<Map<String, Object>> out, String code, String label, Object words, TermDictionary dict, Long rep,
-                                   Long own) {
+                                   Long own, List<Peer> peers) {
         List<String> list = wordItems(words);
         if (list.isEmpty()) {
             return;
@@ -922,6 +1058,16 @@ public final class LgcCandRules {
                     case SYNONYM -> "동의어";
                 };
                 found.add("「" + w + "」 → 용어 「" + c.term().termName() + "」 " + via);
+            }
+            String sw = TermSurfaces.strip(w);
+            for (Peer p : peers) {
+                if (!p.repCapable()) {
+                    continue;
+                }
+                String via = sw.equals(p.termName()) ? "표기" : p.aliases().contains(sw) ? "별칭" : p.synonyms().contains(sw) ? "동의어" : null;
+                if (via != null) {
+                    found.add("「" + w + "」 → 확인함 대상 「" + p.termName() + "」 " + via);
+                }
             }
         }
         out.add(check(code, found.isEmpty(), "WARN", found.isEmpty() ? label + " 겹침 없음"

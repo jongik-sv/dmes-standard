@@ -265,14 +265,60 @@ class LgcCandRulesTest {
         v.put("engAbbr", "CD");
         List<Map<String, Object>> c = LgcCandRules.checks(LgcCandRules.normalizeFix(v), DICT, Map.of("CD", 9L), 1L);
         assertThat(c).extracting(m -> m.get("code") + ":" + m.get("ok"))
-                .containsExactly("TERM_NAME:true", "DEFINITION:false", "ABBR_RULE:true", "ABBR_DICT:false", "ABBR_CAND:false");
+                .containsExactly("TERM_NAME:true", "DEFINITION:false", "ABBR_RULE:true", "NAME_DUP:true", "ABBR_DICT:false", "ABBR_PEER:true",
+                        "ABBR_CAND:false");
         assertThat(LgcCandRules.blocked(c)).isTrue();
+        assertThat(LgcCandRules.dupBlocked(c)).isTrue();
         assertThat(LgcCandRules.failMessage(c)).contains("정의가 없습니다");
 
         v.put("definition", "강판을 눌러 펴는 일");
         v.put("engAbbr", "RL_X");
         c = LgcCandRules.checks(LgcCandRules.normalizeFix(v), DICT, Map.of(), 1L);
         assertThat(c).filteredOn(m -> "ABBR_RULE".equals(m.get("code"))).first().extracting(m -> m.get("ok")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("자동 검사 — 확인함 대상(등록 전 용어)도 등록 용어처럼 겹침·대표를 본다")
+    void checksPeers() {
+        LgcCandRules.Peer annealing = LgcCandRules.peerOf(120L, "소둔", Map.of("action", "NEW_TERM", "termName", "소둔", "engAbbr", "ANN",
+                "engName", "Annealing", "aliases", List.of("어닐링")));
+        LgcCandRules.Peer anAlias = LgcCandRules.peerOf(119L, "ANN", Map.of("action", "ALIAS", "termName", "소둔"));
+        List<LgcCandRules.Peer> peers = List.of(annealing, anAlias);
+        assertThat(annealing.repCapable()).isTrue();
+        assertThat(anAlias.repCapable()).isFalse();
+
+        // 같은 약어·같은 용어명 → 겹침(경고·dup), 등록은 멈춘다
+        Map<String, Object> v = new HashMap<>(Map.of("action", "NEW_TERM", "termName", "소둔", "engAbbr", "ANN", "definition", "열처리",
+                "engName", "annealing", "aliases", List.of("어닐링")));
+        List<Map<String, Object>> c = LgcCandRules.checks(LgcCandRules.normalizeFix(v), DICT, Map.of(), 7L, null, peers);
+        assertThat(c).filteredOn(m -> !Boolean.TRUE.equals(m.get("ok"))).extracting(m -> (String) m.get("code"))
+                .containsExactly("NAME_DUP", "ABBR_PEER", "ENG_NAME", "ALIAS_CLASH");
+        assertThat(LgcCandRules.blocked(c)).isFalse();
+        assertThat(LgcCandRules.dupBlocked(c)).isTrue();
+        assertThat(LgcCandRules.dupMessage(c)).contains("확인함 대상 「소둔」");
+        // 자기 자신은 상대가 아니다
+        assertThat(LgcCandRules.dupBlocked(LgcCandRules.checks(LgcCandRules.normalizeFix(v), DICT, Map.of(), 120L, null, peers))).isFalse();
+        // 의미 번호가 다르면 이름 겹침 아님
+        v.put("senseNo", 2);
+        v.put("engAbbr", "ANL");
+        assertThat(LgcCandRules.dupBlocked(LgcCandRules.checks(LgcCandRules.normalizeFix(v), DICT, Map.of(), 7L, null, peers))).isFalse();
+
+        // 대표가 확인함 대상 — repCandId 또는 용어명으로 찾는다
+        Map<String, Object> a = LgcCandRules.normalizeFix(Map.of("action", "ALIAS", "repCandId", 120));
+        assertThat(a.get("repCandId")).isEqualTo(120L);
+        List<Map<String, Object>> ac = LgcCandRules.checks(a, DICT, Map.of(), 119L, null, peers);
+        assertThat(LgcCandRules.blocked(ac)).isFalse();
+        assertThat(ac).filteredOn(m -> "REP_TERM".equals(m.get("code"))).first().extracting(m -> m.get("message")).asString()
+                .contains("소둔 (ANN)").contains("등록 전");
+        assertThat(LgcCandRules.blocked(LgcCandRules.checks(LgcCandRules.normalizeFix(Map.of("action", "ALIAS", "termName", "소둔")), DICT,
+                Map.of(), 119L, null, peers))).isFalse();
+        // 대표가 별칭 대상이면 막는다, 사전 용어 이름이면 그 용어
+        assertThat(LgcCandRules.blocked(LgcCandRules.checks(LgcCandRules.normalizeFix(Map.of("action", "ALIAS", "repCandId", 119)), DICT,
+                Map.of(), 5L, null, peers))).isTrue();
+        assertThat(LgcCandRules.blocked(LgcCandRules.checks(LgcCandRules.normalizeFix(Map.of("action", "ALIAS", "termName", "코드")), DICT,
+                Map.of(), 5L, null, peers))).isFalse();
+        // 대표 용어 ID 가 있으면 repCandId 는 버린다
+        assertThat(LgcCandRules.normalizeFix(Map.of("action", "ALIAS", "repTermId", 3, "repCandId", 120)).get("repCandId")).isNull();
     }
 
     @Test

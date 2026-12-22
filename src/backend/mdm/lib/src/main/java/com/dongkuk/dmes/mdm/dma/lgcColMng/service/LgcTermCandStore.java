@@ -723,26 +723,31 @@ public class LgcTermCandStore {
      */
     public Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> manualOpenWords() {
         Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> out = new LinkedHashMap<>();
-        record Fix(long candId, String word, String act, String abbr, Long rep, String termName) {
+        record Fix(long candId, String word, String act, String abbr, Long rep, String termName, Long repCand) {
         }
         List<Fix> fixes = jdbc.query("""
                 SELECT C.CAND_ID, C.WORD,
                        JSON_VALUE(C.FIX_JSON, '$.action') ACT,
                        JSON_VALUE(C.FIX_JSON, '$.engAbbr') ABBR,
                        JSON_VALUE(C.FIX_JSON, '$.repTermId' RETURNING NUMBER) REP,
-                       JSON_VALUE(C.FIX_JSON, '$.termName') TNAME
+                       JSON_VALUE(C.FIX_JSON, '$.termName') TNAME,
+                       JSON_VALUE(C.FIX_JSON, '$.repCandId' RETURNING NUMBER) REPC
                 FROM   TB_MDM_TERM_CAND C
                 WHERE  C.CAND_STAT = 'CONFIRMED'
                 AND    C.FIX_JSON IS NOT NULL
                 ORDER BY C.CAND_ID""", new MapSqlParameterSource(), (rs, i) -> {
             long rep = rs.getLong("REP");
             Long repId = rs.wasNull() ? null : rep;
+            long repc = rs.getLong("REPC");
+            Long repCandId = rs.wasNull() ? null : repc;
             return new Fix(rs.getLong("CAND_ID"), rs.getString("WORD"), rs.getString("ACT"), blankToNull(rs.getString("ABBR")),
-                    repId, blankToNull(rs.getString("TNAME")));
+                    repId, blankToNull(rs.getString("TNAME")), repCandId);
         });
         Map<String, String> newTermAbbr = new HashMap<>();
+        Map<Long, String> candAbbr = new HashMap<>();
         for (Fix f : fixes) {
             if (("NEW_TERM".equals(f.act()) || "COMPOUND".equals(f.act())) && f.abbr() != null) {
+                candAbbr.put(f.candId(), f.abbr());
                 newTermAbbr.putIfAbsent(f.word(), f.abbr());
                 if (f.termName() != null) {
                     newTermAbbr.putIfAbsent(f.termName(), f.abbr());
@@ -755,6 +760,9 @@ public class LgcTermCandStore {
                 abbr = f.abbr();
             } else if ("ALIAS".equals(f.act()) || "SYNONYM".equals(f.act())) {
                 abbr = f.rep() != null ? termAbbrById(f.rep()) : null;
+                if (abbr == null && f.repCand() != null) {
+                    abbr = candAbbr.containsKey(f.repCand()) ? candAbbr.get(f.repCand()) : repCandAbbr(f.repCand());
+                }
                 if (abbr == null && f.termName() != null) {
                     abbr = termAbbrByName(f.termName());
                     abbr = abbr != null ? abbr : newTermAbbr.get(f.termName());
@@ -773,6 +781,65 @@ public class LgcTermCandStore {
             out.putIfAbsent(rs.getString("WORD"), new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord(rs.getLong("CAND_ID"), null));
         });
         return out;
+    }
+
+    /** 대표 대상의 약어 — 등록 끝이면 그 용어 약어, 아니면 확정 값 약어. */
+    private String repCandAbbr(long candId) {
+        List<String> r = jdbc.queryForList("""
+                SELECT NVL(T.ENG_ABBR, JSON_VALUE(C.FIX_JSON, '$.engAbbr'))
+                FROM   TB_MDM_TERM_CAND C
+                LEFT JOIN TB_MDM_TERM T ON T.TERM_ID = C.TERM_ID
+                WHERE  C.CAND_ID = :id""", new MapSqlParameterSource("id", candId), String.class);
+        return r.isEmpty() ? null : blankToNull(r.get(0));
+    }
+
+    /** 확인함 대상(확정 값 있음, 2026-12-22) — 등록과 같이 다룬다(겹침 검사·KURE·대표). 확정 값이 깨진 대상은 뺀다. */
+    public List<LgcCandRules.Peer> confirmedPeers() {
+        List<LgcCandRules.Peer> out = new ArrayList<>();
+        jdbc.query("""
+                SELECT C.CAND_ID, C.WORD, C.FIX_JSON
+                FROM   TB_MDM_TERM_CAND C
+                WHERE  C.CAND_STAT = 'CONFIRMED'
+                AND    C.FIX_JSON IS NOT NULL
+                ORDER BY C.CAND_ID""", new MapSqlParameterSource(), rs -> {
+            Object fix = LgcTermCandService.parseJson(rs.getString("FIX_JSON"));
+            if (fix instanceof Map<?, ?> m) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mm = (Map<String, Object>) m;
+                LgcCandRules.Peer p = LgcCandRules.peerOf(rs.getLong("CAND_ID"), rs.getString("WORD"), mm);
+                if (p != null) {
+                    out.add(p);
+                }
+            }
+        });
+        return out;
+    }
+
+    /** 확인함 대상 중 대표가 {@code repCandIds} 인 대상(별칭·동의어, {@code repCandId}). */
+    public List<Cand> dependents(Collection<Long> repCandIds) {
+        if (repCandIds == null || repCandIds.isEmpty()) {
+            return List.of();
+        }
+        List<Cand> out = new ArrayList<>();
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(repCandIds))) {
+            out.addAll(jdbc.query(CAND_SELECT + """
+                    WHERE A.CAND_STAT = 'CONFIRMED'
+                    AND   JSON_VALUE(A.FIX_JSON, '$.repCandId' RETURNING NUMBER) IN (:ids)
+                    ORDER BY A.CAND_ID""", new MapSqlParameterSource("ids", chunk), LgcTermCandStore::cand));
+        }
+        return out;
+    }
+
+    /** 확정 값을 지우고 열린 대상으로 — 유추 값이 있으면 유추됨, 없으면 유추 전(확인함 대상만). 바뀐 수. */
+    public int clearFixToOpen(long candId) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.FIX_JSON = NULL
+                     , A.CAND_STAT = CASE WHEN A.AI_JSON IS NOT NULL THEN 'INFERRED' ELSE 'NEW' END
+                     , A.PREV_STAT = NULL
+                     , %s
+                WHERE  A.CAND_ID = :id
+                AND    A.CAND_STAT = 'CONFIRMED'""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("id", candId)));
     }
 
     private String termAbbrById(long termId) {

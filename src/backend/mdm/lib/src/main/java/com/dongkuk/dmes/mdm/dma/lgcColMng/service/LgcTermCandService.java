@@ -23,6 +23,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -190,6 +191,7 @@ public class LgcTermCandService {
         List<Map<String, Object>> raw = store.page(stat, keyword, (page - 1) * pageSize, pageSize);
         TermDictionary dict = raw.isEmpty() ? null : TermDictionaryLoader.load(termRepository);
         Map<String, Long> candAbbrs = raw.isEmpty() ? Map.of() : store.openCandAbbrs();
+        List<LgcCandRules.Peer> peers = raw.isEmpty() ? List.of() : store.confirmedPeers();
         // 옛 약어·주변 말 — 이 쪽 대상만 한 번에 읽는다
         Map<Long, List<LgcCandClues.Row>> clues = raw.isEmpty() ? Map.of()
                 : store.clueRows(raw.stream().map(r -> (Long) r.get("candId")).toList(), CLUE_GROUP_LIMIT);
@@ -226,7 +228,7 @@ public class LgcTermCandService {
             m.put("abbrHintRows", top.isEmpty() ? null : top.get(0).rows());
             m.put("abbrHintKind", top.isEmpty() ? null : top.get(0).kind().name());
             m.put("wordContext", LgcCandClues.context(cr, (String) r.get("word")));
-            m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes((String) r.get("word"), effective(fix, ai), dict, candAbbrs, candId)
+            m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes((String) r.get("word"), effective(fix, ai), dict, candAbbrs, candId, peers)
                     : List.of());
             rows.add(m);
         }
@@ -284,14 +286,15 @@ public class LgcTermCandService {
         out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word(), wAbbr,
                 owners));
         out.putAll(store.sourceCounts(cand.candId()));
-        Map<String, Object> kure = kure(cand.word());
+        List<LgcCandRules.Peer> peers = store.confirmedPeers();
+        Map<String, Object> kure = kure(cand.word(), cand.candId(), peers);
         out.put("kure", kure.get("rows"));
         out.put("kureEnabled", kure.get("encoderEnabled"));
         out.put("kureModel", kure.get("model"));
         out.put("refs", store.refsMatching(cand.word()));
         boolean split = LgcCandRules.SPLIT.equals(cand.stat());
         out.put("checks", split ? List.of()
-                : LgcCandRules.checks(cand.word(), effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId()));
+                : LgcCandRules.checks(cand.word(), effective(fix, ai), dict, store.openCandAbbrs(), cand.candId(), cand.termId(), peers));
         out.put("suggestParts", split && fix != null && fix.get("parts") instanceof List<?> l ? l.stream().map(String::valueOf).toList()
                 : aiSplitParts(cand.word(), ai, dict));
         return out;
@@ -750,6 +753,18 @@ public class LgcTermCandService {
      */
     private Map<String, Object> withRepTermName(Map<String, Object> m) {
         Long id = m == null ? null : LgcCandRules.toLong(m.get("repTermId"));
+        Long repCand = m == null ? null : LgcCandRules.toLong(m.get("repCandId"));
+        if (id == null && repCand != null) {
+            // 대표가 확인함 대상(등록 전) — 「용어명 (약어) · 확인함」
+            Map<String, Object> out = new LinkedHashMap<>(m);
+            store.find(repCand).ifPresent(c -> {
+                Map<String, Object> f = asMap(parseJson(c.fixJson()));
+                LgcCandRules.Peer p = f == null ? null : LgcCandRules.peerOf(c.candId(), c.word(), f);
+                out.put("repCandName", p == null || p.termName() == null ? c.word() : p.label());
+                out.put("repCandStat", c.stat());
+            });
+            return out;
+        }
         if (id == null) {
             return m;
         }
@@ -760,6 +775,35 @@ public class LgcTermCandService {
     }
 
     /** KURE 비슷한 용어 5개 — {@link LgcTokenSimilarity}(용어 관리 2차 의미 추천과 같은 계산). 인코더가 꺼지면 빈 목록. */
+    private Map<String, Object> kure(String word, long selfCandId, List<LgcCandRules.Peer> peers) {
+        Map<String, Object> out = kure(word);
+        // 확인함 대상(등록 전 용어)도 용어처럼 — 같은 점수 계산으로 섞어 상위 5개(2026-12-22). 자기 자신·같은 낱말은 뺀다
+        List<LgcCandRules.Peer> others = peers.stream().filter(p -> p.candId() != selfCandId && !p.word().equals(word)).toList();
+        List<Map<String, Object>> prov = tokenSimilarity.scorePeers(word, others, KURE_TOP);
+        if (prov.isEmpty()) {
+            return out;
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) out.get("rows"));
+        for (Map<String, Object> p : prov) {
+            Map<String, Object> k = new LinkedHashMap<>();
+            k.put("termId", null);
+            k.put("candId", p.get("candId"));
+            k.put("provisional", true);
+            k.put("termName", p.get("termName"));
+            k.put("abbr", p.get("abbr"));
+            k.put("score", p.get("score"));
+            k.put("word", p.get("word"));
+            rows.add(k);
+        }
+        rows.sort(Comparator.comparing((Map<String, Object> m) -> m.get("score") instanceof Number n ? -n.doubleValue() : 0.0));
+        out.put("rows", rows.size() > KURE_TOP ? new ArrayList<>(rows.subList(0, KURE_TOP)) : rows);
+        return out;
+    }
+
+    /** KURE 비슷한 용어 수. */
+    static final int KURE_TOP = 5;
+
     private Map<String, Object> kure(String word) {
         Map<String, Object> token = new LinkedHashMap<>();
         token.put("seq", 1);
@@ -791,7 +835,10 @@ public class LgcTermCandService {
     /** 대상에 걸린 행과 다듬은 설명에 그 낱말이 든 행(미처리·용어 대기·분해 끝) — 확인함 가안 약어가 바뀔 때 다시 분해할 행. */
     private List<Long> wordRows(List<LgcTermCandStore.Cand> cands) {
         java.util.LinkedHashSet<Long> rows = new java.util.LinkedHashSet<>();
-        for (LgcTermCandStore.Cand c : cands) {
+        List<LgcTermCandStore.Cand> all = new ArrayList<>(cands);
+        // 이 대상을 대표로 둔 확인함 별칭·동의어(repCandId) — 대표 약어가 바뀌면 그 낱말 행도 다시 분해한다
+        all.addAll(store.dependents(cands.stream().map(LgcTermCandStore.Cand::candId).toList()));
+        for (LgcTermCandStore.Cand c : all) {
             rows.addAll(store.linkedRowIds(List.of(c.candId())));
             rows.addAll(store.wordCutRowIds(c.word()));
         }
@@ -835,7 +882,7 @@ public class LgcTermCandService {
         out.put("candId", cand.candId());
         out.put("stat", LgcCandRules.CONFIRMED);
         out.put("fix", fix);
-        out.put("checks", LgcCandRules.checks(cand.word(), fix, dict, store.openCandAbbrs(), cand.candId(), null));
+        out.put("checks", LgcCandRules.checks(cand.word(), fix, dict, store.openCandAbbrs(), cand.candId(), null, store.confirmedPeers()));
         return out;
     }
 
@@ -899,8 +946,13 @@ public class LgcTermCandService {
     public Map<String, Object> candReject(LgcCandRequest request) {
         guard.requireStdAdmin();
         List<Long> ids = requireIds(request);
+        List<LgcTermCandStore.Cand> deps = store.dependents(ids);
         int n = store.moveStat(ids, EDITABLE, LgcCandRules.REJECTED, null, false);
-        LgcCandCollector.Resplit r = n == 0 ? new LgcCandCollector.Resplit(0, 0, 0, 0) : collector.resplit(store.linkedRowIds(ids));
+        java.util.LinkedHashSet<Long> rejRows = new java.util.LinkedHashSet<>(store.linkedRowIds(ids));
+        if (!deps.isEmpty()) {
+            rejRows.addAll(wordRows(deps)); // 대표를 잃은 확인함 별칭·동의어 — 가안 약어가 빠진다
+        }
+        LgcCandCollector.Resplit r = n == 0 ? new LgcCandCollector.Resplit(0, 0, 0, 0) : collector.resplit(new ArrayList<>(rejRows));
         log.info("[lgcColMng] candReject — cands={} rejected={} resplit={}", ids.size(), n, r.rows());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("changed", n);
@@ -997,14 +1049,15 @@ public class LgcTermCandService {
      */
     public Map<String, Object> candRegister(LgcCandRequest request) {
         guard.requireStdAdmin();
-        List<Long> ids = requireIds(request);
+        boolean force = Boolean.TRUE.equals(request.getForce());
+        List<Long> ids = registerOrder(requireIds(request));
         List<Map<String, Object>> results = new ArrayList<>(ids.size());
         int ok = 0;
         for (Long id : ids) {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("candId", id);
             try {
-                Map<String, Object> done = itemTx.execute(st -> registerOne(id));
+                Map<String, Object> done = itemTx.execute(st -> registerOne(id, force));
                 r.putAll(done);
                 r.put("ok", true);
                 ok++;
@@ -1012,7 +1065,7 @@ public class LgcTermCandService {
                 r.put("ok", false);
                 r.put("termId", null);
                 r.put("message", e.getMessage());
-                r.put("code", LgcColMngService.errorCode(e));
+                r.put("code", e instanceof DupBlocked ? DUP_CODE : LgcColMngService.errorCode(e));
                 r.put("resplit", 0);
             }
             results.add(r);
@@ -1025,7 +1078,64 @@ public class LgcTermCandService {
         return out;
     }
 
-    private Map<String, Object> registerOne(long candId) {
+    /** 등록 결과 코드 — 겹침 검사에 걸려 멈춤([겹쳐도 등록] 으로 다시). */
+    static final String DUP_CODE = "DUP";
+
+    /** 겹침 검사(약어·용어명)에 걸려 등록을 멈춘다 — 항목 결과 코드 {@value #DUP_CODE}. */
+    static final class DupBlocked extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        DupBlocked(String message) {
+            super(message);
+        }
+    }
+
+    /** 등록 순서 — 별칭·동의어(대표가 확인함 대상일 수 있음)를 뒤로. 나머지는 준 순서. */
+    private List<Long> registerOrder(List<Long> ids) {
+        List<Long> first = new ArrayList<>();
+        List<Long> later = new ArrayList<>();
+        for (Long id : ids) {
+            Map<String, Object> fix = store.find(id).map(c -> asMap(parseJson(c.fixJson()))).orElse(null);
+            Object act = fix == null ? null : fix.get("action");
+            (LgcCandRules.ALIAS.equals(act) || LgcCandRules.SYNONYM.equals(act) ? later : first).add(id);
+        }
+        first.addAll(later);
+        return first;
+    }
+
+    /**
+     * 별칭·동의어의 대표 용어 ID — {@code repTermId}, 없으면 대표 확인함 대상({@code repCandId})이 등록해 만든 용어, 없으면 용어명이 같은 사전 용어.
+     * 대표 대상이 아직 등록 전이면 멈춘다.
+     */
+    private Long repTermIdOf(Map<String, Object> fix, TermDictionary dict) {
+        Long rep = LgcCandRules.toLong(fix.get("repTermId"));
+        if (rep != null) {
+            return rep;
+        }
+        Long repCand = LgcCandRules.toLong(fix.get("repCandId"));
+        String termName = (String) fix.get("termName");
+        if (repCand == null && termName != null) {
+            LgcCandRules.Peer p = LgcCandRules.repPeer(null, termName, store.confirmedPeers());
+            repCand = p == null ? null : p.candId();
+        }
+        if (repCand != null) {
+            LgcTermCandStore.Cand rc = store.find(repCand).orElseThrow(() -> invalid("대표 대상이 없습니다: " + fix.get("repCandId")));
+            if (!LgcCandRules.REGISTERED.equals(rc.stat()) || rc.termId() == null) {
+                throw invalid("대표 대상 「" + rc.word() + "」 을(를) 먼저 등록하세요(지금 " + rc.stat() + ").");
+            }
+            return rc.termId();
+        }
+        if (termName != null) {
+            TermEntry t = dict.all().stream().filter(e -> termName.equals(e.termName())).findFirst().orElse(null);
+            if (t != null) {
+                return t.termId();
+            }
+        }
+        throw invalid("대표 용어가 없습니다.");
+    }
+
+    private Map<String, Object> registerOne(long candId, boolean force) {
         LgcTermCandStore.Cand cand = requireCand(candId);
         if (!LgcCandRules.CONFIRMED.equals(cand.stat())) {
             throw invalid("확인함 상태인 용어 대상만 등록합니다(지금 " + cand.stat() + "): " + cand.word());
@@ -1056,9 +1166,17 @@ public class LgcTermCandService {
             return out;
         }
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
-        List<Map<String, Object>> checks = LgcCandRules.checks(fix, dict, store.openCandAbbrs(), candId);
+        if (LgcCandRules.ALIAS.equals(action) || LgcCandRules.SYNONYM.equals(action)) {
+            // 대표가 확인함 대상이면 그 대상이 먼저 등록돼 있어야 한다(등록 순서가 별칭·동의어를 뒤로 둔다)
+            fix.put("repTermId", repTermIdOf(fix, dict));
+            fix.put("repCandId", null);
+        }
+        List<Map<String, Object>> checks = LgcCandRules.checks(fix, dict, store.openCandAbbrs(), candId, null, store.confirmedPeers());
         if (LgcCandRules.blocked(checks)) {
             throw invalid(LgcCandRules.failMessage(checks));
+        }
+        if (!force && LgcCandRules.dupBlocked(checks)) {
+            throw new DupBlocked(LgcCandRules.dupMessage(checks));
         }
         List<String> fixAliases = castList(fix.get("aliases"));
         List<String> fixSynonyms = castList(fix.get("synonyms"));
@@ -1253,6 +1371,9 @@ public class LgcTermCandService {
         if (LgcCandRules.SPLIT.equals(cand.stat())) {
             throw invalid("나눈 덩어리입니다. 먼저 되돌리세요: " + cand.word());
         }
+        if (req.getTermId() == null && req.getRepCandId() != null) {
+            return aliasToPeer(cand, req.getRepCandId());
+        }
         if (req.getTermId() == null) {
             throw invalid("별칭을 더할 용어를 고르세요");
         }
@@ -1275,6 +1396,37 @@ public class LgcTermCandService {
     }
 
     /**
+     * [별칭으로 등록]의 대표가 확인함 대상(등록 전 용어, 2026-12-22) — 사전은 바꾸지 않는다. 낱말 대상을 확인함(조치 별칭, {@code repCandId})으로
+     * 두고 걸린 행·낱말이 든 행을 다시 분해한다(대표 가안 약어로 잘린다). 등록은 [확인함 일괄 등록] 이 대표를 먼저 등록한 뒤 한다.
+     */
+    private Map<String, Object> aliasToPeer(LgcTermCandStore.Cand cand, long repCandId) {
+        if (repCandId == cand.candId()) {
+            throw invalid("자기 자신을 대표로 둘 수 없습니다: " + cand.word());
+        }
+        LgcCandRules.Peer rep = store.confirmedPeers().stream().filter(p -> p.candId() == repCandId && p.repCapable()).findFirst()
+                .orElseThrow(() -> invalid("대표는 확인함 새 용어·합성어 대상이어야 합니다: " + repCandId));
+        Map<String, Object> fix = new LinkedHashMap<>();
+        fix.put("action", LgcCandRules.ALIAS);
+        fix.put("termName", rep.termName());
+        fix.put("repTermId", null);
+        fix.put("repCandId", repCandId);
+        fix.put("aliases", List.of());
+        fix.put("synonyms", List.of());
+        fix.put("quick", true);
+        fix.put("at", Instant.now().toString());
+        store.saveFix(cand.candId(), toJson(fix));
+        LgcCandCollector.Resplit r = collector.resplit(wordRows(List.of(cand)));
+        log.info("[lgcColMng] candAliasQuick(peer) — candId={} word={} repCandId={} resplit={}", cand.candId(), cand.word(), repCandId, r.rows());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("candId", cand.candId());
+        out.put("termId", null);
+        out.put("repCandId", repCandId);
+        out.put("stat", LgcCandRules.CONFIRMED);
+        out.put("resplit", r.rows());
+        return out;
+    }
+
+    /**
      * [등록 취소](설계 §8.1 ③) — 별칭으로 등록한 대상만. 그 용어 별칭에서 낱말을 빼고({@link TermMngService#removeAlias}) 대상을 그 전 상태로
      * 되돌린 뒤 걸린 기존 컬럼을 다시 분해한다.
      */
@@ -1282,6 +1434,18 @@ public class LgcTermCandService {
         guard.requireStdAdmin();
         LgcTermCandStore.Cand cand = requireCand(request == null ? null : request.getCandId());
         Map<String, Object> fix = asMap(parseJson(cand.fixJson()));
+        if (LgcCandRules.CONFIRMED.equals(cand.stat()) && fix != null && fix.get("repCandId") != null && Boolean.TRUE.equals(fix.get("quick"))) {
+            // 확인함 대표에 넣은 별칭(사전은 안 바뀜) — 확정 값을 지우고 열린 대상으로 되돌린다
+            store.clearFixToOpen(cand.candId());
+            LgcCandCollector.Resplit r = collector.resplit(wordRows(List.of(cand)));
+            LgcTermCandStore.Cand after = store.find(cand.candId()).orElse(cand);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("candId", cand.candId());
+            out.put("stat", after.stat());
+            out.put("warnings", List.of());
+            out.put("resplit", r.rows());
+            return out;
+        }
         if (!LgcCandRules.REGISTERED.equals(cand.stat()) || cand.termId() == null || fix == null
                 || !LgcCandRules.ALIAS.equals(fix.get("action"))) {
             throw invalid("별칭으로 등록한 용어 대상만 등록 취소할 수 있습니다: " + cand.word());
@@ -1481,11 +1645,12 @@ public class LgcTermCandService {
         }
     }
 
-    private static List<String> failedCodes(String word, Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, long candId) {
+    private static List<String> failedCodes(String word, Map<String, Object> v, TermDictionary dict, Map<String, Long> candAbbrs, long candId,
+                                            List<LgcCandRules.Peer> peers) {
         if (v == null || dict == null) {
             return List.of();
         }
-        return LgcCandRules.checks(word, v, dict, candAbbrs, candId, null).stream().filter(c -> !Boolean.TRUE.equals(c.get("ok")))
+        return LgcCandRules.checks(word, v, dict, candAbbrs, candId, null, peers).stream().filter(c -> !Boolean.TRUE.equals(c.get("ok")))
                 .map(c -> (String) c.get("code")).toList();
     }
 

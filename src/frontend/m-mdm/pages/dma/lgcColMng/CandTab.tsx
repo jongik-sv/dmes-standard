@@ -29,6 +29,7 @@ import {
   candAdd,
   candAliasCancel,
   candAliasQuick,
+  candAliasToCand,
   candCollect,
   candDelete,
   candHint,
@@ -69,6 +70,7 @@ import {
   registerLines,
   registerTargets,
   registeredPercent,
+  repCandValue,
   repTermText,
   statusTabItems,
   toCompoundRow,
@@ -269,6 +271,7 @@ export const CandTab = memo(
     const [compoundOpen, setCompoundOpen] = useState(false);
     const [refOpen, setRefOpen] = useState(false);
     const [regResult, setRegResult] = useState<{ lines: RegisterLine[]; ok: number; fail: number } | null>(null);
+    const regWordsRef = useRef<ReadonlyMap<number, string>>(new Map());
     const [compounds, setCompounds] = useState<CompoundSuggest[]>([]);
 
     useEffect(() => {
@@ -594,6 +597,7 @@ export const CandTab = memo(
             if (!(await confirm(`${scope} 확인함 ${ids.length.toLocaleString()}건을 용어 사전에 등록합니다. 등록하면 걸린 설명을 다시 분해합니다.${note}`))) return;
             const res = await candRegister(ids);
             if (!aliveRef.current) return;
+            regWordsRef.current = words;
             setRegResult({ lines: registerLines(res.results, words), ok: res.okCount, fail: res.failCount });
             await refreshRef.current();
           } catch (e) {
@@ -601,6 +605,23 @@ export const CandTab = memo(
           }
         }),
       [checked, collectConfirmed, confirm, fail, rows, run, showMessage],
+    );
+
+    /** 등록 결과 창 [겹쳐도 등록] — 겹침으로 멈춘 대상만 겹침 그대로 다시 등록한다. */
+    const onForceRegister = useCallback(
+      (ids: number[]) =>
+        run("register", async () => {
+          try {
+            if (!(await confirm(`겹침으로 멈춘 ${ids.length.toLocaleString()}건을 약어·용어명이 겹친 채로 등록합니다. 겹친 약어는 컬럼명이 같아질 수 있습니다.`))) return;
+            const res = await candRegister(ids, true);
+            if (!aliveRef.current) return;
+            setRegResult({ lines: registerLines(res.results, regWordsRef.current), ok: res.okCount, fail: res.failCount });
+            await refreshRef.current();
+          } catch (e) {
+            fail(e);
+          }
+        }),
+      [confirm, fail, run],
     );
 
     // ── 상세 단추 ───────────────────────────────────────────────────────
@@ -796,8 +817,12 @@ export const CandTab = memo(
     const kure = view?.kure;
     const kureAction = useMemo<KureActionValue>(() => {
       const aliasTermId = aliasTermIdOf(cand?.stat, cand?.termId, kure ?? [], view?.fix?.action ?? null);
+      // 확인함 대상을 대표로 둔 [별칭으로 등록] — 대상은 확인함(별칭, quick)
+      const fix = view?.fix;
+      const aliasCandId = cand?.stat === "CONFIRMED" && fix?.quick === true && fix.repCandId != null ? Number(fix.repCandId) : null;
       return {
         aliasTermId,
+        aliasCandId,
         canAlias: can.alias && candId != null && cand?.stat !== "REGISTERED",
         canCancel: can.aliasCancel,
         busy,
@@ -806,12 +831,21 @@ export const CandTab = memo(
           const name = repTermText(termId, kure ?? []);
           void act("alias", () => candAliasQuick(candId, termId), `「${name}」 별칭에 「${word}」 을(를) 넣었습니다. 걸린 설명을 다시 분해합니다.`);
         },
+        onAliasCand: (repCandId: number) => {
+          if (candId == null) return;
+          const name = repTermText(repCandValue(repCandId), kure ?? []);
+          void act(
+            "alias",
+            () => candAliasToCand(candId, repCandId),
+            `「${name}」(확인함)을 대표로 「${word}」 을(를) 별칭으로 두었습니다. 등록 때 대표를 먼저 등록합니다.`,
+          );
+        },
         onCancel: () => {
           if (candId == null) return;
           void act("aliasCancel", () => candAliasCancel(candId), `「${word}」 별칭 등록을 취소했습니다.`);
         },
       };
-    }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, view?.fix?.action, word]);
+    }, [act, busy, can.alias, can.aliasCancel, cand?.stat, cand?.termId, candId, kure, view?.fix, word]);
 
     const detailPerms = useMemo<CandDetailPerms>(
       () => ({
@@ -1212,7 +1246,14 @@ export const CandTab = memo(
         <CandHoldModal open={holdOpen} word={word} busy={busy} onClose={() => setHoldOpen(false)} onSubmit={onHoldSubmit} />
         <CompoundAddModal open={compoundOpen} initial={compoundInit} busy={busy} onClose={() => setCompoundOpen(false)} onSubmit={(t, a) => void onCompoundSubmit(t, a)} />
         <RefUploadModal open={refOpen} busy={busy} onClose={() => setRefOpen(false)} onSubmit={(s, f) => void onRefSubmit(s, f)} />
-        <RegisterResultModal lines={regResult?.lines ?? null} okCount={regResult?.ok ?? 0} failCount={regResult?.fail ?? 0} onClose={() => setRegResult(null)} />
+        <RegisterResultModal
+          lines={regResult?.lines ?? null}
+          okCount={regResult?.ok ?? 0}
+          failCount={regResult?.fail ?? 0}
+          busy={busy}
+          onForce={can.register ? onForceRegister : undefined}
+          onClose={() => setRegResult(null)}
+        />
       </>
     );
   }),

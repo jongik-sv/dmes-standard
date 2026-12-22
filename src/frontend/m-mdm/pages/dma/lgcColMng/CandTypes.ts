@@ -90,6 +90,12 @@ export interface CandAiFields {
   repTermId?: number | null;
   /** 서버가 함께 주면 이름으로 보인다. */
   repTermName?: string | null;
+  /** 대표가 확인함 대상(등록 전 용어) — 확정 값만. 등록 때 대표를 먼저 등록한다. */
+  repCandId?: number | null;
+  /** 대표 확인함 대상 이름 「소둔 (ANN)」(서버가 붙임). */
+  repCandName?: string | null;
+  /** KURE 행 [별칭으로 등록] 이 넣은 값 — [등록 취소] 가 지운다. */
+  quick?: boolean | null;
   /** 합성어 구성 약어. 배열 또는 「SHT_CNT」 같은 글. */
   partAbbrs?: string[] | string | null;
   confidence?: string | null;
@@ -231,7 +237,12 @@ export const EVIDENCE_TABLES_SHOWN = 3;
 
 /** KURE 비슷한 용어 한 행(D-102). */
 export interface KureRow {
-  termId: number;
+  /** 사전 용어 ID. 확인함 대상 행이면 null. */
+  termId: number | null;
+  /** 확인함 대상(등록 전 용어) 행 — 대상 ID·낱말. */
+  candId?: number | null;
+  provisional?: boolean | null;
+  word?: string | null;
   termName: string;
   abbr?: string | null;
   score?: number | null;
@@ -375,6 +386,8 @@ export interface CandFixPayload {
   aliases: string[];
   synonyms: string[];
   repTermId: number | null;
+  /** 대표 확인함 대상 — 대표 용어 대신. */
+  repCandId?: number | null;
   partAbbrs: string[];
   /** 나누기 조각(조치 SPLIT). */
   parts: string[];
@@ -448,6 +461,8 @@ export interface CandRegisterItem {
   wordInTerm?: string | null;
   /** 낱말이 용어명·별칭·동의어의 일부라 별칭에 넣지 않았을 때의 안내(「낱말 「용자」는 용어명 「사용자」 일부라 …」). */
   wordFragment?: string | null;
+  /** 못 한 까닭 코드 — `DUP` 은 겹침 검사로 멈춤([겹쳐도 등록] 대상). */
+  code?: string | null;
 }
 
 export interface CandRegisterResult {

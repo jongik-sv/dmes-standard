@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=29700d06eb2391fa23d809de2f33cce5404d7a30064676fcfe5b628ef4954c37 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=206691141797a8178f04dc2ef26078ec92b9698d345955e4021a1ddc29f74491 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -130,7 +130,7 @@
 - [전문 레이아웃 — 소스·서비스·권한](screen/mdm/layoutMng/it.gen.md)
 - [기존 컬럼 관리 — IT 담당자 안내](screen/mdm/lgcColMng/it.md)
   기존 컬럼 적재·다듬기·분해 규칙과 장애 대응, 소스 위치를 설명합니다
-  찾는 말: lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING
+  찾는 말: lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING, confirmedPeers, repCandId, DUP, 겹쳐도 등록
 - [기존 컬럼 관리 — 소스·서비스·권한](screen/mdm/lgcColMng/it.gen.md)
 - [MDM 샘플 — IT 담당자 안내](screen/mdm/mdmSample/it.md)
   MDM 모듈 화면 적재 확인용 샘플의 구성, 등록, 장애 대응을 설명합니다

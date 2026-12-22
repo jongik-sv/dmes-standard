@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -797,6 +798,63 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         // 확인함을 보류하면 가안 약어가 빠진다 — 별칭 ANN 도 대표(소둔) 약어를 잃는다
         result(post("candHold", STD_ADMIN, json.createObjectNode().set("candIds", ids(sodun))));
         assertEquals("***_***_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class));
+    }
+
+    @Test
+    void C16c_확인함_대상을_대표로_별칭을_잇고_등록은_대표부터_하며_겹침은_겹쳐도_등록으로만_넘긴다() throws Exception {
+        insertTerm("번호", "NO");
+        load(row("A", "TB_A", "ANN_BASE_NO", "ANN 소둔 번호"), row("A", "TB_B", "HT_NO", "가열처리 번호"));
+        long sodun = candIdOf("소둔");
+        long ann = candIdOf("ANN");
+        long heat = candIdOf("가열처리");
+        result(post("candSave", STEWARD, saveParams(sodun, fix("NEW_TERM").put("termName", "소둔").put("engAbbr", "ANN")
+                .put("definition", "열처리"))));
+        // KURE 행 [별칭으로 등록] — 대표가 확인함 대상이면 사전은 그대로, 낱말 대상은 확인함(별칭, repCandId)
+        JsonNode q = result(post("candAliasQuick", STD_ADMIN, json.createObjectNode().put("candId", ann).put("repCandId", sodun)));
+        assertEquals("CONFIRMED", q.path("stat").asText(), q.toString());
+        assertEquals("CONFIRMED", candStat(ann));
+        assertEquals("ANN_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class));
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", ann)));
+        assertEquals("소둔 (ANN)", view.path("fix").path("repCandName").asText(), view.path("fix").toString());
+        assertTrue(view.path("checks").toString().contains("등록 전"), view.path("checks").toString());
+        // 등록 취소 — 열린 대상으로 돌아간다
+        result(post("candAliasCancel", STD_ADMIN, json.createObjectNode().put("candId", ann)));
+        assertNotEquals("CONFIRMED", candStat(ann));
+        result(post("candAliasQuick", STD_ADMIN, json.createObjectNode().put("candId", ann).put("repCandId", sodun)));
+
+        // 겹침 — 가열처리 = ANN 은 확인함 소둔과 약어가 같다. 저장은 되고 경고만
+        JsonNode saved = result(post("candSave", STEWARD, saveParams(heat, fix("NEW_TERM").put("termName", "가열처리").put("engAbbr", "ANN")
+                .put("definition", "가열"))));
+        assertTrue(saved.path("checks").toString().contains("ABBR_PEER"), saved.path("checks").toString());
+
+        // 둘 다 확인함이라 서로 겹침 — 소둔·가열처리는 멈추고(DUP), 별칭 ANN 은 대표가 등록 전이라 못 한다
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(ann, heat, sodun))));
+        assertEquals(0, r.path("okCount").asInt(), r.toString());
+        for (JsonNode one : r.path("results")) {
+            long id = one.path("candId").asLong();
+            if (id == ann) {
+                assertTrue(one.path("message").asText().contains("먼저 등록"), one.toString());
+            } else {
+                assertEquals("DUP", one.path("code").asText(), one.toString());
+                assertTrue(one.path("message").asText().contains("ANN"), one.toString());
+            }
+        }
+        // [겹쳐도 등록] — 별칭을 앞에 줘도 대표부터 등록한다
+        ObjectNode force = json.createObjectNode().put("force", true);
+        force.set("candIds", ids(ann, sodun));
+        r = result(post("candRegister", STD_ADMIN, force));
+        assertEquals(2, r.path("okCount").asInt(), r.toString());
+        assertEquals(sodun, r.path("results").get(0).path("candId").asLong(), r.toString());
+        assertEquals("REGISTERED", candStat(ann));
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, termId("소둔"));
+        assertTrue(aliases.contains("ANN"), aliases);
+        // 이제 가열처리는 사전 용어 소둔과 약어가 같다 — 겹침으로 멈추고 [겹쳐도 등록] 으로만 넘긴다
+        JsonNode one = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(heat)))).path("results").get(0);
+        assertEquals("DUP", one.path("code").asText(), one.toString());
+        assertTrue(one.path("message").asText().contains("용어 「소둔」"), one.toString());
+        ObjectNode force2 = json.createObjectNode().put("force", true);
+        force2.set("candIds", ids(heat));
+        assertEquals(1, result(post("candRegister", STD_ADMIN, force2)).path("okCount").asInt());
     }
 
     @Test

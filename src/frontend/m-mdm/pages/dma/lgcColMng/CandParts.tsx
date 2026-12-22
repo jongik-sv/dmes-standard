@@ -25,12 +25,16 @@ export function kureScoreText(score: number | null | undefined): string {
 export interface KureActionValue {
   /** [별칭으로 등록] 으로 이미 넣은 용어 ID. 그 행에만 [등록 취소] 가 보인다. */
   aliasTermId: number | null;
+  /** [별칭으로 등록] 으로 이미 대표로 둔 확인함 대상 ID(등록 전 용어). 그 행에만 [등록 취소] 가 보인다. */
+  aliasCandId?: number | null;
   /** 별칭 등록 권한·상태 — 거짓이면 [별칭으로 등록] 이 막힌다. */
   canAlias: boolean;
   /** 등록 취소 권한. */
   canCancel: boolean;
   busy: boolean;
   onAlias: (termId: number) => void;
+  /** 확인함 대상 행 [별칭으로 등록] — 사전은 그대로, 대상만 그 대상의 별칭(확인함)으로. */
+  onAliasCand?: (candId: number) => void;
   onCancel: () => void;
 }
 
@@ -38,9 +42,31 @@ const NONE: KureActionValue = { aliasTermId: null, canAlias: false, canCancel: f
 
 export const KureActionContext = createContext<KureActionValue>(NONE);
 
-/** KURE 행 끝 칸(GB-101·GB-102). */
-export const KureActCell = memo(function KureActCell({ termId }: { termId: number }) {
+/** KURE 행 끝 칸(GB-101·GB-102). 확인함 대상 행은 `candId` 로 받는다(등록 전 용어, 2026-12-22). */
+export const KureActCell = memo(function KureActCell({ termId, candId }: { termId: number | null; candId?: number | null }) {
   const ctx = useContext(KureActionContext);
+  const linked = ctx.aliasTermId !== null || (ctx.aliasCandId ?? null) !== null;
+  if (termId == null && candId != null) {
+    if (ctx.aliasCandId === candId) {
+      return (
+        <Button size="mini" variant="primary" disabled={ctx.busy || !ctx.canCancel} onClick={ctx.onCancel} data-testid={`lgc-cand-alias-cancel-cand-${candId}`}>
+          등록 취소
+        </Button>
+      );
+    }
+    return (
+      <Button
+        size="mini"
+        aiPress="confirm"
+        disabled={ctx.busy || !ctx.canAlias || linked || !ctx.onAliasCand}
+        onClick={() => ctx.onAliasCand?.(candId)}
+        data-testid={`lgc-cand-alias-cand-${candId}`}
+      >
+        별칭으로 등록
+      </Button>
+    );
+  }
+  if (termId == null) return null;
   if (ctx.aliasTermId === termId) {
     return (
       <Button size="mini" variant="primary" disabled={ctx.busy || !ctx.canCancel} onClick={ctx.onCancel} data-testid={`lgc-cand-alias-cancel-${termId}`}>
@@ -52,7 +78,7 @@ export const KureActCell = memo(function KureActCell({ termId }: { termId: numbe
     <Button
       size="mini"
       aiPress="confirm"
-      disabled={ctx.busy || !ctx.canAlias || ctx.aliasTermId !== null}
+      disabled={ctx.busy || !ctx.canAlias || linked}
       onClick={() => ctx.onAlias(termId)}
       data-testid={`lgc-cand-alias-${termId}`}
     >

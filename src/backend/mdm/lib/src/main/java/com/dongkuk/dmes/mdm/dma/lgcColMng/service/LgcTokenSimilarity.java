@@ -129,6 +129,46 @@ public class LgcTokenSimilarity {
         return result;
     }
 
+    /** 확인함 대상 벡터 — 인코딩 입력 글 → 벡터. 같은 확정 값이면 다시 인코딩하지 않는다. 넘치면 비운다. */
+    private final Map<String, float[]> peerVectors = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int PEER_CACHE_MAX = 5000;
+
+    /**
+     * 확인함 대상(등록 전 용어, 2026-12-22)과 낱말의 유사도 — 용어와 같은 계산(입력 {@link TermWriter#buildEncodingInput}(용어명, 영문명),
+     * 내적). 대표가 될 수 있는 대상만({@link LgcCandRules.Peer#repCapable}). 인코더가 꺼지면 빈 목록.
+     *
+     * @return {@code [{candId, word, termName, abbr, score}]} 점수 높은 순 최대 {@code top}
+     */
+    public List<Map<String, Object>> scorePeers(String word, List<LgcCandRules.Peer> peers, int top) {
+        if (!encoder.isEnabled() || !scorable(word) || peers == null || peers.isEmpty()) {
+            return List.of();
+        }
+        float[] q = encoder.encode(TermWriter.buildEncodingInput(word.trim(), null));
+        if (peerVectors.size() > PEER_CACHE_MAX) {
+            peerVectors.clear();
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (LgcCandRules.Peer p : peers) {
+            if (!p.repCapable()) {
+                continue;
+            }
+            String input = TermWriter.buildEncodingInput(p.termName(), p.engName());
+            float[] v = peerVectors.computeIfAbsent(input, encoder::encode);
+            if (v == null) {
+                continue;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("candId", p.candId());
+            m.put("word", p.word());
+            m.put("termName", p.termName());
+            m.put("abbr", p.engAbbr());
+            m.put("score", dot(q, v));
+            out.add(m);
+        }
+        out.sort(Comparator.comparing((Map<String, Object> m) -> -((Double) m.get("score"))).thenComparing(m -> (Long) m.get("candId")));
+        return out.size() > top ? new ArrayList<>(out.subList(0, top)) : out;
+    }
+
     private static String surface(Map<?, ?> t) {
         Object s = t.get("surface");
         return s == null ? null : s.toString();

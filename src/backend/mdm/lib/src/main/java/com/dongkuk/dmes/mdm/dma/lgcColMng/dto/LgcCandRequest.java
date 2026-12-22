@@ -36,6 +36,10 @@ public class LgcCandRequest {
     private List<String> newWords;
     /** 자를 낱말 — wordCut. 모든 다듬은 설명에서 이 낱말을 잘라 낸다. */
     private String word;
+    /** 대표 확인함 대상(등록 전 용어) — candAliasQuick 에서 {@code termId} 대신(2026-12-22). */
+    private Long repCandId;
+    /** true 면 겹침 검사(약어·용어명)가 걸려도 등록 — candRegister([겹쳐도 등록]). */
+    private Boolean force;
 
     public Long getCandId() { return candId; }
     public List<Long> getCandIds() { return candIds; }
@@ -64,4 +68,8 @@ public class LgcCandRequest {
     public void setDryRun(Boolean v) { this.dryRun = v; }
     public void setNewWords(List<String> v) { this.newWords = v; }
     public void setWord(String v) { this.word = v; }
+    public Long getRepCandId() { return repCandId; }
+    public void setRepCandId(Long v) { this.repCandId = v; }
+    public Boolean getForce() { return force; }
+    public void setForce(Boolean v) { this.force = v; }
 }

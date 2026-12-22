@@ -564,6 +564,8 @@ export interface RegisterLine {
   word: string;
   ok: boolean;
   message: string;
+  /** 겹침 검사(약어·용어명)로 멈춤 — [겹쳐도 등록] 대상. */
+  dup?: boolean;
 }
 
 const RESULT_TABLE = { ...DETAIL_TABLE_STYLE, width: "100%" } as const;
@@ -572,17 +574,34 @@ export const RegisterResultModal = memo(function RegisterResultModal({
   lines,
   okCount,
   failCount,
+  busy = false,
+  onForce,
   onClose,
 }: {
   lines: RegisterLine[] | null;
   okCount: number;
   failCount: number;
+  busy?: boolean;
+  /** 겹침으로 멈춘 대상을 겹침 그대로 등록. 없으면 단추를 숨긴다. */
+  onForce?: (candIds: number[]) => void;
   onClose: () => void;
 }) {
+  const dupIds = (lines ?? []).filter((l) => l.dup).map((l) => l.candId);
+  const footer = (
+    <>
+      {onForce && dupIds.length > 0 ? (
+        <Button variant="danger" disabled={busy} onClick={() => onForce(dupIds)} data-testid="lgc-cand-register-force">
+          겹쳐도 등록 {dupIds.length.toLocaleString()}건
+        </Button>
+      ) : null}
+      <Button onClick={onClose}>닫기</Button>
+    </>
+  );
   return (
-    <Modal open={lines != null} title="일괄 등록 결과" size="md" onClose={onClose} footer={<Button onClick={onClose}>닫기</Button>}>
+    <Modal open={lines != null} title="일괄 등록 결과" size="md" onClose={onClose} footer={footer}>
       <NoticeBox tone={failCount > 0 ? "warning" : "success"} testId="lgc-cand-register-summary">
         등록 {okCount.toLocaleString()}건 · 못 함 {failCount.toLocaleString()}건
+        {dupIds.length > 0 ? ` (겹침 ${dupIds.length.toLocaleString()}건 — 약어·용어명이 사전 용어 또는 다른 확인함 대상과 같음)` : ""}
       </NoticeBox>
       <table style={RESULT_TABLE} data-testid="lgc-cand-register-result">
         <thead>
@@ -596,7 +615,7 @@ export const RegisterResultModal = memo(function RegisterResultModal({
           {(lines ?? []).map((l) => (
             <tr key={l.candId}>
               <td style={DETAIL_VALUE_CELL}>{l.word}</td>
-              <td style={DETAIL_VALUE_CELL}>{l.ok ? "등록" : "못 함"}</td>
+              <td style={DETAIL_VALUE_CELL}>{l.ok ? "등록" : l.dup ? "겹침" : "못 함"}</td>
               <td style={DETAIL_VALUE_CELL}>{l.message}</td>
             </tr>
           ))}

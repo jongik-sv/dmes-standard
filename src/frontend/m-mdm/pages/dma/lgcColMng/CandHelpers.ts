@@ -215,7 +215,23 @@ export function initialDraft(ai: CandAiFields | null | undefined, fix: CandAiFie
   for (const k of TEXT_KEYS) out[k] = fixHas(fix, k) ? fieldText(fix, k) : fieldText(ai, k);
   // 저장한 확정 값의 목록은 비어 있어도 사람이 정한 값이다. 칸이 없는 옛 확정 값이면 유추 값을 쓴다.
   for (const k of LIST_KEYS) out[k] = fix != null && has(fix.action) && Array.isArray(fix[k]) ? surfaceList(fix[k]) : surfaceList(ai?.[k]);
+  // 대표가 확인함 대상이면 「cand:대상 ID」(대표 용어 칸이 같은 칸으로 고른다)
+  if (fix != null && has(fix.action) && fix.repCandId != null) out.repTermId = repCandValue(fix.repCandId);
   return out;
+}
+
+/** 대표 칸 값 머리 — 확인함 대상(등록 전 용어)을 사전 용어 ID 와 가른다. */
+export const REP_CAND_PREFIX = "cand:";
+
+export function repCandValue(candId: number | string): string {
+  return `${REP_CAND_PREFIX}${candId}`;
+}
+
+/** 대표 칸 값이 확인함 대상이면 그 대상 ID, 아니면 null. */
+export function repCandIdOf(v: string | null | undefined): number | null {
+  if (!v || !v.startsWith(REP_CAND_PREFIX)) return null;
+  const n = Number(v.slice(REP_CAND_PREFIX.length));
+  return Number.isFinite(n) ? n : null;
 }
 
 /** 유추 값 칸 글. 별칭·동의어는 「어닐링, 풀림」. */
@@ -255,6 +271,7 @@ const nul = (s: string) => (s.trim() === "" ? null : s.trim());
 /** 초안 → `candSave` 확정 값. */
 export function draftToFix(d: CandDraft): CandFixPayload {
   const rep = Number(d.repTermId);
+  const repCandId = repCandIdOf(d.repTermId);
   return {
     action: nul(d.action),
     termName: nul(d.termName),
@@ -263,7 +280,8 @@ export function draftToFix(d: CandDraft): CandFixPayload {
     definition: nul(d.definition),
     aliases: surfaceList(d.aliases),
     synonyms: surfaceList(d.synonyms),
-    repTermId: d.repTermId.trim() !== "" && Number.isFinite(rep) ? rep : null,
+    repTermId: repCandId == null && d.repTermId.trim() !== "" && Number.isFinite(rep) ? rep : null,
+    repCandId,
     partAbbrs: parseParts(d.partAbbrs),
     parts: d.action === "SPLIT" ? splitPartsOf(d.parts) : [],
   };
@@ -279,8 +297,18 @@ export function splitPartsOf(v: readonly string[] | string | null | undefined): 
 export function repTermText(id: string | number | null | undefined, kure: readonly KureRow[], name?: string | null): string {
   if (id === null || id === undefined || String(id).trim() === "") return "";
   if (has(name)) return String(name);
-  const k = kure.find((r) => String(r.termId) === String(id));
+  const cand = repCandIdOf(String(id));
+  if (cand != null) {
+    const c = kure.find((r) => r.candId === cand);
+    return c ? `${kureLabel(c)} · 확인함` : `확인함 대상 #${cand}`;
+  }
+  const k = kure.find((r) => r.termId != null && String(r.termId) === String(id));
   return k ? kureLabel(k) : `용어 #${id}`;
+}
+
+/** KURE 행 대표 칸 값 — 사전 용어는 ID, 확인함 대상은 「cand:ID」. */
+export function kureRepValue(k: Pick<KureRow, "termId" | "candId">): string {
+  return k.termId == null && k.candId != null ? repCandValue(k.candId) : String(k.termId);
 }
 
 export function kureLabel(k: Pick<KureRow, "termName" | "abbr">): string {
@@ -302,7 +330,7 @@ export function repTermOptions(
   currentName?: string | null,
   found: readonly TermLookupRow[] = [],
 ): Array<{ value: string; label: string }> {
-  const opts = kure.map((k) => ({ value: String(k.termId), label: kureLabel(k) }));
+  const opts = kure.map((k) => ({ value: kureRepValue(k), label: k.provisional ? `${kureLabel(k)} · 확인함` : kureLabel(k) }));
   for (const r of found) {
     const v = String(r.termId);
     if (!opts.some((o) => o.value === v)) opts.push({ value: v, label: `${lookupLabel(r)} · 사전` });
@@ -561,8 +589,14 @@ export function deleteResultMessage(r: CandDeleteResult): string {
   return `${head} 건너뜀 ${r.skipped.length.toLocaleString()}건: ${shown.join(", ")}${more}`;
 }
 
+/** 등록 결과 코드 — 겹침 검사(약어·용어명)로 멈춤. [겹쳐도 등록] 으로 다시 한다. */
+export const REGISTER_DUP_CODE = "DUP";
+
 /** 등록 결과 한 줄의 낱말 — 결과에 없으면 아는 행에서 찾는다. 등록한 줄은 넣은 별칭·동의어를 뒤에 붙인다. */
-export function registerLines(items: readonly CandRegisterItem[], words: ReadonlyMap<number, string>): Array<{ candId: number; word: string; ok: boolean; message: string }> {
+export function registerLines(
+  items: readonly CandRegisterItem[],
+  words: ReadonlyMap<number, string>,
+): Array<{ candId: number; word: string; ok: boolean; message: string; dup: boolean }> {
   return items.map((it) => {
     const base = it.message ?? (it.ok ? "등록함" : "등록 못 함");
     const aliases = it.ok ? surfaceList(it.aliases) : [];
@@ -572,6 +606,7 @@ export function registerLines(items: readonly CandRegisterItem[], words: Readonl
       candId: it.candId,
       word: it.word ?? words.get(it.candId) ?? `#${it.candId}`,
       ok: it.ok === true,
+      dup: it.ok !== true && it.code === REGISTER_DUP_CODE,
       message: [added.length > 0 ? `${base} · ${added.join(" · ")}` : base, it.ok && it.wordInTerm ? it.wordInTerm : null, it.ok && it.wordFragment ? it.wordFragment : null]
         .filter(Boolean)
         .join(" · "),

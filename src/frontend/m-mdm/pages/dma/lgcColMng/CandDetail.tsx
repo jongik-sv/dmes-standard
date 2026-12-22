@@ -19,6 +19,8 @@ import { uiCols } from "@/ui-meta";
 import { termLookup } from "./CandApi";
 import { CandStatBadge, KureActCell, KureActionContext, kureScoreText, type KureActionValue } from "./CandParts";
 import {
+  kureRepValue,
+  repCandValue,
   abbrHintLabel,
   abbrHintTitle,
   abbrHintTone,
@@ -73,7 +75,16 @@ export const KURE_COLUMNS: GridColumn[] = uiCols([
     header: "용어명",
     width: 2,
     minWidth: 100,
-    render: (v, row) => (isStrongKure(row, KURE_STRONG_SCORE) ? <strong>{String(v ?? "")}</strong> : String(v ?? "")),
+    render: (v, row) => {
+      const name = isStrongKure(row, KURE_STRONG_SCORE) ? <strong>{String(v ?? "")}</strong> : String(v ?? "");
+      if (!row.provisional) return name;
+      // 확인함 대상(등록 전 용어) — 등록한 용어처럼 쓰되 표시를 붙인다
+      return (
+        <span title={`확인함 대상 「${String(row.word ?? "")}」 — 등록 전`}>
+          {name} <Badge tone="primary" label="확인함" />
+        </span>
+      );
+    },
   },
   { key: "abbr", header: "약어", width: 1, minWidth: 70 },
   { key: "score", header: "점수", width: 1, minWidth: 60, align: "right", render: (v) => kureScoreText(v as number | null) },
@@ -83,7 +94,9 @@ export const KURE_COLUMNS: GridColumn[] = uiCols([
     header: "",
     width: 2,
     minWidth: 120,
-    render: (_v, row) => <KureActCell termId={Number(row.termId)} />,
+    render: (_v, row) => (
+      <KureActCell termId={row.termId == null ? null : Number(row.termId)} candId={row.candId == null ? null : Number(row.candId)} />
+    ),
   },
 ], []);
 
@@ -299,7 +312,7 @@ export const CandDetail = memo(function CandDetail({
   }, [lookupText]);
   const edited = useMemo(() => (view ? editedKeys(draft, ai) : new Set<CandEditKey>()), [ai, draft, view]);
   const repOptions = useMemo(
-    () => repTermOptions(kure, draft.repTermId, view?.fix?.repTermName ?? ai?.repTermName, found),
+    () => repTermOptions(kure, draft.repTermId, view?.fix?.repTermName ?? view?.fix?.repCandName ?? ai?.repTermName, found),
     [ai, draft.repTermId, found, kure, view],
   );
   const set = (k: CandTextKey, v: string) => {
@@ -347,6 +360,10 @@ export const CandDetail = memo(function CandDetail({
   const failedChecks = checks.filter(isFailedCheck);
   const checkSummary = checksSummary(checks);
   const aliasName = kureAction.aliasTermId != null ? repTermText(kureAction.aliasTermId, kure) : null;
+  const aliasCandName =
+    kureAction.aliasCandId != null ? (view?.fix?.repCandName ?? repTermText(repCandValue(kureAction.aliasCandId), kure)) : null;
+  // 확인함 대상 행은 용어 ID 가 없다 — 행 열쇠는 대표 칸 값(용어 ID 또는 「cand:ID」)
+  const kureData = useMemo(() => kure.map((k) => ({ ...k, kureKey: kureRepValue(k) })) as unknown as Record<string, unknown>[], [kure]);
 
   const aiCell = (k: CandEditKey | "sysUse"): string => {
     if (k === "sysUse") return ai ? sysUse || EMPTY_TEXT : EMPTY_TEXT;
@@ -504,12 +521,19 @@ export const CandDetail = memo(function CandDetail({
           <section style={SECTION} data-testid="lgc-cand-kure">
             <div style={ROW}>
               <strong>KURE 비슷한 용어 → 바로 별칭 등록</strong>
-              <MutedText>진하게 = 의미 점수 0.65 이상(기준 [0.65] 안) · 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장</MutedText>
+              <MutedText>
+                진하게 = 의미 점수 0.65 이상(기준 [0.65] 안) · 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장 · 「확인함」 = 등록 전 용어(별칭은 등록 때 함께 들어감)
+              </MutedText>
             </div>
-            <AgDataGrid gridId="candKure" height="auto" columnSizing="fit" columns={KURE_COLUMNS} data={kure as unknown as Record<string, unknown>[]} rowKey="termId" acceptScreenApply={false} />
+            <AgDataGrid gridId="candKure" height="auto" columnSizing="fit" columns={KURE_COLUMNS} data={kureData} rowKey="kureKey" acceptScreenApply={false} />
             {aliasName ? (
               <NoticeBox tone="primary" testId="lgc-cand-alias-done">
                 등록함: 「{aliasName}」 별칭에 「{word}」 추가 → 이 대상은 「등록 끝(별칭)」. 걸린 설명은 다시 분해합니다. 되돌리려면 [등록 취소]
+              </NoticeBox>
+            ) : null}
+            {aliasCandName ? (
+              <NoticeBox tone="primary" testId="lgc-cand-alias-cand-done">
+                확인함: 「{aliasCandName}」(등록 전)을 대표로 「{word}」 를 별칭으로 둠 → 이 대상은 「확인함」. 등록하면 대표를 먼저 등록하고 별칭으로 넣습니다. 되돌리려면 [등록 취소]
               </NoticeBox>
             ) : null}
           </section>

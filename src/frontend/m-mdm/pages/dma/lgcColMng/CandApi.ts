@@ -143,14 +143,19 @@ export async function candDelete(candIds: number[]): Promise<CandDeleteResult> {
 }
 
 /** 확인함 등록(B-104). 항목마다 따로 등록하고 결과를 돌려준다. */
-export async function candRegister(candIds: number[]): Promise<CandRegisterResult> {
-  const res = await call<Partial<CandRegisterResult>>("candRegister", { candIds });
+export async function candRegister(candIds: number[], force = false): Promise<CandRegisterResult> {
+  const res = await call<Partial<CandRegisterResult>>("candRegister", force ? { candIds, force } : { candIds });
   return { results: res.results ?? [], okCount: num(res.okCount), failCount: num(res.failCount) };
 }
 
 /** KURE 행 [별칭으로 등록](GB-101) — 확인 창 없이 그 용어의 별칭에 바로 넣는다. */
 export function candAliasQuick(candId: number, termId: number): Promise<Record<string, unknown>> {
   return call("candAliasQuick", { candId, termId });
+}
+
+/** KURE 확인함 대상 행 [별칭으로 등록] — 사전은 그대로, 낱말 대상을 그 대상 별칭(확인함)으로 둔다. 등록은 대표를 먼저 한다. */
+export function candAliasToCand(candId: number, repCandId: number): Promise<Record<string, unknown>> {
+  return call("candAliasQuick", { candId, repCandId });
 }
 
 /** [등록 취소](GB-102) — 별칭에서 그 낱말을 빼고 대상을 되돌린다. */
