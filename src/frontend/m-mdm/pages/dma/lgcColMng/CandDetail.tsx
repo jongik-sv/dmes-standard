@@ -24,6 +24,7 @@ import {
   abbrHintTone,
   actionLabel,
   aiText,
+  canDeleteCand,
   columnPieces,
   checksSummary,
   confBadge,
@@ -164,6 +165,8 @@ export interface CandDetailPerms {
   hold: boolean;
   reject: boolean;
   release: boolean;
+  /** 용어 대상 삭제(`candDelete`, 표준 관리자). */
+  del: boolean;
 }
 
 export interface CandDetailProps {
@@ -179,6 +182,8 @@ export interface CandDetailProps {
   onHold: () => void;
   onReject: () => void;
   onRelease: () => void;
+  /** [삭제] — 걸린 행이 없고 등록 끝·나눔이 아닌 대상을 지운다(확인 창은 탭이 띄운다). */
+  onDelete: () => void;
   /** accept=true 면 유추 값 그대로 확인. */
   onSave: (fix: CandFixPayload, accept: boolean) => void;
   /** [힌트 저장] — 빈 글이면 지운다. */
@@ -208,6 +213,7 @@ export const CandDetail = memo(function CandDetail({
   onHold,
   onReject,
   onRelease,
+  onDelete,
   onSave,
   onSaveHint,
   onHintReinfer,
@@ -427,6 +433,14 @@ export const CandDetail = memo(function CandDetail({
             </Button>
             <Button disabled={locked || !splittable || !perms.rename} onClick={onRename}>
               낱말 바꾸기
+            </Button>
+            <Button
+              aiPress="confirm"
+              disabled={!view || busy || !perms.del || !canDeleteCand(stat, cand?.srcRowCnt)}
+              title={view && (cand?.srcRowCnt ?? 0) > 0 ? "걸린 행이 있어 지울 수 없습니다." : undefined}
+              onClick={settle(onDelete)}
+            >
+              삭제
             </Button>
             <span style={{ flex: 1 }} />
             <Button aiPress="confirm" disabled={locked || !ai || !perms.save} onClick={settle(() => onSave(draftToFix(initialDraft(ai, null)), true))}>

@@ -785,6 +785,36 @@ public class LgcTermCandStore {
                 WHERE  A.CAND_ID = :id""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("id", candId)));
     }
 
+    /** 대상에 걸린 행 수 — 제외 행 뺌(목록 「걸린 행」 {@code srcRowCnt} 와 같은 수, [삭제] 판정). */
+    public int activeLinkCount(long candId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM   TB_MDM_TERM_CAND_SRC S
+                JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                WHERE  S.CAND_ID = :id
+                AND    L.PROC_STAT <> 'EXCLUDED'""", new MapSqlParameterSource("id", candId), Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * 용어 대상 삭제(2026-12-22, {@code candDelete}) — 걸린 행(제외 행 뺌)이 없고 등록 끝·나눔이 아닌 대상 하나를 지운다. 먼저 제외 행에 걸린
+     * 연결({@code TB_MDM_TERM_CAND_SRC})을 지우고 대상을 지운다. 대상을 가리키는 다른 표는 없다. 다른 대상 삭제(빈 대상 정리)처럼 감사 기록
+     * 없이 지운다. 지운 대상 수(0 또는 1).
+     */
+    public int deleteCand(long candId) {
+        String guard = """
+                EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND C WHERE C.CAND_ID = :id AND C.CAND_STAT NOT IN ('REGISTERED','SPLIT'))
+                AND NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC X JOIN TB_MDM_LGC_COL L ON L.LGC_COL_ID = X.LGC_COL_ID
+                                WHERE X.CAND_ID = :id AND L.PROC_STAT <> 'EXCLUDED')""";
+        MapSqlParameterSource p = new MapSqlParameterSource("id", candId);
+        jdbc.update("DELETE FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = :id AND " + guard, p);
+        return jdbc.update("""
+                DELETE FROM TB_MDM_TERM_CAND C
+                WHERE  C.CAND_ID = :id
+                AND    C.CAND_STAT NOT IN ('REGISTERED','SPLIT')
+                AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""", p);
+    }
+
     /** 사람이 넣은 대상인지({@code MANUAL_YN = 'Y'}). 없는 대상이면 false. */
     public boolean isManual(long candId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID = :id AND A.MANUAL_YN = 'Y'",

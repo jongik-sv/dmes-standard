@@ -403,6 +403,7 @@
       "candAliasCancel",
       "candAliasQuick",
       "candCollect",
+      "candDelete",
       "candHint",
       "candHold",
       "candRegister",

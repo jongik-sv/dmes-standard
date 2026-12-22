@@ -267,6 +267,28 @@ public final class LgcCandRules {
         return List.copyOf(uniq.values());
     }
 
+    // ── 용어 대상 삭제(2026-12-22) ─────────────────────────────────────
+
+    /**
+     * 용어 대상을 지우지 못하는 까닭 — 없으면 null(지울 수 있음). 등록 끝(용어 사전에 들어간 낱말, [등록 취소]로 되돌림)·나눔(분해 규칙,
+     * [되돌리기]로 풂)은 막는다. 걸린 행(제외 행 뺌)이 있으면 막는다 — 지워도 다음 모으기·분해가 같은 낱말을 다시 만들고, 반려 낱말이면
+     * 반려가 풀린다.
+     *
+     * @param activeLinks 걸린 기존 컬럼 행 수(제외 행 뺌, 목록 「걸린 행」과 같은 수)
+     */
+    public static String deleteBlock(String stat, int activeLinks) {
+        if (REGISTERED.equals(stat)) {
+            return "등록 끝";
+        }
+        if (SPLIT.equals(stat)) {
+            return "나눔";
+        }
+        if (activeLinks > 0) {
+            return "걸린 행 " + activeLinks;
+        }
+        return null;
+    }
+
     // ── 낱말 바꾸기 값 옮기기(2026-12-22) ─────────────────────────────
 
     /** 값 옮기기를 하지 않는 까닭 — 옮길 값 없음·옮길 새 대상 없음(새 낱말이 모두 사전에 있음)·새 대상을 하나로 못 정함·나누기 값. */

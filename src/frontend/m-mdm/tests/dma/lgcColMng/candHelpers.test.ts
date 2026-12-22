@@ -7,9 +7,13 @@ import {
   splitPartsOf,
   aiText,
   aliasTermIdOf,
+  canDeleteCand,
   checksSummary,
   collectProgressText,
   collectUntilDone,
+  deleteCheckedLabel,
+  deleteConfirmText,
+  deleteResultMessage,
   draftToFix,
   editedKeys,
   confBadge,
@@ -486,5 +490,22 @@ describe("나누기 조치(SPLIT)", () => {
     expect(splitPartsOf(" 전 주문 / / 칼라")).toEqual(["전주문", "칼라"]);
     expect(splitPartsOf(["a", " b "])).toEqual(["a", "b"]);
     expect(actionLabel("SPLIT")).toBe("나누기");
+  });
+
+  it("삭제 — 걸린 행 0·등록 끝·나눔 아님일 때만, 확인 글·단추 글·결과 알림", () => {
+    expect(canDeleteCand("REJECTED", 0)).toBe(true);
+    expect(canDeleteCand("NEW", null)).toBe(true);
+    expect(canDeleteCand("CONFIRMED", 3)).toBe(false);
+    expect(canDeleteCand("REGISTERED", 0)).toBe(false);
+    expect(canDeleteCand("SPLIT", 0)).toBe(false);
+    expect(canDeleteCand(null, 0)).toBe(false);
+    expect(deleteConfirmText("용자")).toBe("「용자」 용어 대상을 지웁니다. 유추 값·확정 값도 지워집니다.");
+    expect(deleteCheckedLabel(0)).toBe("선택 삭제");
+    expect(deleteCheckedLabel(1200)).toBe("선택 삭제 1,200");
+    expect(deleteResultMessage({ deleted: [{ candId: 1, word: "용자" }], skipped: [] })).toBe("용어 대상 1건을 지웠습니다.");
+    const skipped = Array.from({ length: 7 }, (_, i) => ({ candId: i + 10, word: `w${i}`, reason: "등록 끝" }));
+    expect(deleteResultMessage({ deleted: [], skipped: [{ candId: 9, reason: "없음" }, ...skipped] })).toBe(
+      "용어 대상 0건을 지웠습니다. 건너뜀 8건: 「#9」 없음, 「w0」 등록 끝, 「w1」 등록 끝, 「w2」 등록 끝, 「w3」 등록 끝 외 3건",
+    );
   });
 });

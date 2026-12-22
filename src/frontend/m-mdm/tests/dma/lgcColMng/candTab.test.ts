@@ -83,6 +83,7 @@ let view: Record<string, unknown> = VIEW_1;
 let status: Record<string, unknown> = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
 let collectReplies: Record<string, unknown>[] = [];
 let startReply: Record<string, unknown> | null = null;
+let deleteReply: Record<string, unknown> = { deleted: [], skipped: [] };
 
 const count = (action: string) => calls.filter((c) => c.action === action).length;
 const last = (action: string) => [...calls].reverse().find((c) => c.action === action)?.params ?? null;
@@ -139,6 +140,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     status = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
     collectReplies = [];
     startReply = null;
+    deleteReply = { deleted: [], skipped: [] };
     globalThis.fetch = vi.fn(async (inp: RequestInfo | URL, init?: RequestInit) => {
       const url = String(inp);
       const m = url.match(/\/oasis\/lgcColMng\/(\w+)/);
@@ -164,6 +166,8 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
             return jsonResponse(ok({ stopped: 1 }));
           case "candRegister":
             return jsonResponse(ok({ results: [{ candId: 2, ok: true }], okCount: 1, failCount: 0 }));
+          case "candDelete":
+            return jsonResponse(ok(deleteReply));
           case "candCollect":
             return jsonResponse(ok(collectReplies.shift() ?? { done: true }));
           case "compoundSuggest":
@@ -348,6 +352,38 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await openRow(1);
     await click("되돌리기", detail());
     expect(last("candRelease")).toEqual({ candIds: [1] });
+  });
+
+  it("삭제 — 걸린 행이 있거나 등록 끝·나눔이면 막고, 걸린 행 0 이면 확인 뒤 지우고 상세를 비운다", async () => {
+    await render();
+    await openRow(1);
+    expect(findButton(detail(), "삭제").disabled).toBe(true); // 걸린 행 120
+
+    view = { ...VIEW_1, cand: { ...VIEW_1.cand, word: "용자", stat: "REJECTED", srcRowCnt: 0 } };
+    await openRow(1);
+    deleteReply = { deleted: [{ candId: 1, word: "용자" }], skipped: [], deletedCount: 1, skippedCount: 0 };
+    await click("삭제", detail());
+    await answerConfirm("「용자」 용어 대상을 지웁니다. 유추 값·확정 값도 지워집니다.", true);
+    expect(last("candDelete")).toEqual({ candIds: [1] });
+    expect(visibleText(detail())).toContain("왼쪽 목록에서 낱말을 고르면");
+
+    for (const stat of ["REGISTERED", "SPLIT"]) {
+      view = { ...VIEW_1, cand: { ...VIEW_1.cand, stat, srcRowCnt: 0 } };
+      await openRow(1);
+      expect(findButton(detail(), "삭제").disabled, stat).toBe(true);
+    }
+  });
+
+  it("선택 삭제 n — 체크한 대상을 모두 보내고, 건너뛴 대상은 까닭을 알린다", async () => {
+    await render();
+    expect(findButton(container, "선택 삭제").disabled).toBe(true);
+    await check([1, 3]);
+    deleteReply = { deleted: [{ candId: 3, word: "해제" }], skipped: [{ candId: 1, word: "매수", reason: "걸린 행 120" }] };
+    await click("선택 삭제 2");
+    await answerConfirm("체크한 용어 대상 2건을 지웁니다.", true);
+    expect(last("candDelete")).toEqual({ candIds: [1, 3] });
+    expect(visibleText(document.body)).toContain("용어 대상 1건을 지웠습니다. 건너뜀 1건: 「매수」 걸린 행 120");
+    expect(mocks.grids.candList.selectedRows).toEqual([]); // 목록을 다시 읽으면 체크가 풀린다
   });
 
   it("옛 약어 단서 — 칩(약어 · 행 수, 툴팁에 예 컬럼명)·주변 말, 근거 표 설명 안 낱말과 그 행 단서 자리 강조", async () => {

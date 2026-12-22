@@ -415,6 +415,15 @@ flowchart TD
 - `dryRun` 에 `carry`·`carryTo`·`carryFields`·`newKept`·`oldLeft`(`LgcCandCollector.rowsWithWords` 로 셈)·`oldRemove`·`carryNote` 를 더합니다.
 - 조각 막기: `LgcCandRules.registerLists` 는 한글 낱말이 용어명·확정 값 별칭·동의어의 일부면 넣지 않고 `SurfaceLists.warnings` 에 안내를 둡니다. `candRegister` 결과 행 `wordFragment` 로 나갑니다. 영문 낱말(ANN 처럼 옛 약어)은 그대로 넣습니다.
 
+## 용어 대상 삭제
+
+- `candDelete {candIds[]}` → `{deleted[{candId, word}], skipped[{candId, word, reason}], deletedCount, skippedCount}`(`LgcTermCandService.candDelete`). 표준 관리자만(`requireStdAdmin`, mcm V60).
+- 판정은 `LgcCandRules.deleteBlock(stat, activeLinks)`: `REGISTERED` → 「등록 끝」, `SPLIT` → 「나눔」, 걸린 행 > 0 → 「걸린 행 n」. 없는 대상은 「없음」.
+- 걸린 행은 `LgcTermCandStore.activeLinkCount` 로 셉니다. 제외(`EXCLUDED`) 행은 빼므로 목록 `srcRowCnt` 와 같습니다.
+- `LgcTermCandStore.deleteCand` 가 제외 행에 걸린 `TB_MDM_TERM_CAND_SRC` 를 먼저 지우고 `TB_MDM_TERM_CAND` 를 지웁니다. 두 DELETE 모두 같은 조건을 다시 걸어, 그 사이 상태가 바뀌면 0행이고 「지우지 못함(상태가 바뀜)」으로 건너뜁니다.
+- 대상을 가리키는 표는 `TB_MDM_TERM_CAND_SRC`(FK) 하나입니다. 빈 대상 정리(`deleteOrphans`)처럼 감사 기록 없는 DELETE 입니다.
+- 화면: 상세 [삭제]는 `canDeleteCand`(걸린 행 0·등록 끝·나눔 아님)일 때만 누를 수 있습니다. 목록 [선택 삭제 n]은 체크한 대상을 모두 보내고 서버 판정을 따릅니다.
+
 ## LLM 나누기 제안
 
 - 유추 입력에 `pieces`(사전 최장 일치 조각)를 싣습니다. 사전 용어 조각이 있을 때만입니다(`LgcInferJdbcStore.pieces`).
@@ -437,7 +446,7 @@ flowchart TD
 | mdm Flyway `V23__legacy_column_migration.sql` | 테이블 8개(이번 단계는 `LGC_LOAD`·`LGC_COL` 사용) |
 | mcm-core Flyway `V53__mdm_legacy_column_screen.sql` | OBJECT `lgcColMng`, 메뉴 leaf(컬럼 사전 다음), 역할 퍼미션 2줄. 이미 채운 DB 용 |
 | `MdmMenuSeeder` `seedMdmLgcColMngMenu` | 새 DB 기동 시 같은 값을 넣음 |
-| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 48개) |
+| `ObjPermCatalog` · `scripts/perm/obj-perm.generated.json` · `scripts/perm/rest-supplement.json` | 버튼 권한 목록(지금 49개) |
 | mdm Flyway `V25__term_cand_hint.sql` | `TB_MDM_TERM_CAND.HINT` 추가 |
 | mcm-core Flyway `V56__mdm_legacy_column_hint_lookup.sql` | `candHint`(확인 저장, 담당자도)·`termLookup`(조회)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 `candHint`, `candSearch` 가 있는 역할에 `termLookup` 을 뒤에 붙입니다 |
 | mdm Flyway `V26__term_cand_split.sql` | `CAND_STAT` CHECK 에 `SPLIT` 추가, `MANUAL_YN VARCHAR2(1) DEFAULT 'N'` 추가 |
@@ -445,6 +454,7 @@ flowchart TD
 | mcm-core Flyway `V57__mdm_legacy_column_cand_split.sql` | `candSplit`(확인 저장, 담당자도)을 OBJECT 와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 붙입니다 |
 | mcm-core Flyway `V59__mdm_legacy_column_clean_suggest.sql` | `cleanSuggest`(조회, 담당자도)를 OBJECT(카탈로그 48개)와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSearch` 가 있는 역할에 붙입니다 |
 | mcm-core Flyway `V58__mdm_legacy_column_cand_rename.sql` | `candRename`·`wordCut`(확인 저장, 담당자도)을 OBJECT(카탈로그 47개)와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candSave` 가 있는 역할에 붙입니다 |
+| mcm-core Flyway `V60__mdm_legacy_column_cand_delete.sql` | `candDelete`(편집, 표준 관리자)를 OBJECT(카탈로그 49개)와 역할 퍼미션에 더합니다. 관리자가 고친 값이면 `candReject` 가 있는 역할에 붙입니다 |
 
 | 역할 | 이 탭에서 할 수 있는 일 |
 |---|---|

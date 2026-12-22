@@ -907,6 +907,46 @@ public class LgcTermCandService {
         return out;
     }
 
+    // ── action: candDelete(2026-12-22) ─────────────────────────────────
+
+    /**
+     * 용어 대상 삭제 — 고른 대상마다 걸린 행(제외 행 뺌)이 없고 등록 끝·나눔이 아니면 지운다({@link LgcCandRules#deleteBlock}). 제외 행에 걸린
+     * 연결도 같이 지운다. 지울 수 없는 대상은 건너뛰고 까닭을 적는다(「걸린 행 n」·「등록 끝」·「나눔」·「없음」). 유추 값·확정 값·힌트·메모도
+     * 같이 없어진다. 표준 관리자만.
+     *
+     * @return {@code deleted[{candId, word}], skipped[{candId, word, reason}], deletedCount, skippedCount}
+     */
+    public Map<String, Object> candDelete(LgcCandRequest request) {
+        guard.requireStdAdmin();
+        List<Long> ids = requireIds(request);
+        List<Map<String, Object>> deleted = new ArrayList<>();
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        for (Long id : ids) {
+            java.util.Optional<LgcTermCandStore.Cand> c = store.find(id);
+            String word = c.map(LgcTermCandStore.Cand::word).orElse(null);
+            String reason = c.isEmpty() ? "없음" : LgcCandRules.deleteBlock(c.get().stat(), store.activeLinkCount(id));
+            if (reason == null && store.deleteCand(id) == 0) {
+                reason = "지우지 못함(상태가 바뀜)";
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("candId", id);
+            m.put("word", word);
+            if (reason == null) {
+                deleted.add(m);
+            } else {
+                m.put("reason", reason);
+                skipped.add(m);
+            }
+        }
+        log.info("[lgcColMng] candDelete — cands={} deleted={} skipped={}", ids.size(), deleted.size(), skipped.size());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("deleted", deleted);
+        out.put("skipped", skipped);
+        out.put("deletedCount", deleted.size());
+        out.put("skippedCount", skipped.size());
+        return out;
+    }
+
     // ── action: candRegister ──────────────────────────────────────────
 
     /**

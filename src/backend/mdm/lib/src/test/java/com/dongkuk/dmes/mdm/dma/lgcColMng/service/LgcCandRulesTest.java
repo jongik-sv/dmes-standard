@@ -179,6 +179,18 @@ class LgcCandRulesTest {
     }
 
     @Test
+    @DisplayName("용어 대상 삭제 판정 — 등록 끝·나눔·걸린 행이 있으면 까닭, 아니면 null(반려·보류·확인함도 지울 수 있다)")
+    void deleteBlock() {
+        assertThat(LgcCandRules.deleteBlock("REGISTERED", 0)).isEqualTo("등록 끝");
+        assertThat(LgcCandRules.deleteBlock("SPLIT", 0)).isEqualTo("나눔");
+        assertThat(LgcCandRules.deleteBlock("REJECTED", 3)).isEqualTo("걸린 행 3");
+        assertThat(LgcCandRules.deleteBlock("REGISTERED", 3)).isEqualTo("등록 끝");
+        for (String s : List.of("NEW", "INFERRED", "CONFIRMED", "HOLD", "REJECTED")) {
+            assertThat(LgcCandRules.deleteBlock(s, 0)).as(s).isNull();
+        }
+    }
+
+    @Test
     @DisplayName("낱말 바꾸기 값 옮기기 계획 — 옛 낱말을 품은 새 낱말 하나, 없으면 하나뿐인 새 낱말, 값 없음·사전 낱말뿐·못 정함·나누기 값은 옮기지 않는다")
     void carryPlan() {
         LgcCandRules.CarryPlan p = LgcCandRules.carryPlan("용자", List.of("사용자"), "{\"a\":1}", "{\"b\":1}", "힌트", null, false);

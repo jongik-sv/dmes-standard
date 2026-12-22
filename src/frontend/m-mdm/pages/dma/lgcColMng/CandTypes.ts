@@ -456,6 +456,19 @@ export interface CandRegisterResult {
   failCount: number;
 }
 
+/** `candDelete` 한 대상 — 지운 대상 또는 건너뛴 대상(까닭 「걸린 행 n」·「등록 끝」·「나눔」·「없음」). */
+export interface CandDeleteItem {
+  candId: number;
+  word?: string | null;
+  reason?: string | null;
+}
+
+/** `candDelete` 결과. */
+export interface CandDeleteResult {
+  deleted: CandDeleteItem[];
+  skipped: CandDeleteItem[];
+}
+
 /** `candCollect` 한 번 — 다듬기·분해처럼 done 까지 반복한다. */
 export interface CandCollectResult {
   done?: boolean;

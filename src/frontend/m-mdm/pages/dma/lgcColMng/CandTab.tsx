@@ -30,6 +30,7 @@ import {
   candAliasCancel,
   candAliasQuick,
   candCollect,
+  candDelete,
   candHint,
   candHold,
   candRegister,
@@ -54,6 +55,10 @@ import {
   aliasTermIdOf,
   collectProgressText,
   collectUntilDone,
+  deleteCheckedConfirmText,
+  deleteCheckedLabel,
+  deleteConfirmText,
+  deleteResultMessage,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -90,6 +95,7 @@ import {
   COMPOUND_MIN_RATIO,
   LLM_OFF_TEXT,
   type CandCounts,
+  type CandDeleteResult,
   type CandFixPayload,
   type CandProgress,
   type CandRow,
@@ -213,6 +219,7 @@ export const CandTab = memo(
         hold: c("candHold"),
         reject: c("candReject"),
         release: c("candRelease"),
+        del: c("candDelete"),
         alias: c("candAliasQuick"),
         aliasCancel: c("candAliasCancel"),
         collect: c("candCollect"),
@@ -739,6 +746,52 @@ export const CandTab = memo(
       void act("release", () => candRelease([candId]), `「${word}」 을(를) 되돌렸습니다.`);
     }, [act, candId, word]);
 
+    /** 지운 뒤 알림 — 다 지웠으면 짧은 알림, 건너뛴 대상이 있으면 까닭을 남는 창으로. 지운 대상이 상세에 떠 있으면 상세를 비운다. 목록을 다시 읽으면 체크는 풀린다. */
+    const afterDelete = useCallback(
+      async (r: CandDeleteResult) => {
+        const gone = new Set(r.deleted.map((d) => d.candId));
+        if (selectedRef.current != null && gone.has(selectedRef.current)) {
+          viewSeq.current += 1;
+          selectedRef.current = null;
+          setSelectedId(null);
+          setView(null);
+        }
+        showMessage({ message: deleteResultMessage(r), alertType: r.skipped.length > 0 ? "warning" : "success", toast: r.skipped.length === 0 });
+        await refreshRef.current();
+      },
+      [showMessage],
+    );
+
+    const onDelete = useCallback(async () => {
+      if (candId == null) return;
+      if (!(await confirm(deleteConfirmText(word)))) return;
+      void run("delete", async () => {
+        try {
+          const r = await candDelete([candId]);
+          if (!aliveRef.current) return;
+          await afterDelete(r);
+        } catch (e) {
+          fail(e);
+        }
+      });
+    }, [afterDelete, candId, confirm, fail, run, word]);
+
+    /** [선택 삭제 n] — 체크한 대상을 서버에 보내고, 지울 수 없는 대상은 서버가 까닭과 함께 건너뛴다. */
+    const deleteChecked = useCallback(async () => {
+      if (checked.length === 0) return;
+      const ids = [...checked];
+      if (!(await confirm(deleteCheckedConfirmText(ids.length)))) return;
+      void run("delete", async () => {
+        try {
+          const r = await candDelete(ids);
+          if (!aliveRef.current) return;
+          await afterDelete(r);
+        } catch (e) {
+          fail(e);
+        }
+      });
+    }, [afterDelete, checked, confirm, fail, run]);
+
     const kure = view?.kure;
     const kureAction = useMemo<KureActionValue>(() => {
       const aliasTermId = aliasTermIdOf(cand?.stat, cand?.termId, kure ?? [], view?.fix?.action ?? null);
@@ -769,8 +822,9 @@ export const CandTab = memo(
         hold: can.hold,
         reject: can.reject,
         release: can.release,
+        del: can.del,
       }),
-      [can.chunkSplit, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
+      [can.chunkSplit, can.del, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
     );
 
     // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
@@ -1015,7 +1069,16 @@ export const CandTab = memo(
             <ContentPanel>
               <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
                 <div style={{ flex: 1, minHeight: 0 }}>
-                  <GridPanel title="용어 대상" count={totalCount} serverPaged>
+                  <GridPanel
+                    title="용어 대상"
+                    count={totalCount}
+                    serverPaged
+                    headerExtra={
+                      <Button size="sm" aiPress="confirm" disabled={busy || !can.del || checked.length === 0} onClick={() => void deleteChecked()}>
+                        {deleteCheckedLabel(checked.length)}
+                      </Button>
+                    }
+                  >
                     <AgDataGrid
                       gridId="candList"
                       columnSizing="fit"
@@ -1057,6 +1120,7 @@ export const CandTab = memo(
                 onHold={() => setHoldOpen(true)}
                 onReject={() => void onReject()}
                 onRelease={onRelease}
+                onDelete={() => void onDelete()}
                 onSave={onSave}
                 onSaveHint={onSaveHint}
                 onHintReinfer={onHintReinfer}

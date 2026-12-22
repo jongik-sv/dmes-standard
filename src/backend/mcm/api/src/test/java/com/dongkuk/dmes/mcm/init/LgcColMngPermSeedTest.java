@@ -65,6 +65,7 @@ class LgcColMngPermSeedTest {
     private static final String V57 = "db/migration/oracle/mcmapuser/V57__mdm_legacy_column_cand_split.sql";
     private static final String V58 = "db/migration/oracle/mcmapuser/V58__mdm_legacy_column_cand_rename.sql";
     private static final String V59 = "db/migration/oracle/mcmapuser/V59__mdm_legacy_column_clean_suggest.sql";
+    private static final String V60 = "db/migration/oracle/mcmapuser/V60__mdm_legacy_column_cand_delete.sql";
     private static final String STEWARD_USER = "lgc-steward";
     private static final String ADMIN_USER = "lgc-admin";
 
@@ -76,7 +77,7 @@ class LgcColMngPermSeedTest {
     /** 편집(표준 관리자) */
     private static final String EDIT = "upload,uploadType,clean,split,editClean,hold,exclude,release,targetAdd,targetRemove,"
             + "candRegister,candHold,candReject,candRelease,candCollect,candAdd,refUpload,compoundSuggest,compoundAdd,"
-            + "candAliasQuick,candAliasCancel,mapSave,mapSaveBatch,mapCancel,groupSame,domainDraft,numReplace,numCancel";
+            + "candAliasQuick,candAliasCancel,mapSave,mapSaveBatch,mapCancel,groupSame,domainDraft,numReplace,numCancel,candDelete";
     /** LLM 실행(표준 관리자) */
     private static final String LLM = "boundaryStart,inferStart,inferStop";
 
@@ -173,10 +174,10 @@ class LgcColMngPermSeedTest {
     // ── 시더(새 DB) ─────────────────────────────────────────────
 
     @Test
-    @DisplayName("카탈로그 — 기능설계서 §6.2 동작 48개(V53 31개 + V54 7개 + V55 4개 + V56 2개 + V57 1개 + V58 2개 + V59 1개, 이름 바꿈 2개), colMapRule 은 아직 없다")
+    @DisplayName("카탈로그 — 기능설계서 §6.2 동작 49개(V53 31개 + V54 7개 + V55 4개 + V56 2개 + V57 1개 + V58 2개 + V59 1개 + V60 1개, 이름 바꿈 2개), colMapRule 은 아직 없다")
     void catalogHasAllActions() {
         Set<String> want = new TreeSet<>(List.of((VIEW + "," + CONFIRM_SAVE + "," + EDIT + "," + LLM).split(",")));
-        assertThat(want).hasSize(48);
+        assertThat(want).hasSize(49);
         assertThat(want).doesNotContain("registerAlias", "cancelAlias");
         assertThat(ObjPermCatalog.btnPerm("lgcColMng")).isEqualTo(String.join(",", want));
         assertThat(ObjPermCatalog.objectIds()).doesNotContain("colMapRule");
@@ -215,7 +216,7 @@ class LgcColMngPermSeedTest {
     // ── V53(이미 채운 DB) ──────────────────────────────────────
 
     @Test
-    @DisplayName("V53~V59 — 이미 채운 DB 에 시더와 같은 오브젝트 · 메뉴 · 퍼미션을 넣고, 다시 돌리거나 시더가 돌아도 같다")
+    @DisplayName("V53~V60 — 이미 채운 DB 에 시더와 같은 오브젝트 · 메뉴 · 퍼미션을 넣고, 다시 돌리거나 시더가 돌아도 같다")
     void v53OnFilledDb() throws IOException {
         String obj = jdbc.queryForObject(OBJ_SQL, String.class);
         String menu = jdbc.queryForObject(MENU_SQL, String.class);
@@ -229,6 +230,7 @@ class LgcColMngPermSeedTest {
             runScript(V57);
             runScript(V58);
             runScript(V59);
+            runScript(V60);
             assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo(obj);
             assertThat(jdbc.queryForObject(MENU_SQL, String.class)).isEqualTo(menu);
             assertThat(jdbc.queryForList(GRANT_SQL, String.class)).isEqualTo(grants);
@@ -240,6 +242,7 @@ class LgcColMngPermSeedTest {
             runScript(V57);
             runScript(V58);
             runScript(V59);
+            runScript(V60);
             runSeed();
             assertThat(jdbc.queryForObject(OBJ_SQL, String.class)).isEqualTo(obj);
             assertThat(count("TB_MCM_SEC_MENU WHERE OBJECT_ID = 'lgcColMng'")).isEqualTo(1);
@@ -343,6 +346,15 @@ class LgcColMngPermSeedTest {
             assertThat(jdbc.queryForList(GRANT_SQL, String.class)).containsExactly(
                     "MDM_STD_ADMIN=candSave,mapSave,candHint,candSplit,candRename,wordCut|candSearch,termLookup,cleanSuggest|-",
                     "MDM_STEWARD=search,candSearch,candSave,candHint,termLookup,candSplit,candRename,wordCut,cleanSuggest|search|-");
+            // V60 — 반려(candReject, 편집)를 가진 역할에만 candDelete(담당자 제외)
+            jdbc.update("UPDATE TB_MCM_SEC_ROLE_PERM SET BTN_PERM = BTN_PERM || ',candReject', AI_PERM = AI_PERM || ',candReject' WHERE ROLE_ID = 'MDM_STD_ADMIN' AND OBJECT_ID = 'lgcColMng'");
+            runScript(V60);
+            runScript(V60);
+            assertThat(jdbc.queryForObject("SELECT BTN_PERM FROM TB_MCM_SEC_OBJ WHERE OBJECT_ID = 'lgcColMng'", String.class))
+                    .isEqualTo("search,zzLocal,candHint,termLookup,candSplit,candRename,wordCut,cleanSuggest,candDelete");
+            assertThat(jdbc.queryForList(GRANT_SQL, String.class)).containsExactly(
+                    "MDM_STD_ADMIN=candSave,mapSave,candHint,candSplit,candRename,wordCut,candReject,candDelete|candSearch,termLookup,cleanSuggest,candReject,candDelete|-",
+                    "MDM_STEWARD=search,candSearch,candSave,candHint,termLookup,candSplit,candRename,wordCut,cleanSuggest|search|-");
         } finally {
             removeLgcColMng();
             runSeed();
@@ -387,18 +399,18 @@ class LgcColMngPermSeedTest {
     @DisplayName("담당자 → 조회·확인 저장(사람 힌트 포함) 통과, 편집·LLM 403")
     void stewardCanViewAndConfirmSaveOnly() throws Exception {
         assertThat(verdict(STEWARD_USER, List.of("search", "tables", "candView", "mapSearch", "dictSearch", "tokenSim", "targetSearch", "candSave",
-                "inferStatus", "candHint", "candSplit", "candRename", "wordCut", "termLookup", "cleanSuggest", "upload", "candRegister", "candAliasQuick", "mapSave", "mapCancel", "mapSaveBatch", "targetAdd", "targetRemove",
+                "inferStatus", "candHint", "candSplit", "candRename", "wordCut", "termLookup", "cleanSuggest", "upload", "candRegister", "candDelete", "candAliasQuick", "mapSave", "mapCancel", "mapSaveBatch", "targetAdd", "targetRemove",
                 "inferStart")))
                 .isEqualTo("search=200 tables=200 candView=200 mapSearch=200 dictSearch=200 tokenSim=200 targetSearch=200 candSave=200"
-                        + " inferStatus=200 candHint=200 candSplit=200 candRename=200 wordCut=200 termLookup=200 cleanSuggest=200 upload=403 candRegister=403 candAliasQuick=403 mapSave=403 mapCancel=403 mapSaveBatch=403 targetAdd=403 targetRemove=403 inferStart=403");
+                        + " inferStatus=200 candHint=200 candSplit=200 candRename=200 wordCut=200 termLookup=200 cleanSuggest=200 upload=403 candRegister=403 candDelete=403 candAliasQuick=403 mapSave=403 mapCancel=403 mapSaveBatch=403 targetAdd=403 targetRemove=403 inferStart=403");
     }
 
     @Test
     @DisplayName("표준 관리자 → 편집·LLM 통과, 카탈로그 밖 동작(save)은 403")
     void adminCanEditAndRunLlm() throws Exception {
-        assertThat(verdict(ADMIN_USER, List.of("search", "candSave", "upload", "split", "candAliasQuick", "candCollect", "domainDraft", "dictSearch", "mapSave",
+        assertThat(verdict(ADMIN_USER, List.of("search", "candSave", "upload", "split", "candAliasQuick", "candCollect", "domainDraft", "dictSearch", "mapSave", "candDelete",
                 "mapSaveBatch", "mapCancel", "targetAdd", "targetRemove", "inferStart", "inferStop", "save")))
-                .isEqualTo("search=200 candSave=200 upload=200 split=200 candAliasQuick=200 candCollect=200 domainDraft=200 dictSearch=200 mapSave=200"
+                .isEqualTo("search=200 candSave=200 upload=200 split=200 candAliasQuick=200 candCollect=200 domainDraft=200 dictSearch=200 mapSave=200 candDelete=200"
                         + " mapSaveBatch=200 mapCancel=200 targetAdd=200 targetRemove=200 inferStart=200 inferStop=200 save=403");
     }
 

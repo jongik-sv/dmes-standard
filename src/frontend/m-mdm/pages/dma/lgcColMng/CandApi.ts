@@ -11,6 +11,7 @@ import { SERVICE_ID } from "./api";
 import { normalizeCandRow, normalizeCandView } from "./CandHelpers";
 import type {
   CandCollectResult,
+  CandDeleteResult,
   CandFixPayload,
   CandRegisterResult,
   CandSearchParams,
@@ -133,6 +134,12 @@ export function candReject(candIds: number[]): Promise<unknown> {
 /** 보류·반려 되돌리기. */
 export function candRelease(candIds: number[]): Promise<unknown> {
   return call("candRelease", { candIds });
+}
+
+/** 용어 대상 삭제 — 걸린 행이 없고 등록 끝·나눔이 아닌 대상만 서버가 지우고, 나머지는 까닭과 함께 건너뛴다. */
+export async function candDelete(candIds: number[]): Promise<CandDeleteResult> {
+  const res = await call<Partial<CandDeleteResult>>("candDelete", { candIds });
+  return { deleted: res.deleted ?? [], skipped: res.skipped ?? [] };
 }
 
 /** 확인함 등록(B-104). 항목마다 따로 등록하고 결과를 돌려준다. */

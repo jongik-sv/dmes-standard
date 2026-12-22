@@ -139,7 +139,8 @@ public final class MdmMenuSeeder extends SeedSupport {
      * targetSearch·targetAdd·targetRemove·mapSaveBatch·mapCancel)를, V55__mdm_legacy_column_cand_actions 가 용어 대상 동작(candRelease·
      * candCollect·candAdd·compoundAdd·candAliasQuick·candAliasCancel, registerAlias·cancelAlias 이름 바꿈, inferStatus 를 조회로)을,
      * V56__mdm_legacy_column_hint_lookup 이 사람 힌트(candHint, 확인 저장)·사전 용어 찾기(termLookup, 조회)를, V57__mdm_legacy_column_cand_split 이 덩어리 나누기(candSplit, 확인 저장)를, V58__mdm_legacy_column_cand_rename 이 낱말 바꾸기(candRename)·낱말로 자르기(wordCut, 확인 저장)를, V59__mdm_legacy_column_clean_suggest 가
-     * 설명 띄어쓰기 제안(cleanSuggest, 조회 — LLM 을 쓰지만 쓰기가 없고 담당자도 설명을 고친다)을 더한다
+     * 설명 띄어쓰기 제안(cleanSuggest, 조회 — LLM 을 쓰지만 쓰기가 없고 담당자도 설명을 고친다)을, V60__mdm_legacy_column_cand_delete 가
+     * 용어 대상 삭제(candDelete, 편집 — 표준 관리자)를 더한다
      * (시더와 같은 값이라 어느 쪽이 먼저여도 중복이 없다).
      *
      * <p>메뉴는 용어·도메인(dma) 아래 컬럼 사전 바로 다음이다. 형제 순서는 MENU_SEQ(숫자) → MENU_ID 라서 컬럼 사전과 같은 004 를 주면
@@ -162,7 +163,7 @@ public final class MdmMenuSeeder extends SeedSupport {
         // (변수 이름을 그룹 매트릭스의 editActions 와 다르게 둔다 — MdmOasisActionVocabularyTest 가 그 선언을 문자열로 찾는다)
         String lgcEditActions = "upload,uploadType,clean,split,editClean,hold,exclude,release,targetAdd,targetRemove,"
                 + "candRegister,candHold,candReject,candRelease,candCollect,candAdd,refUpload,compoundSuggest,compoundAdd,"
-                + "candAliasQuick,candAliasCancel,mapSave,mapSaveBatch,mapCancel,groupSame,domainDraft,numReplace,numCancel";
+                + "candAliasQuick,candAliasCancel,mapSave,mapSaveBatch,mapCancel,groupSame,domainDraft,numReplace,numCancel,candDelete";
         // LLM 실행 — 표준 관리자(사용량 때문에 편집과 따로 둔다). 진행 보기(inferStatus)는 조회다
         String llmActions = "boundaryStart,inferStart,inferStop";
         ensureRolePerm("MDM_STD_ADMIN", objectId,

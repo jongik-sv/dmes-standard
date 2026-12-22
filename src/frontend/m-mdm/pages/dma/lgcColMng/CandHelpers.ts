@@ -11,6 +11,7 @@ import {
   type CandAiFields,
   type CandCheck,
   type CandCounts,
+  type CandDeleteResult,
   type CandDraft,
   type CandEditKey,
   type CandFixPayload,
@@ -525,6 +526,39 @@ export function registerTargets(checked: readonly number[], rows: readonly CandR
   const picked = rows.filter((r) => set.has(r.candId));
   const ids = picked.filter((r) => r.stat === "CONFIRMED").map((r) => r.candId);
   return { ids, skipped: checked.length - ids.length };
+}
+
+/**
+ * [삭제] 를 누를 수 있는가 — 걸린 행(제외 행 뺌)이 0 이고 등록 끝·나눔이 아닐 때. 서버도 같은 규칙으로 다시 본다.
+ * 걸린 행이 있으면 지워도 다음 모으기·분해가 같은 낱말을 다시 만든다.
+ */
+export function canDeleteCand(stat: string | null | undefined, srcRowCnt: number | null | undefined): boolean {
+  if (stat == null || stat === "REGISTERED" || stat === "SPLIT") return false;
+  return (srcRowCnt ?? 0) === 0;
+}
+
+/** 상세 [삭제] 확인 글. */
+export function deleteConfirmText(word: string): string {
+  return `「${word}」 용어 대상을 지웁니다. 유추 값·확정 값도 지워집니다.`;
+}
+
+/** 목록 [선택 삭제 n] 확인 글 — 지울 수 없는 대상은 서버가 건너뛴다. */
+export function deleteCheckedConfirmText(n: number): string {
+  return `체크한 용어 대상 ${n.toLocaleString()}건을 지웁니다. 유추 값·확정 값도 지워집니다.\n걸린 행이 있거나 등록 끝·나눔인 대상은 건너뜁니다.`;
+}
+
+/** [선택 삭제 n] 단추 글. */
+export function deleteCheckedLabel(n: number): string {
+  return n > 0 ? `선택 삭제 ${n.toLocaleString()}` : "선택 삭제";
+}
+
+/** `candDelete` 결과 알림 — 지운 수, 건너뛴 대상과 까닭(5건까지, 나머지는 「외 n건」). */
+export function deleteResultMessage(r: CandDeleteResult): string {
+  const head = `용어 대상 ${r.deleted.length.toLocaleString()}건을 지웠습니다.`;
+  if (r.skipped.length === 0) return head;
+  const shown = r.skipped.slice(0, 5).map((s) => `「${s.word ?? `#${s.candId}`}」 ${s.reason ?? ""}`.trim());
+  const more = r.skipped.length > 5 ? ` 외 ${(r.skipped.length - 5).toLocaleString()}건` : "";
+  return `${head} 건너뜀 ${r.skipped.length.toLocaleString()}건: ${shown.join(", ")}${more}`;
 }
 
 /** 등록 결과 한 줄의 낱말 — 결과에 없으면 아는 행에서 찾는다. 등록한 줄은 넣은 별칭·동의어를 뒤에 붙인다. */

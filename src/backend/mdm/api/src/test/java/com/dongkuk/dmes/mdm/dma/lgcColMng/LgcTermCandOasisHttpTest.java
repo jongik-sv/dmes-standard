@@ -1023,6 +1023,49 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         return json.createObjectNode().put("OWNER", owner).put("TABLE_NAME", table).put("COLUMN_NAME", column).put("COMMENTS", comments);
     }
 
+    @Test
+    void C19_삭제는_걸린_행이_없고_등록_끝_나눔이_아닌_대상만_지우고_제외_행_연결도_지우며_나머지는_까닭을_준다() throws Exception {
+        load(row("A", "TB_A", "COIL_DEV", "코일 편차"), row("A", "TB_A", "COIL_GAP", "코일 간격"), row("A", "TB_A", "COIL_RSN", "코일 수지"),
+                row("A", "TB_A", "COIL_SPL", "코일 측면"));
+        long dev = candIdOf("편차");
+        long gap = candIdOf("간격");
+        long rsn = candIdOf("수지");
+        long spl = candIdOf("측면");
+        long manual = result(post("candAdd", STD_ADMIN, json.createObjectNode().set("words", json.createArrayNode().add("잔량"))))
+                .path("candIds").get(0).asLong();
+        // 반려 대상도 걸린 행이 제외 행뿐이면 지운다(제외 행 연결도 같이)
+        result(post("candReject", STD_ADMIN, json.createObjectNode().set("candIds", ids(gap))));
+        ObjectNode excl = json.createObjectNode();
+        excl.putArray("columnNames").add("COIL_GAP");
+        result(post("exclude", STD_ADMIN, excl));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, gap));
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET CAND_STAT = 'REGISTERED' WHERE CAND_ID = ?", rsn);
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET CAND_STAT = 'SPLIT' WHERE CAND_ID = ?", spl);
+
+        // 담당자는 못 한다(편집)
+        assertFalse(post("candDelete", STEWARD, json.createObjectNode().set("candIds", ids(manual))).path("meta").path("success")
+                .asBoolean(true));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", Integer.class, manual));
+
+        JsonNode r = result(post("candDelete", STD_ADMIN, json.createObjectNode().set("candIds", ids(manual, gap, dev, rsn, spl, 999999999L))));
+        assertEquals(2, r.path("deletedCount").asInt(), r.toString());
+        assertEquals(4, r.path("skippedCount").asInt());
+        assertEquals("잔량", r.path("deleted").get(0).path("word").asText());
+        assertEquals("간격", r.path("deleted").get(1).path("word").asText());
+        JsonNode sk = r.path("skipped");
+        assertEquals("걸린 행 1", sk.get(0).path("reason").asText(), sk.toString());
+        assertEquals("편차", sk.get(0).path("word").asText());
+        assertEquals("등록 끝", sk.get(1).path("reason").asText());
+        assertEquals("나눔", sk.get(2).path("reason").asText());
+        assertEquals("없음", sk.get(3).path("reason").asText());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE CAND_ID IN (?, ?)", Integer.class, manual, gap));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, gap), "제외 행 연결도 지운다");
+        assertEquals("NEW", candStat(dev));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, dev));
+        assertEquals("REGISTERED", candStat(rsn));
+        assertEquals("SPLIT", candStat(spl));
+    }
+
     private ObjectNode fix(String action) {
         return json.createObjectNode().put("action", action);
     }

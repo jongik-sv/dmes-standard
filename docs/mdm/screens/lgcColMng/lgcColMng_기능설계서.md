@@ -209,6 +209,7 @@ moduleGroup: dma
 | B-103 | ② | 유추 값 그대로 확인 | `candSave`(유추 값을 확정 값으로) | 〃 |
 | B-104 | ② | 등록 / 확인함 일괄 등록 | `candRegister` | 편집 |
 | B-105 | ② | 보류 / 반려 / 되돌리기 | `candHold`·`candReject`·`candRelease` | 편집 |
+| B-115 | ② | 삭제(상세 D-100, 걸린 행 0·등록 끝·나눔 아님일 때만) / 선택 삭제 n(목록 머리, 체크한 대상) — 확인 창 「「낱말」 용어 대상을 지웁니다. 유추 값·확정 값도 지워집니다.」. 끝나면 지운 수와 건너뛴 대상·까닭을 알리고, 지운 대상이 상세에 떠 있으면 상세를 비운다 | `candDelete` | 편집 |
 | B-106 | ② | 참고 사전 올리기 | `refUpload` | 편집 |
 | B-107 | ② | 추천 찾기 / 합성어 직접 추가 | `compoundSuggest` / `compoundAdd` | 편집 |
 | B-108 | ② | 용어 대상 모으기(이미 분해한 행) | `candCollect` 반복(`done` 까지) | 편집 |
@@ -252,6 +253,7 @@ moduleGroup: dma
 | `cleanSuggest` | `text`(1,000자까지), `modelId`(비면 기본 모델), `retry` | `status`(`RUNNING`·`DONE`·`FAILED`)·`text`(빈칸 정리)·`suggestion`·`error`·`model`·`modelId`. 같은 글·모델로 다시 부르면 진행·결과(메모리 30분), `retry` 면 실패를 버리고 다시 넣음. 제안에서 빈칸을 뺀 글이 원래 글과 다르면 `FAILED`. LLM 이 꺼져 있으면 `MDM021`(`LLM_DISABLED`) | OASIS(읽기) — LLM 호출은 전용 실행기(연결 없음) |
 | `termLookup` | `keyword`, `limit`(기본 20, 최대 50) | `rows[]`(`termId`·`termName`·`engAbbr`·`engName`). 용어명·약어·영문명·별칭·동의어 부분 일치, 대소문자 무시, 같은 이름·약어 → 앞이 같은 것 → 짧은 이름 순. 검색어가 비면 빈 목록 | OASIS(읽기) |
 | `candHold` · `candReject` · `candRelease` | `candIds[]`, `memo`(보류) | `changed`·`resplit`(반려·되돌리기)·`orphansRemoved`(되돌리기) | OASIS |
+| `candDelete` | `candIds[]` | `deleted[]`(`candId`·`word`)·`skipped[]`(`candId`·`word`·`reason` 「걸린 행 n」·「등록 끝」·「나눔」·「없음」)·`deletedCount`·`skippedCount` — §7.2 | OASIS + 서버 역할 재검사(표준 관리자) |
 | `candRegister` | `candIds[]` | `results[]`(`candId`·`ok`·`termId`·`message`·`code`·`warnings`·`resplit`·`stat`·`wordLeft`·`wordInTerm`)·`okCount`·`failCount` | 대상마다 따로(REQUIRES_NEW) |
 | `candAliasQuick` | `candId`, `termId` | `candId`·`termId`·`warnings`·`synonymWarnings`·`resplit` | OASIS |
 | `candAliasCancel` | `candId` | `candId`·`stat`(그 전 상태)·`warnings`·`resplit` | OASIS |
@@ -446,6 +448,7 @@ moduleGroup: dma
 - 확인 저장(`candSave`)은 등록 전 상태(유추 전·유추됨·확인함·보류)에서 확인함으로. 등록 끝·반려는 먼저 되돌린다.
 - 보류는 등록 전 상태에서. 반려는 등록 끝이 아닌 상태에서(나눔 빼고). 되돌리기는 보류·반려·나눔을 그 전 상태로.
 - 낱말 바꾸기(`candRename`)는 등록 전 상태에서. 옛 대상은 지우거나(빈 대상) 그대로 둔다.
+- 삭제(`candDelete`, 2026-12-22)는 걸린 행(제외 행 뺌)이 0 이고 등록 끝·나눔이 아닐 때만. 제외 행에 걸린 연결도 지운다. 유추 값·확정 값·힌트·메모도 사라진다. 걸린 행이 있으면 지워도 다음 모으기·분해가 같은 낱말을 다시 만들기 때문에 막는다.
 - 등록에서 용어명이 낱말을 품는 긴 말이고 낱말이 남은 행에 걸려 있으면 등록 끝이 아니라 유추 전으로 돌아간다(§6.6).
 - 나누기(`candSplit`)는 등록 전 상태에서 나눔으로. 나눔은 되돌리기 전까지 유추·확인 저장·힌트·보류·반려·[별칭으로 등록] 대상이 아니다.
 - [별칭으로 등록]은 어느 상태에서든(등록 끝 빼고) 바로 `REGISTERED`. [등록 취소]는 그 전 상태로.
@@ -459,9 +462,9 @@ moduleGroup: dma
 
 - 조회: `search`·`tables`·`view`·`candSearch`·`candView`·`mapSearch`·`dictSearch`·`tokenSim`·`targetSearch`·`inferStatus`·`termLookup`·`cleanSuggest`.
 - 확인 저장: `candSave`·`candHint`·`candSplit`·`candRename`·`wordCut`.
-- 편집: `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release`·`targetAdd`·`targetRemove`·`candRegister`·`candHold`·`candReject`·`candRelease`·`candCollect`·`candAdd`·`refUpload`·`compoundSuggest`·`compoundAdd`·`candAliasQuick`·`candAliasCancel`·`mapSave`·`mapSaveBatch`·`mapCancel`·`groupSame`·`domainDraft`·`numReplace`·`numCancel`.
+- 편집: `upload`·`uploadType`·`clean`·`split`·`editClean`·`hold`·`exclude`·`release`·`targetAdd`·`targetRemove`·`candRegister`·`candHold`·`candReject`·`candRelease`·`candCollect`·`candAdd`·`refUpload`·`compoundSuggest`·`compoundAdd`·`candAliasQuick`·`candAliasCancel`·`mapSave`·`mapSaveBatch`·`mapCancel`·`groupSame`·`domainDraft`·`numReplace`·`numCancel`·`candDelete`.
 - LLM: `boundaryStart`·`inferStart`·`inferStop`.
-- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56·V57(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을, V57 은 `candSplit`(확인 저장)을, V58 은 `candRename`·`wordCut`(확인 저장)을, V59 는 `cleanSuggest`(조회)를 더한다.
+- 권한 값은 `MdmMenuSeeder`(새 DB)와 mcm V53·V54·V55·V56·V57(이미 채운 DB)가 넣는다. V55 는 `registerAlias`·`cancelAlias` 를 `candAliasQuick`·`candAliasCancel` 로 바꾸고 `inferStatus` 를 조회로 옮겼다. V56 은 `candHint`(확인 저장)·`termLookup`(조회)을, V57 은 `candSplit`(확인 저장)을, V58 은 `candRename`·`wordCut`(확인 저장)을, V59 는 `cleanSuggest`(조회)를, V60 은 `candDelete`(편집)를 더한다.
 
 ## 8. 입력값 검증
 
