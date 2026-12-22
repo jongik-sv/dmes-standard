@@ -71,8 +71,8 @@ export type LgcTokenStatus = "MATCHED" | "SYNONYM" | "AMBIGUOUS" | "NO_ABBR" | "
 
 // ── 조회조건(A-FILTER) ─────────────────────────────────────────────────────
 
-/** 원천 시스템(S-001). 빈 값 = 전체. */
-export type SrcSys = "" | "MES" | "APS" | "DMES";
+/** 원천 시스템(S-001). 빈 값 = 전체. 올릴 때 이름을 적을 수 있어 정해진 목록이 없다(2026-12-22). */
+export type SrcSys = string;
 
 /** 분해 결과(S-005). 빈 값 = 전체. */
 export type SplitFilter = "" | "TERM_ONLY" | "WITH_CAND" | "UNKNOWN" | "NO_DESC";
@@ -125,12 +125,8 @@ export const MAP_FILTER_OPTIONS: { value: MapStatFilter; label: string }[] = [
   { value: "MIXED", label: "여러 개" },
 ];
 
-export const SRC_SYS_OPTIONS = [
-  { value: "", label: "전체" },
-  { value: "MES", label: "MES" },
-  { value: "APS", label: "APS" },
-  { value: "DMES", label: "DMES" },
-];
+/** 조회하기 전(응답 `srcSystems` 가 없을 때)의 원천 시스템. */
+export const DEFAULT_SRC_SYSTEMS = ["MES", "APS", "DMES"];
 
 export const SPLIT_FILTER_OPTIONS = [
   { value: "", label: "전체" },
@@ -250,6 +246,8 @@ export interface SearchResult {
   stateCounts: Partial<Record<"ALL" | ProcStat | typeof STAT_MIXED | typeof TERM_WAIT_SAVED, number>>;
   /** 상태별 행 수(테이블·컬럼 행). */
   rowStateCounts?: Partial<Record<string, number>>;
+  /** 지금 올라온 원천 시스템과 행 수 — 조회 조건 콤보 값. 옛 응답에는 없다. */
+  srcSystems?: { srcSys: string; rowCnt: number }[];
   tblGroups: { tblGrp: string; tableCnt: number; rowCnt: number }[];
   lastLoads: { COLUMN: LoadInfo | null; TYPE: LoadInfo | null };
 }
@@ -560,7 +558,7 @@ export interface TokenSimResult {
 
 /** `search` 요청. 빈 조건은 보내지 않는다(서버는 빈 값·ALL 을 전체로 본다). */
 export interface SearchParams {
-  srcSys?: "MES" | "APS" | "DMES";
+  srcSys?: string;
   tblGrp?: string;
   tableName?: string;
   keyword?: string;
@@ -584,6 +582,8 @@ export interface UploadParams {
   rows: Record<string, unknown>[];
   /** 마지막 묶음이면 true. COLUMN 은 이때 원본에 없는 행을 제외한다. */
   last: boolean;
+  /** upload 만. 원천 시스템 이름(ERP 등). 비면 스키마로 정한다. */
+  srcSys?: string;
   /** uploadType 만. 비면 DB. */
   typeSrc?: TypeSrc;
 }

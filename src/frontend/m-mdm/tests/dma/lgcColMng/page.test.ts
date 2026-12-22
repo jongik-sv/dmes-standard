@@ -362,6 +362,35 @@ describe("LgcColMngPage", () => {
     expect(document.body.textContent).toContain("빈 값이 있는 행 1개는 건너뛰었습니다.");
   });
 
+  it("엑셀 올리기 창 — 적은 원천 시스템 이름을 대문자로 싣고, 모양이 틀리면 파일을 고를 수 없다", async () => {
+    await render();
+    const byText = (t: string) => [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === t) as HTMLButtonElement;
+    await act(async () => byText("엑셀 올리기").click());
+    await flush();
+    const name = document.body.querySelector('input[aria-label="원천 시스템 이름"]') as HTMLInputElement;
+    const type = async (v: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, v);
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await type("ERP 1");
+    expect(byText("파일 고르기").disabled).toBe(true);
+    await type("erp");
+    expect(byText("파일 고르기").disabled).toBe(false);
+    await act(async () => byText("파일 고르기").click());
+    const input = container.querySelector('[data-testid="lgc-upload-file"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: [new File(["OWNER,TABLE_NAME,COLUMN_NAME\nERPUSER,TB_A,ID\n"], "erp.csv")], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(async () => {
+      await flush();
+      expect(calls.some((c) => c.action === "upload")).toBe(true);
+    }, { timeout: 5000 });
+    expect(calls.find((c) => c.action === "upload")?.params?.srcSys).toBe("ERP");
+  });
+
   it("탭 이름 — ③ 은 「등록 대상」. 탭 ②·③ 에는 머리 단추가 없다", async () => {
     await render();
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent?.trim());

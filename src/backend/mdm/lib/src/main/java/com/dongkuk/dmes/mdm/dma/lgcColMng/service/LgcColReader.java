@@ -311,6 +311,20 @@ public class LgcColReader {
         return out;
     }
 
+    /** 조회 조건 「원천 시스템」 값 — 지금 올라온 시스템과 행 수. MES·APS·DMES 가 앞, 그 밖은 이름순, ETC 는 끝. */
+    public List<Map<String, Object>> srcSystems() {
+        return jdbc.query("""
+                SELECT A.SRC_SYS, COUNT(*) ROW_CNT
+                FROM   TB_MDM_LGC_COL A
+                GROUP BY A.SRC_SYS
+                ORDER BY DECODE(A.SRC_SYS, 'MES', 1, 'APS', 2, 'DMES', 3, 'ETC', 9, 5), A.SRC_SYS""", new MapSqlParameterSource(), (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("srcSys", rs.getString("SRC_SYS"));
+            m.put("rowCnt", rs.getInt("ROW_CNT"));
+            return m;
+        });
+    }
+
     /** 테이블 묶음 단추 값 — 묶음별 테이블 수, 많은 순. 원천 시스템 조건만 따른다. */
     public List<Map<String, Object>> tableGroups(String srcSys) {
         MapSqlParameterSource p = new MapSqlParameterSource();

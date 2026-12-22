@@ -45,6 +45,20 @@ export function chunkRows<T>(rows: readonly T[], size: number): T[][] {
   return out;
 }
 
+// ── 원천 시스템 ─────────────────────────────────────────────────────────
+
+/** 조회 조건 「원천 시스템」 콤보 — 올라온 시스템. 고른 값이 목록에 없어도 빠지지 않게 끝에 둔다. */
+export function srcSysOptions(systems: readonly string[], selected = ""): { value: string; label: string }[] {
+  const all = selected && !systems.includes(selected) ? [...systems, selected] : systems;
+  return [{ value: "", label: "전체" }, ...all.map((s) => ({ value: s, label: s }))];
+}
+
+/** 올릴 때 적은 시스템 이름 검사 — 서버 `LgcColRules.srcSysName` 과 같다. 통과(빈 값 포함)하면 null. */
+export function checkSrcSysName(name: string): string | null {
+  const n = name.trim().toUpperCase();
+  return n === "" || /^[0-9A-Z가-힣_-]{1,10}$/.test(n) ? null : "한글·영문·숫자·_·- 로 10자까지 입력하세요.";
+}
+
 // ── 올리기 머리 검사·결과 글 ───────────────────────────────────────────────
 
 export const LEGACY_REQUIRED = ["OWNER", "TABLE_NAME", "COLUMN_NAME"] as const;

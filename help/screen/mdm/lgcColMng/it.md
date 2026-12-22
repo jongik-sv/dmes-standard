@@ -74,7 +74,7 @@ STATE_ORDER   = HOLD < NEW < TERM_WAIT < SPLIT < NAMED < RULED < MIGRATED < EXCL
 
 | 값 | 규칙 | 담당 |
 |---|---|---|
-| `SRC_SYS` | OWNER 가 DMES 스키마 목록(`MCMAPUSER`·`MDMAPUSER` 등 7개) → `DMES`, `MES…` → `MES`, `APS…` → `APS`, 그 밖 → `ETC` | `LgcColRules` `srcSysOf` :48 |
+| `SRC_SYS` | 올릴 때 입력한 이름(`srcSys`, 대문자·10자, `LgcColRules.srcSysName`). 비우면 이미 올라온 같은 OWNER 의 값, 없으면 OWNER 규칙(`LgcColMngService.ownerSystems`). 다른 시스템으로 올라온 OWNER 면 거절, `ETC` 행은 새 이름으로 변경. OWNER 규칙: OWNER 가 DMES 스키마 목록(`MCMAPUSER`·`MDMAPUSER` 등 7개) → `DMES`, `MES…` → `MES`, `APS…` → `APS`, 그 밖 → `ETC` | `LgcColRules` `srcSysOf` :48 |
 | `TBL_GRP` | `TB_` 뒤 첫 조각(`TB_M47_WK_ACT` → `M47`), 아니면 첫 조각. 30자까지 | `tblGrpOf` :63 |
 | `EXCL_CAND_YN` | 테이블명에 `LOG_`·`TMP_`·`_BAK`·`TEST`. 표시만 함 | `exclCand` :77 |
 | 대표 설명 | `NVL(CLEAN_CMT, COMMENTS)` 의 최빈값, 동률이면 글자 순 앞 | `descKey` :553 · `mode` :559 |

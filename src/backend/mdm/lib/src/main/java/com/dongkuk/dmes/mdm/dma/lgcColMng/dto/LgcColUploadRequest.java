@@ -17,6 +17,8 @@ public class LgcColUploadRequest {
     private List<String> headers;
     private List<Map<String, Object>> rows;
     private Boolean last;
+    /** upload 만 — 원천 시스템 이름(ERP 등, 10자까지). 비면 이미 올라온 같은 OWNER 의 값, 그것도 없으면 OWNER 로 정한다(2026-12-22). */
+    private String srcSys;
     /** uploadType 만 — 타입 출처 {@code WIKI}·{@code DB}·{@code MANUAL}. 비면 {@code DB}. 행에 {@code TYPE_SRC} 가 있으면 그 값이 이긴다. */
     private String typeSrc;
 
@@ -25,6 +27,7 @@ public class LgcColUploadRequest {
     public List<String> getHeaders() { return headers; }
     public List<Map<String, Object>> getRows() { return rows; }
     public Boolean getLast() { return last; }
+    public String getSrcSys() { return srcSys; }
     public String getTypeSrc() { return typeSrc; }
 
     public void setLoadId(Long v) { this.loadId = v; }
@@ -32,5 +35,6 @@ public class LgcColUploadRequest {
     public void setHeaders(List<String> v) { this.headers = v; }
     public void setRows(List<Map<String, Object>> v) { this.rows = v; }
     public void setLast(Boolean v) { this.last = v; }
+    public void setSrcSys(String v) { this.srcSys = v; }
     public void setTypeSrc(String v) { this.typeSrc = v; }
 }

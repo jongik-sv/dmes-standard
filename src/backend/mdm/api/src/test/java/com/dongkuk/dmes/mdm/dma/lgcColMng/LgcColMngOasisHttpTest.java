@@ -781,6 +781,41 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         return jdbc.queryForObject("SELECT PROC_STAT FROM TB_MDM_LGC_COL WHERE LGC_COL_ID = ?", String.class, id);
     }
 
+    // ── 원천 시스템 이름(2026-12-22) ──────────────────────────────────────
+
+    @Test
+    void 올릴_때_적은_원천_시스템으로_저장하고_다른_시스템의_스키마면_거절한다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_A", "COIL_THK", "코일두께"), row("SAPR3", "MARA", "MATNR", "자재번호"));
+        assertEquals("ETC", srcSys("MATNR"));
+
+        // 이름 없이(ETC) 올렸던 스키마를 이름을 적어 다시 올리면 이번 파일에 없는 행까지 그 이름으로 바꾼다
+        ObjectNode erp = uploadParams(null, true, row("SAPR3", "MARA", "MTART", "자재유형")).put("srcSys", " erp ");
+        result(post("upload", STD_ADMIN, erp));
+        assertEquals("ERP", srcSys("MATNR"));
+        assertEquals("ERP", srcSys("MTART"));
+
+        // 다음에 이름을 비워도 그 스키마의 값을 따른다
+        uploadAll(row("SAPR3", "MARA", "MEINS", "단위"));
+        assertEquals("ERP", srcSys("MEINS"));
+
+        // 이미 다른 시스템으로 올라온 스키마·모양이 틀린 이름은 거절하고 아무것도 바꾸지 않는다
+        for (String bad : new String[] {"ERP", "E R P"}) {
+            JsonNode body = post("upload", STD_ADMIN, uploadParams(null, true, row("MESAPUSER", "TB_A", "NEW_COL", "새")).put("srcSys", bad));
+            assertFalse(body.path("meta").path("success").asBoolean(true), body.toString());
+        }
+        assertEquals("MES", srcSys("COIL_THK"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'NEW_COL'", Integer.class));
+
+        JsonNode found = result(post("search", STD_ADMIN, json.createObjectNode().put("srcSys", "ERP")));
+        assertEquals(3, found.path("totalCount").asInt());
+        assertEquals("MES", found.path("srcSystems").path(0).path("srcSys").asText());
+        assertEquals("ERP", found.path("srcSystems").path(1).path("srcSys").asText());
+    }
+
+    private String srcSys(String column) {
+        return jdbc.queryForObject("SELECT SRC_SYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = ?", String.class, column);
+    }
+
     private JsonNode uploadAll(ObjectNode... rows) throws Exception {
         return result(post("upload", STD_ADMIN, uploadParams(null, true, rows)));
     }

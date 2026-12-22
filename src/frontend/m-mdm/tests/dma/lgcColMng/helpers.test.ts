@@ -34,7 +34,9 @@ import {
   checkedSplitMessage,
   splitAllConfirmText,
   splitButtonLabel,
+  checkSrcSysName,
   srcSysBreakdownText,
+  srcSysOptions,
   tableChecks,
   tableCntText,
   tableFilterOptions,
@@ -356,5 +358,16 @@ describe("관련 테이블 머리·상세 도우미(시안 1)", () => {
     expect(firstCandWord([tok("MATCHED", false, "코일"), tok("UNKNOWN", false, "약품")])).toBe("약품");
     expect(firstCandWord([tok("MATCHED", false, "코일")])).toBe("");
     expect(firstCandWord(null)).toBe("");
+  });
+});
+
+describe("원천 시스템", () => {
+  it("콤보는 올라온 시스템으로 채우고, 고른 값이 목록에 없어도 남긴다", () => {
+    expect(srcSysOptions(["MES", "ERP"]).map((o) => o.value)).toEqual(["", "MES", "ERP"]);
+    expect(srcSysOptions(["MES"], "QMS").map((o) => o.value)).toEqual(["", "MES", "QMS"]);
+  });
+  it("이름은 비우거나 한글·영문·숫자·_·- 10자까지", () => {
+    for (const ok of ["", " erp ", "구매", "QMS_2"]) expect(checkSrcSysName(ok)).toBeNull();
+    for (const bad of ["ERP 1", "ABCDEFGHIJK", "A.B"]) expect(checkSrcSysName(bad)).not.toBeNull();
   });
 });

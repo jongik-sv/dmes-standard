@@ -16,7 +16,7 @@ import { forwardRef, type CSSProperties, type ReactNode, useCallback, useEffect,
 
 import { ContentBody, ContentPanel, SearchArea, SearchField, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridBadgeGroup, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
-import { Button, ProgressBar, SegmentedControl, Textarea, useBusy, type ProgressStatus } from "@dk-oasis/shared/form";
+import { Button, Input, ProgressBar, SegmentedControl, Textarea, useBusy, type ProgressStatus } from "@dk-oasis/shared/form";
 import { Modal } from "@dk-oasis/shared/modal";
 import { useMessage } from "@dk-oasis/shared/message-provider";
 import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
@@ -73,7 +73,9 @@ import {
   splitDoneMessage,
   checkedSplitMessage,
   splitAllConfirmText,
+  checkSrcSysName,
   srcSysBreakdownText,
+  srcSysOptions,
   tableChecks,
   tableCntText,
   tableFilterOptions,
@@ -97,7 +99,7 @@ import {
   PROC_STAT_LABEL,
   REG_TARGET_OPTIONS,
   SPLIT_FILTER_OPTIONS,
-  SRC_SYS_OPTIONS,
+  DEFAULT_SRC_SYSTEMS,
   STAT_MIXED,
   TERM_WAIT_SAVED,
   termWaitLabel,
@@ -347,6 +349,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const [rows, setRows] = useState<LegacyColRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [stateCounts, setStateCounts] = useState<SearchResult["stateCounts"]>({});
+  const [srcSystems, setSrcSystems] = useState<string[]>(DEFAULT_SRC_SYSTEMS);
+  const [uploadModal, setUploadModal] = useState(false);
+  const [uploadSys, setUploadSys] = useState("");
   const [tblGroups, setTblGroups] = useState<SearchResult["tblGroups"]>([]);
   const [listLoading, setListLoading] = useState(false);
   /** 목록에서 체크한 컬럼명 — [컬럼 등록 대상으로]·[대상에서 빼기]. 조회하면 비운다. */
@@ -421,6 +426,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           setTotalCount(res.totalCount ?? 0);
           setStateCounts(res.stateCounts ?? {});
           setTblGroups(res.tblGroups ?? []);
+          if (res.srcSystems) setSrcSystems(res.srcSystems.map((s) => s.srcSys));
           onHead({
             lastLoads: res.lastLoads ?? { COLUMN: null, TYPE: null },
             stateCounts: res.stateCounts ?? {},
@@ -578,10 +584,11 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const handleUploadFile = useCallback(
     (file: File | undefined) => {
       if (!file) return;
+      const srcSys = uploadSys.trim().toUpperCase();
       void run("upload", async () => {
         try {
           const res = await sendFile(file, checkLegacyHeader, (chunk, headers, loadId, last) =>
-            uploadChunk({ ...(loadId != null ? { loadId } : {}), fileName: file.name, headers, rows: chunk, last }),
+            uploadChunk({ ...(loadId != null ? { loadId } : {}), fileName: file.name, headers, rows: chunk, last, ...(srcSys ? { srcSys } : {}) }),
           );
           if (!res) return;
           showMessage({ message: [uploadDoneMessage(res), ...skippedNotes(res)].join("\n"), alertType: "success" });
@@ -594,7 +601,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         }
       });
     },
-    [doSearch, fail, run, sendFile, showMessage],
+    [doSearch, fail, run, sendFile, showMessage, uploadSys],
   );
 
   const handleTypeFile = useCallback(
@@ -779,7 +786,10 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     ref,
     () => ({
       search: handleSearch,
-      pickUpload: () => uploadInputRef.current?.click(),
+      pickUpload: () => {
+        setUploadSys("");
+        setUploadModal(true);
+      },
       pickType: () => setTypeModal(true),
       clean: () => void runBatch("clean"),
       split: startSplit,
@@ -982,7 +992,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       </div>
 
       <SearchArea onSearch={handleSearch} autoSearch>
-        <SearchField label="원천 시스템" defaultKey="srcSys" type="select" options={SRC_SYS_OPTIONS} value={filter.srcSys} onChange={(v) => setField("srcSys", v as LegacyFilter["srcSys"])} />
+        <SearchField label="원천 시스템" defaultKey="srcSys" type="select" options={srcSysOptions(srcSystems, filter.srcSys)} value={filter.srcSys} onChange={(v) => setField("srcSys", v)} />
         <SearchField label="테이블 묶음" defaultKey="tblGrp" type="select" options={tblGroupOptions} value={filter.tblGrp} onChange={(v) => setField("tblGrp", v)} />
         <SearchField label="테이블명" defaultKey="tableName" type="text" placeholder="TB_M47_…" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
         <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" placeholder="ABS_ 또는 탈지" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
@@ -1158,6 +1168,34 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         hidden
         onChange={(e) => handleTypeFile(e.target.files?.[0])}
       />
+
+      <Modal
+        open={uploadModal}
+        title="엑셀 올리기"
+        size="sm"
+        onClose={() => setUploadModal(false)}
+        footer={
+          <>
+            <Button onClick={() => setUploadModal(false)}>취소</Button>
+            <Button
+              variant="primary"
+              disabled={checkSrcSysName(uploadSys) != null}
+              onClick={() => {
+                setUploadModal(false);
+                uploadInputRef.current?.click();
+              }}
+            >
+              파일 고르기
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: "0 0 var(--spacing-sm)" }}>
+          원천 시스템 이름을 입력하세요. 예: ERP, QMS. 비워 두면 스키마 이름으로 정합니다(MES, APS, DMES, 그 밖은 ETC).
+        </p>
+        <Input value={uploadSys} onChange={setUploadSys} aria-label="원천 시스템 이름" placeholder="ERP" />
+        {checkSrcSysName(uploadSys) && <p style={{ margin: "var(--spacing-xs) 0 0", color: "var(--color-danger)" }}>{checkSrcSysName(uploadSys)}</p>}
+      </Modal>
 
       <Modal
         open={typeModal}

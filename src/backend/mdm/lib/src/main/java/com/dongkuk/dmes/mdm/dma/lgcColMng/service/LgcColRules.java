@@ -64,6 +64,20 @@ public final class LgcColRules {
         return "ETC";
     }
 
+    private static final Pattern SRC_SYS_NAME = Pattern.compile("[0-9A-Z가-힣_-]{1,10}");
+
+    /** 올릴 때 적은 원천 시스템 이름(2026-12-22) — 앞뒤 빈칸을 떼고 대문자로. 비면 null(OWNER 로 정함). 모양이 틀리면 예외. */
+    public static String srcSysName(String name) {
+        String n = name == null ? "" : name.trim().toUpperCase(Locale.ROOT);
+        if (n.isEmpty()) {
+            return null;
+        }
+        if (!SRC_SYS_NAME.matcher(n).matches()) {
+            throw new IllegalArgumentException("원천 시스템 이름은 한글·영문·숫자·_·- 로 10자까지 입력하세요: " + n);
+        }
+        return n;
+    }
+
     /** 테이블 묶음 — {@code TB_M47_WK_ACT} → {@code M47}. TB_ 로 시작하지 않으면 첫 조각. 30자까지. */
     public static String tblGrpOf(String tableName) {
         String t = tableName == null ? "" : tableName.trim().toUpperCase(Locale.ROOT);

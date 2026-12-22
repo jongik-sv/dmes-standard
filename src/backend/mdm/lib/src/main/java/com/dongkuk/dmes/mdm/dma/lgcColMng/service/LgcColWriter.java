@@ -111,6 +111,36 @@ public class LgcColWriter {
 
     // ── 컬럼 목록 적재 ────────────────────────────────────────────────
 
+    /** OWNER 마다 이미 올라온 원천 시스템. */
+    public Map<String, List<String>> srcSysByOwner(java.util.Collection<String> owners) {
+        Map<String, List<String>> out = new HashMap<>();
+        if (owners.isEmpty()) {
+            return out;
+        }
+        jdbc.query("""
+                SELECT DISTINCT A.OWNER, A.SRC_SYS
+                FROM   TB_MDM_LGC_COL A
+                WHERE  A.OWNER IN (:owners)
+                ORDER BY A.OWNER, A.SRC_SYS""", new MapSqlParameterSource("owners", owners), rs -> {
+            out.computeIfAbsent(rs.getString("OWNER"), k -> new ArrayList<>()).add(rs.getString("SRC_SYS"));
+        });
+        return out;
+    }
+
+    /** 이름 없이(「ETC」) 올라온 OWNER 의 행을 이번에 적은 시스템으로 바꾼다. */
+    public int renameEtc(java.util.Collection<String> owners, String srcSys) {
+        if (owners.isEmpty() || "ETC".equals(srcSys)) {
+            return 0;
+        }
+        return jdbc.update("""
+                UPDATE TB_MDM_LGC_COL A
+                SET    A.SRC_SYS = :srcSys
+                     , %s
+                WHERE  A.SRC_SYS = 'ETC'
+                AND    A.OWNER IN (:owners)""".formatted(AUDIT_SET),
+                audit(new MapSqlParameterSource("srcSys", srcSys).addValue("owners", owners)));
+    }
+
     /** 이미 있는 행 — 적재 비교에 쓰는 칸만. */
     record Existing(long lgcColId, long loadId, String comments, String procStat, String exclRsn, String typeSrc) {
     }
@@ -124,7 +154,7 @@ public class LgcColWriter {
      * 미처리로). 원본에 없어 제외했던 행이 다시 오면 미처리로 되돌린다 — 맵핑이 남아 있으면 이름 확정으로. 그대로인 행은 회차만 바꾼다.
      * 이름 확정 이후 행은 설명이 바뀌어도 상태·맵핑을 그대로 둔다.
      */
-    public UpsertCounts upsertColumns(long loadId, List<LgcUploadRows.Row> rows) {
+    public UpsertCounts upsertColumns(long loadId, List<LgcUploadRows.Row> rows, Map<String, String> ownerSys) {
         Map<Key, Existing> existing = findExisting(rows.stream().map(LgcUploadRows.Row::key).toList());
         AuditStamp stamp = auditSupport.currentStamp();
         List<SqlParameterSource> inserts = new ArrayList<>();
@@ -140,7 +170,7 @@ public class LgcColWriter {
             if (ex == null) {
                 inserts.add(audit(new MapSqlParameterSource()
                         .addValue("loadId", loadId)
-                        .addValue("srcSys", LgcColRules.srcSysOf(key.owner()))
+                        .addValue("srcSys", ownerSys.getOrDefault(key.owner(), LgcColRules.srcSysOf(key.owner())))
                         .addValue("owner", cut(key.owner(), 128))
                         .addValue("tableName", cut(key.tableName(), 128))
                         .addValue("columnName", cut(key.columnName(), 128))

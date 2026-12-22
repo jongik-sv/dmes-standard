@@ -154,6 +154,7 @@ public class LgcColMngService {
         out.put("pageSize", pageSize);
         out.put("stateCounts", stateCounts);
         out.put("rowStateCounts", reader.rowStateCounts(filter));
+        out.put("srcSystems", reader.srcSystems());
         out.put("tblGroups", reader.tableGroups(LgcColReader.code(req.getSrcSys())));
         out.put("lastLoads", reader.lastLoads());
         return out;
@@ -404,9 +405,16 @@ public class LgcColMngService {
         guard.requireStdAdmin();
         LgcColUploadRequest req = request == null ? new LgcColUploadRequest() : request;
         checkSize(req);
+        String srcSys;
+        try {
+            srcSys = LgcColRules.srcSysName(req.getSrcSys());
+        } catch (IllegalArgumentException e) {
+            throw invalid(e.getMessage());
+        }
         LgcUploadRows.Batch batch = LgcUploadRows.columns(req.getHeaders(), req.getRows());
+        Map<String, String> ownerSys = ownerSystems(batch.rows(), srcSys);
         long loadId = writer.openLoad(req.getLoadId(), "COLUMN", req.getFileName());
-        LgcColWriter.UpsertCounts c = writer.upsertColumns(loadId, batch.rows());
+        LgcColWriter.UpsertCounts c = writer.upsertColumns(loadId, batch.rows(), ownerSys);
         writer.addLoadCounts(loadId, batch.read(), c.newCnt(), c.chgCnt(), batch.skipped(), batch.duplicated() + c.dupCnt(), 0);
         boolean last = Boolean.TRUE.equals(req.getLast());
         int del = 0;
@@ -423,6 +431,33 @@ public class LgcColMngService {
         chunk.put("skipCnt", batch.skipped());
         chunk.put("dupCnt", batch.duplicated() + c.dupCnt());
         return loadResult(loadId, last, chunk);
+    }
+
+    /**
+     * 이번 묶음 OWNER 마다 쓸 원천 시스템. 적은 이름이 있으면 그 이름이다 — 그 OWNER 가 이미 다른 시스템으로 올라와 있으면 거절한다(키가
+     * OWNER·TABLE·COLUMN 이라 두 시스템의 행이 섞인다). 「ETC」 로 올라온 행은 적은 이름으로 바꾼다. 안 적었으면 이미 올라온 값, 없으면 OWNER 규칙.
+     */
+    private Map<String, String> ownerSystems(List<LgcUploadRows.Row> rows, String srcSys) {
+        Set<String> owners = new java.util.TreeSet<>();
+        rows.forEach(r -> owners.add(r.key().owner()));
+        Map<String, List<String>> known = writer.srcSysByOwner(owners);
+        Map<String, String> out = new HashMap<>();
+        for (String owner : owners) {
+            List<String> have = known.getOrDefault(owner, List.of()).stream().filter(s -> !"ETC".equals(s)).toList();
+            if (srcSys == null) {
+                out.put(owner, have.isEmpty() ? LgcColRules.srcSysOf(owner) : have.get(0));
+                continue;
+            }
+            have.stream().filter(s -> !s.equals(srcSys)).findFirst().ifPresent(s -> {
+                throw invalid("스키마 「" + owner + "」은(는) 이미 원천 시스템 「" + s + "」(으)로 올라와 있습니다. 이름을 「" + s
+                        + "」(으)로 바꾸거나 비워 두고 다시 올리세요.");
+            });
+            out.put(owner, srcSys);
+        }
+        if (srcSys != null) {
+            writer.renameEtc(owners, srcSys);
+        }
+        return out;
     }
 
     // ── action: uploadType ────────────────────────────────────────────
