@@ -34,6 +34,7 @@ import {
   candDelete,
   wordUncut,
   candHint,
+  candOldAbbr,
   candHold,
   candRegister,
   candReject,
@@ -670,6 +671,18 @@ export const CandTab = memo(
       [act, candId, word],
     );
 
+    const onSaveOldAbbr = useCallback(
+      (oldAbbr: string) => {
+        if (candId == null) return;
+        void act(
+          "hint",
+          () => candOldAbbr([candId], oldAbbr),
+          oldAbbr === "" ? `「${word}」 옛 약어를 지웠습니다(계산 값 사용).` : `「${word}」 옛 약어를 ${oldAbbr.toUpperCase()}(으)로 저장했습니다.`,
+        );
+      },
+      [act, candId, word],
+    );
+
     /** [힌트 넣고 유추 다시] — 힌트를 먼저 저장(빈 글이면 지움)하고 이 낱말만 다시 유추한다. */
     const onHintReinfer = useCallback(
       (hint: string) => {
@@ -1223,6 +1236,7 @@ export const CandTab = memo(
               onDelete={() => void onDelete()}
               onSave={onSave}
               onSaveHint={onSaveHint}
+              onSaveOldAbbr={onSaveOldAbbr}
               onHintReinfer={onHintReinfer}
               onSplit={() => setSplitOpen(true)}
               onRename={() => setRenameOpen(true)}

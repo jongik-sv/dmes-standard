@@ -353,11 +353,23 @@ public final class LgcCandClues {
         return new RowClue(HintKind.ALIGNED, gapPs.get(mine), List.of(gapAt.get(mine)), List.of());
     }
 
-    /** 조각이 다른 사전 용어의 약어이고, 그 용어가 낱말도 아니고 설명 토큰에도 없는가. */
+    /**
+     * 조각이 다른 사전 용어의 약어이고, 그 용어가 낱말도 아니고 설명 토큰에도 없는가. 낱말이 그 용어로 시작하거나 끝나면(예 「개수」 = 개 + 수,
+     * {@code CNT} 주인 「수」) 낱말 자기 조각이라 빼지 않는다(2026-12-22 — 「입고개수」 {@code WHS_CNT} 에서 {@code CNT} 를 빼고 {@code WHS}
+     * 를 개수 단서로 잡던 문제).
+     */
     private static boolean elided(String piece, String word, List<Tok> toks, Map<String, Set<String>> owners) {
         Set<String> names = owners.get(piece.toUpperCase(Locale.ROOT));
-        if (names == null || names.isEmpty() || (word != null && names.contains(word.trim()))) {
+        if (names == null || names.isEmpty()) {
             return false;
+        }
+        if (word != null) {
+            String w = word.trim();
+            for (String nm : names) {
+                if (!nm.isBlank() && (w.equals(nm) || w.endsWith(nm) || w.startsWith(nm))) {
+                    return false;
+                }
+            }
         }
         for (Tok t : toks) {
             String s = t.surface() == null ? "" : t.surface().trim();

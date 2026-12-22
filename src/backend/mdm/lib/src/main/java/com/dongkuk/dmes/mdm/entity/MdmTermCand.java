@@ -63,6 +63,10 @@ public class MdmTermCand extends CactusAuditEntity {
     @Column(name = "MANUAL_YN", length = 1, insertable = false, updatable = false)
     private String manualYn;
 
+    /** 사람이 정한 옛 약어 — 목록 「옛 약어」와 유추 입력 약어 단서 첫째(mdm V28). */
+    @Column(name = "OLD_ABBR", length = 60)
+    private String oldAbbr;
+
     protected MdmTermCand() {
         // JPA 기본 생성자
     }
@@ -82,6 +86,7 @@ public class MdmTermCand extends CactusAuditEntity {
     public String getMemo() { return memo; }
     public String getHint() { return hint; }
     public String getManualYn() { return manualYn; }
+    public String getOldAbbr() { return oldAbbr; }
 
     public void setWord(String v) { this.word = v; }
     public void setCandStat(String v) { this.candStat = v; }
@@ -92,4 +97,5 @@ public class MdmTermCand extends CactusAuditEntity {
     public void setInferErr(String v) { this.inferErr = v; }
     public void setMemo(String v) { this.memo = v; }
     public void setHint(String v) { this.hint = v; }
+    public void setOldAbbr(String v) { this.oldAbbr = v; }
 }

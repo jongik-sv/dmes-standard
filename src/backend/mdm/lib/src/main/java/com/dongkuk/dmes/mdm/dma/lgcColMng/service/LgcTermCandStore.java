@@ -324,7 +324,7 @@ public class LgcTermCandStore {
     public List<Map<String, Object>> page(String stat, String keyword, int offset, int limit) {
         MapSqlParameterSource p = new MapSqlParameterSource("off", offset).addValue("lim", limit);
         String sql = """
-                SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO, A.HINT
+                SELECT A.CAND_ID, A.WORD, A.CAND_STAT, A.AI_JSON, A.FIX_JSON, A.TERM_ID, A.INFER_ERR, A.MEMO, A.HINT, A.OLD_ABBR
                      , NVL(N.ROW_CNT, 0) ROW_CNT, NVL(N.COL_CNT, 0) COL_CNT, NVL(N.DESC_CNT, 0) DESC_CNT
                 FROM   TB_MDM_TERM_CAND A
                 LEFT JOIN %s N ON N.CAND_ID = A.CAND_ID
@@ -342,6 +342,7 @@ public class LgcTermCandStore {
             m.put("inferErr", rs.getString("INFER_ERR"));
             m.put("memo", rs.getString("MEMO"));
             m.put("hint", rs.getString("HINT"));
+            m.put("oldAbbr", rs.getString("OLD_ABBR"));
             m.put("srcRowCnt", rs.getInt("ROW_CNT"));
             m.put("srcColCnt", rs.getInt("COL_CNT"));
             m.put("srcDescCnt", rs.getInt("DESC_CNT"));
@@ -575,6 +576,31 @@ public class LgcTermCandStore {
                     audit(new MapSqlParameterSource("ids", chunk).addValue("hint", hint, Types.VARCHAR)));
         }
         return n;
+    }
+
+    /**
+     * 사람 옛 약어 저장({@code candHint} {@code target=oldAbbr}, 2026-12-22) — 등록 전 대상만. 빈 값(null)이면 지워 계산 값으로 돌아간다.
+     * 상태는 바꾸지 않는다. 고친 행 수.
+     */
+    public int saveOldAbbr(Collection<Long> candIds, String oldAbbr) {
+        int n = 0;
+        for (List<Long> chunk : LgcColWriter.chunks(List.copyOf(candIds))) {
+            n += jdbc.update("""
+                    UPDATE TB_MDM_TERM_CAND A
+                    SET    A.OLD_ABBR = :v
+                         , %s
+                    WHERE  A.CAND_ID IN (:ids)
+                    AND    A.CAND_STAT IN %s""".formatted(AUDIT_SET, OPEN_IN),
+                    audit(new MapSqlParameterSource("ids", chunk).addValue("v", oldAbbr, Types.VARCHAR)));
+        }
+        return n;
+    }
+
+    /** 사람이 정한 옛 약어(없으면 null). */
+    public String oldAbbrOf(long candId) {
+        List<String> v = jdbc.queryForList("SELECT A.OLD_ABBR FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID = :id",
+                new MapSqlParameterSource("id", candId), String.class);
+        return v.isEmpty() ? null : v.get(0);
     }
 
     // ── 용어 찾기 ───────────────────────────────────────────────────
@@ -995,8 +1021,8 @@ public class LgcTermCandStore {
     public int carryFrom(long oldCandId, long newCandId) {
         return jdbc.update("""
                 UPDATE TB_MDM_TERM_CAND A
-                SET    (A.AI_JSON, A.FIX_JSON, A.HINT, A.MEMO, A.CAND_STAT, A.PREV_STAT) = (
-                           SELECT O.AI_JSON, O.FIX_JSON, NVL(O.HINT, A.HINT), NVL(O.MEMO, A.MEMO)
+                SET    (A.AI_JSON, A.FIX_JSON, A.HINT, A.MEMO, A.OLD_ABBR, A.CAND_STAT, A.PREV_STAT) = (
+                           SELECT O.AI_JSON, O.FIX_JSON, NVL(O.HINT, A.HINT), NVL(O.MEMO, A.MEMO), NVL(O.OLD_ABBR, A.OLD_ABBR)
                                 , CASE WHEN O.CAND_STAT IN ('INFERRED','CONFIRMED','HOLD') THEN O.CAND_STAT ELSE A.CAND_STAT END
                                 , CASE WHEN O.CAND_STAT IN ('INFERRED','CONFIRMED','HOLD') THEN O.PREV_STAT ELSE A.PREV_STAT END
                            FROM   TB_MDM_TERM_CAND O

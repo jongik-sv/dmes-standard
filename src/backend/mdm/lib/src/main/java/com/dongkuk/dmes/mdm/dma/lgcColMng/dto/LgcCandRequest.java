@@ -28,6 +28,10 @@ public class LgcCandRequest {
     private List<Long> lgcColIds;
     /** 사람 힌트 — candHint. 비면 지운다. 최대 1,000자. */
     private String hint;
+    /** candHint 저장 대상 — 비면 사람 힌트, {@code oldAbbr} 면 사람 옛 약어(2026-12-22). */
+    private String target;
+    /** 사람 옛 약어 — candHint {@code target=oldAbbr}. 비면 지운다. */
+    private String oldAbbr;
     /** 나눈 조각(낱말 순서대로) — candSplit. 빈칸을 빼고 이으면 낱말과 같아야 한다. */
     private List<String> parts;
     /** 미리 보기만(쓰지 않음) — candSplit. 조각이 없으면 제안 조각으로 본다. */
@@ -50,6 +54,8 @@ public class LgcCandRequest {
     public List<String> getWords() { return words; }
     public List<Long> getLgcColIds() { return lgcColIds; }
     public String getHint() { return hint; }
+    public String getTarget() { return target; }
+    public String getOldAbbr() { return oldAbbr; }
     public List<String> getParts() { return parts; }
     public Boolean getDryRun() { return dryRun; }
 
@@ -71,6 +77,8 @@ public class LgcCandRequest {
     public void setWords(List<String> v) { this.words = v; }
     public void setLgcColIds(List<Long> v) { this.lgcColIds = v; }
     public void setHint(String v) { this.hint = v; }
+    public void setTarget(String v) { this.target = v; }
+    public void setOldAbbr(String v) { this.oldAbbr = v; }
     public void setParts(List<String> v) { this.parts = v; }
     public void setDryRun(Boolean v) { this.dryRun = v; }
     public void setNewWords(List<String> v) { this.newWords = v; }

@@ -143,7 +143,11 @@ export function toListRow(row: CandRow): Record<string, unknown> {
     hasHint: row.hasHint === true || has(row.hint),
     srcKind: srcKindText(row),
     abbrHint: has(row.abbrHint) ? `${String(row.abbrHint)}${HINT_MARK[hintKindOf(row.abbrHintKind)]}` : "",
-    abbrHintTip: has(row.abbrHint) ? `${HINT_TIP[hintKindOf(row.abbrHintKind)]} ${String(row.abbrHint)} · ${num(row.abbrHintRows)}행` : null,
+    abbrHintTip: has(row.abbrHint)
+      ? hintKindOf(row.abbrHintKind) === "MANUAL"
+        ? `${HINT_TIP.MANUAL} ${String(row.abbrHint)}`
+        : `${HINT_TIP[hintKindOf(row.abbrHintKind)]} ${String(row.abbrHint)} · ${num(row.abbrHintRows)}행`
+      : null,
     wordContext: has(row.wordContext) ? String(row.wordContext) : "",
     srcText: `${num(row.srcDescCnt ?? row.srcColCnt)} · ${num(row.srcRowCnt)}`,
     candStat: row.stat ?? null,
@@ -416,16 +420,17 @@ export function evidenceRows(
 
 /** 종류 — 없으면 자리 맞춤(옛 서버 응답). */
 export function hintKindOf(k: CandHintKind | string | null | undefined): CandHintKind {
-  return k === "MATCHES_TERM" || k === "LEFTOVER" ? k : "ALIGNED";
+  return k === "MATCHES_TERM" || k === "LEFTOVER" || k === "MANUAL" ? k : "ALIGNED";
 }
 
 /** 목록 「옛 약어」 칸 표지 — 등록 약어와 같음 ✓, 자리 불확실 ?. */
-const HINT_MARK: Record<CandHintKind, string> = { ALIGNED: "", MATCHES_TERM: " ✓", LEFTOVER: " ?" };
+const HINT_MARK: Record<CandHintKind, string> = { ALIGNED: "", MATCHES_TERM: " ✓", LEFTOVER: " ?", MANUAL: " ✎" };
 /** 목록 「옛 약어」 툴팁 앞말. */
 const HINT_TIP: Record<CandHintKind, string> = {
   ALIGNED: "기존 컬럼명 조각",
   MATCHES_TERM: "등록 약어와 같은 조각",
   LEFTOVER: "남은 조각(자리 불확실)",
+  MANUAL: "사람이 정한 옛 약어",
 };
 
 /** 단서 칩 글 — 「SLV · 18행」, 등록 약어와 같으면 「FIN ✓ · 256행」. */

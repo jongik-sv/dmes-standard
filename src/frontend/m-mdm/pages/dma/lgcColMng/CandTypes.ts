@@ -153,6 +153,8 @@ export interface CandRow {
   hint?: string | null;
   /** 힌트가 있는가(목록 표시). */
   hasHint?: boolean | null;
+  /** 사람이 정한 옛 약어(`OLD_ABBR`) — 있으면 목록 「옛 약어」·유추 약어 단서 첫째. */
+  oldAbbr?: string | null;
   /** 옛 약어 단서 첫째(`candSearch`) — 설명 안 낱말 자리에 맞춘 기존 컬럼명 조각 중 행이 가장 많은 것. 예: 링 → SLV. */
   abbrHint?: string | null;
   /** 옛 약어 단서 첫째의 행 수. */
@@ -219,7 +221,8 @@ export interface CandSourceGroup {
 }
 
 /** 옛 약어 단서 종류 — 자리 맞춤·등록 약어와 같음·남은 조각(자리 불확실). */
-export type CandHintKind = "ALIGNED" | "MATCHES_TERM" | "LEFTOVER";
+/** MANUAL = 사람이 정한 옛 약어(`OLD_ABBR`, 2026-12-22). */
+export type CandHintKind = "ALIGNED" | "MATCHES_TERM" | "LEFTOVER" | "MANUAL";
 
 /** 옛 약어 단서 하나(`candView.abbrHints`) — 약어·행 수·예 기존 컬럼명(최대 3)·종류. */
 export interface CandAbbrHint {

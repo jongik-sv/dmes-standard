@@ -52,6 +52,12 @@ export function candSave(candId: number, fix: CandFixPayload, accept = false): P
   return call("candSave", accept ? { candId, fix, accept: true } : { candId, fix });
 }
 
+/** 사람 옛 약어 저장(2026-12-22) — 목록 「옛 약어」·유추 약어 단서 첫째. 빈 글이면 지워 계산 값으로 돌아간다. */
+export function candOldAbbr(candIds: number[], oldAbbr: string | null): Promise<{ changed?: number; skipped?: number; oldAbbr?: string | null }> {
+  const v = oldAbbr?.trim().toUpperCase() ?? "";
+  return call("candHint", { candIds, target: "oldAbbr", oldAbbr: v === "" ? null : v });
+}
+
 /** 사람 힌트 저장(B-110) — 다음 유추에 넣는다. 빈 글이면 지운다. */
 export function candHint(candIds: number[], hint: string | null): Promise<{ changed?: number; skipped?: number }> {
   const h = hint?.trim() ?? "";

@@ -429,6 +429,15 @@ flowchart TD
 - 두 동작 모두 확인 저장 권한이라 담당자도 부릅니다(서버 역할 검사 없음). 기존 컬럼 행을 다시 분해합니다.
 - 덩어리 조각 자르기는 배포 뒤 [용어 대조 실행]으로 `split` `restart` 를 한 번 돌려야 이미 분해한 행에 반영됩니다.
 
+### 옛 약어 직접 정하기
+
+- `candHint {candIds, target: "oldAbbr", oldAbbr}`(`LgcTermCandService.candHint`·`oldAbbrOf`, 2026-12-22). 권한은 힌트와 같습니다. 대문자로 바꾸고 `[A-Z0-9_]{1,60}` 밖이면 `MDM021`. 빈 값은 지웁니다.
+- 저장: `TB_MDM_TERM_CAND.OLD_ABBR`(mdm V28), `LgcTermCandStore.saveOldAbbr` — 등록 전(OPEN) 상태만.
+- 목록(`candSearch`): `OLD_ABBR` 가 있으면 `abbrHint` = 그 값, `abbrHintKind` = `MANUAL`, `abbrHintRows` = null. 상세(`candView.cand.oldAbbr`).
+- 유추 입력(`LgcInferJdbcStore.withManual`): 사람 약어를 `abbrHints` 첫째에 두고 `abbrHintsUncertain` 은 비웁니다.
+- 낱말 바꾸기 값 옮기기(`carryFrom`)도 `OLD_ABBR` 를 옮깁니다(옛 값 우선).
+- 끝말 조각 빼기(`LgcCandClues.elided`)는 낱말이 주인 용어명으로 시작·끝나면 빼지 않습니다(「개수」 ⊃ 「수」 → `CNT` 유지).
+
 ### 합치기 취소
 
 - `wordCut {word, undo: true, dryRun}`(`LgcTermCandService.wordUncut`, 2026-12-22). 권한은 `wordCut` 과 같습니다(확인 저장, 담당자도).

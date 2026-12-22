@@ -205,6 +205,18 @@ class LgcCandCluesTest {
     }
 
     @Test
+    void 낱말이_끝말_용어로_끝나면_그_조각은_낱말_것이다() {
+        // 「입고개수」 WHS_CNT — 입고 = IB 라 고정점이 없다. CNT 주인 「수」가 설명에 없다고 빼면 WHS 가 개수 단서가 됐다(2026-12-22)
+        java.util.Map<String, java.util.Set<String>> owners = java.util.Map.of("CNT", java.util.Set.of("수"), "YN", java.util.Set.of("여부"));
+        Row whs = new Row("WHS_CNT", "입고개수", 2, List.of(k(1, "입고", "IB"), u(2, "개수")), 5);
+        assertEquals("CNT", LgcCandClues.clue(whs, "개수", null, owners).abbr());
+        Row csm = new Row("CSM_CNT", "소모개수", 2, List.of(k(1, "소모", "CSM"), u(2, "개수")), 7);
+        assertEquals("CNT", LgcCandClues.clue(csm, "개수", null, owners).abbr());
+        assertEquals(List.of("ALIGNED:CNT(12)"), LgcCandClues.abbrHints(List.of(whs, csm), "개수", null, 5, owners).stream()
+                .map(h -> h.kind() + ":" + h.abbr() + "(" + h.rows() + ")").toList());
+    }
+
+    @Test
     void 남은_조각은_아는_약어를_한_번씩만_뺀다() {
         Row r = new Row("TP_TP_X_01", "구분구분", 0, List.of(k(1, "구분", "TP")), 1);
         assertEquals(List.of("TP", "X"), LgcCandClues.leftoverParts(r));

@@ -204,6 +204,8 @@ export interface CandDetailProps {
   onSave: (fix: CandFixPayload, accept: boolean) => void;
   /** [힌트 저장] — 빈 글이면 지운다. */
   onSaveHint: (hint: string) => void;
+  /** 사람 옛 약어 저장 — 빈 글이면 지운다(계산 값으로). */
+  onSaveOldAbbr: (oldAbbr: string) => void;
   /** [힌트 넣고 유추 다시] — 힌트를 저장한 뒤 이 낱말을 다시 유추한다. */
   onHintReinfer: (hint: string) => void;
   /** [나누기] — 붙여 쓴 덩어리를 조각으로 나누는 창을 연다. */
@@ -254,6 +256,7 @@ export const CandDetail = memo(function CandDetail({
   onDelete,
   onSave,
   onSaveHint,
+  onSaveOldAbbr,
   onHintReinfer,
   onSplit,
   onRename,
@@ -297,6 +300,20 @@ export const CandDetail = memo(function CandDetail({
     }
     hintShownIdRef.current = id;
   }, [view]);
+
+  // ── 사람 옛 약어 초안 — 힌트와 같은 방식 ──
+  const [oldAbbrDraft, setOldAbbrDraft] = useState("");
+  const oldAbbrDirtyRef = useRef(false);
+  const oldAbbrShownIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    const id = view?.cand.candId ?? null;
+    if (id !== oldAbbrShownIdRef.current || !oldAbbrDirtyRef.current) {
+      setOldAbbrDraft(view?.cand.oldAbbr ?? "");
+      oldAbbrDirtyRef.current = false;
+    }
+    oldAbbrShownIdRef.current = id;
+  }, [view]);
+  const oldAbbrBad = oldAbbrDraft.trim() !== "" && !/^[A-Za-z0-9_]{1,60}$/.test(oldAbbrDraft.trim());
 
   // ── 대표 용어 사전 찾기 — 치고 잠시 뒤 서버에서 찾는다. 고른 적 있는 결과는 이름을 기억해 선택지에 남긴다 ──
   const [lookupText, setLookupText] = useState("");
@@ -643,6 +660,40 @@ export const CandDetail = memo(function CandDetail({
             <div style={ROW}>
               <strong>힌트(유추에 넣음)</strong>
               <InfoTip label="힌트 설명" text="낱말을 아는 사람의 설명 — LLM 이 자기 추측보다 앞세움" />
+            </div>
+            <div style={ROW} data-testid="lgc-cand-old-abbr">
+              <MutedText>옛 약어</MutedText>
+              <InfoTip
+                label="옛 약어 설명"
+                text={[
+                  "기존 컬럼명에서 이 낱말 자리에 쓰던 약어(예: 개수 → CNT).",
+                  "비워 두면 계산 값(행이 가장 많은 조각)을 사용합니다. 정해 두면 목록 「옛 약어」(✎)와 유추 입력 약어 단서 첫째로 들어갑니다.",
+                ]}
+              />
+              <div style={{ width: 160 }}>
+                <Input
+                  value={oldAbbrDraft}
+                  onChange={(v) => {
+                    oldAbbrDirtyRef.current = true;
+                    setOldAbbrDraft(v.toUpperCase());
+                  }}
+                  disabled={hintOff}
+                  aria-label="옛 약어"
+                  placeholder={abbrHints[0]?.abbr ?? "예: CNT"}
+                />
+              </div>
+              <Button
+                size="sm"
+                disabled={hintOff || oldAbbrBad || oldAbbrDraft.trim() === (view?.cand.oldAbbr ?? "")}
+                onClick={() => {
+                  oldAbbrDirtyRef.current = false;
+                  onSaveOldAbbr(oldAbbrDraft.trim());
+                }}
+                data-testid="lgc-cand-old-abbr-save"
+              >
+                옛 약어 저장
+              </Button>
+              {oldAbbrBad ? <MutedText>영문·숫자·_ 만</MutedText> : null}
             </div>
             <Textarea
               value={hintDraft}

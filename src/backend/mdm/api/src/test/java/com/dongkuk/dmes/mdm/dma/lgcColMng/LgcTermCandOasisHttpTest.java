@@ -205,6 +205,42 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void C2d_담당자가_옛_약어를_정하면_목록_첫_단서가_되고_비우면_계산_값으로_돌아간다() throws Exception {
+        insertTerm("입고", "IB");
+        insertTerm("소모", "CSM");
+        load(row("A", "TB_A", "WHS_CNT", "입고 개수"), row("A", "TB_A", "CSM_CNT", "소모 개수"));
+        long cnt = candIdOf("개수");
+
+        JsonNode saved = result(post("candHint", STEWARD, json.createObjectNode().put("candId", cnt).put("target", "oldAbbr").put("oldAbbr", " cnt ")));
+        assertEquals(1, saved.path("changed").asInt(), saved.toString());
+        assertEquals("CNT", saved.path("oldAbbr").asText());
+        assertNull(jdbc.queryForObject("SELECT HINT FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, cnt), "힌트는 그대로");
+        JsonNode row = rowOf(result(post("candSearch", STEWARD, json.createObjectNode())), "개수");
+        assertEquals("CNT", row.path("abbrHint").asText(), row.toString());
+        assertEquals("MANUAL", row.path("abbrHintKind").asText());
+        assertEquals("CNT", result(post("candView", STEWARD, json.createObjectNode().put("candId", cnt))).path("cand").path("oldAbbr").asText());
+
+        // 영문·숫자·_ 밖은 막는다
+        JsonNode bad = post("candHint", STEWARD, json.createObjectNode().put("candId", cnt).put("target", "oldAbbr").put("oldAbbr", "개수"));
+        assertFalse(bad.path("meta").path("success").asBoolean(true), bad.toString());
+
+        // 비우면 계산 값
+        result(post("candHint", STEWARD, json.createObjectNode().put("candId", cnt).put("target", "oldAbbr").put("oldAbbr", "")));
+        JsonNode back = rowOf(result(post("candSearch", STEWARD, json.createObjectNode())), "개수");
+        assertTrue(back.path("oldAbbr").isNull(), back.toString());
+        assertTrue(!"MANUAL".equals(back.path("abbrHintKind").asText()), back.toString());
+    }
+
+    private static JsonNode rowOf(JsonNode list, String word) {
+        for (JsonNode r : list.path("rows")) {
+            if (word.equals(r.path("word").asText())) {
+                return r;
+            }
+        }
+        throw new AssertionError("no row " + word + " in " + list);
+    }
+
+    @Test
     void C2c_사전_용어_찾기는_용어명_약어_영문명_별칭_동의어에서_대소문자_무시로_찾고_대표_용어_이름을_붙인다() throws Exception {
         jdbc.update("INSERT INTO TB_MDM_TERM (TERM_NAME, SENSE_NO, DEFINITION, ENG_NAME, ENG_ABBR, ALIASES, SYNONYMS, VER)"
                 + " VALUES ('발주', 1, '발주 정의', 'Purchase Order', 'PORD', '[\"구매주문\"]', '[\"PO\"]', 0)");

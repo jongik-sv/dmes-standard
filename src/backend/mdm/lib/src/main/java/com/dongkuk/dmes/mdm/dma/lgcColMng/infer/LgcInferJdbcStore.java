@@ -130,8 +130,10 @@ public class LgcInferJdbcStore implements LgcInferStore {
         Map<Long, Hints> hints = new HashMap<>();
         Set<String> allHints = new LinkedHashSet<>();
         Map<String, Set<String>> owners = LgcCandClues.abbrOwners(pieceDict);
+        Map<Long, String> manualAbbrs = manualAbbrs(words.keySet());
         for (Map.Entry<Long, String> e : words.entrySet()) {
-            Hints h = abbrHints(sources.getOrDefault(e.getKey(), List.of()), e.getValue(), wordAbbr(pieceDict, e.getValue()), owners);
+            Hints h = withManual(abbrHints(sources.getOrDefault(e.getKey(), List.of()), e.getValue(), wordAbbr(pieceDict, e.getValue()), owners),
+                    manualAbbrs.get(e.getKey()));
             hints.put(e.getKey(), h);
             allHints.addAll(h.sure());
         }
@@ -229,6 +231,40 @@ public class LgcInferJdbcStore implements LgcInferStore {
 
     /** 약어 단서 — 자리를 맞춘 것({@code sure}: ALIGNED·MATCHES_TERM)과 자리 불확실한 남은 조각({@code uncertain}: LEFTOVER). */
     record Hints(List<String> sure, List<String> uncertain) {
+    }
+
+    /** 사람이 정한 옛 약어가 있으면 약어 단서 첫째로 두고 자리 불확실 조각은 뺀다(2026-12-22). */
+    static Hints withManual(Hints h, String manual) {
+        if (manual == null || manual.isBlank()) {
+            return h;
+        }
+        List<String> sure = new ArrayList<>();
+        sure.add(manual);
+        h.sure().stream().filter(a -> !a.equalsIgnoreCase(manual)).limit(MAX_HINTS - 1L).forEach(sure::add);
+        return new Hints(sure, List.of());
+    }
+
+    /** 사람이 정한 옛 약어 — 대상 ID → 약어(있는 것만). */
+    private Map<Long, String> manualAbbrs(Collection<Long> candIds) {
+        Map<Long, String> out = new HashMap<>();
+        if (candIds.isEmpty()) {
+            return out;
+        }
+        for (List<Long> chunk : partition(List.copyOf(candIds), 900)) {
+            jdbc.query("SELECT A.CAND_ID, A.OLD_ABBR FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID IN (:ids) AND A.OLD_ABBR IS NOT NULL",
+                    new MapSqlParameterSource("ids", chunk), rs -> {
+                        out.put(rs.getLong(1), rs.getString(2));
+                    });
+        }
+        return out;
+    }
+
+    private static <T> List<List<T>> partition(List<T> all, int size) {
+        List<List<T>> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i += size) {
+            out.add(all.subList(i, Math.min(all.size(), i + size)));
+        }
+        return out;
     }
 
     /**

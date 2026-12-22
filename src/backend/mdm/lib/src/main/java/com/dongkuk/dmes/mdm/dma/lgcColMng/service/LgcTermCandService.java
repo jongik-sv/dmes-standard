@@ -224,9 +224,18 @@ public class LgcTermCandService {
             List<LgcCandClues.Row> cr = clues.getOrDefault(candId, List.of());
             String word = (String) r.get("word");
             List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(cr, word, wordAbbr(word, (Number) r.get("termId"), dict, abbrById), 1, owners);
-            m.put("abbrHint", top.isEmpty() ? null : top.get(0).abbr());
-            m.put("abbrHintRows", top.isEmpty() ? null : top.get(0).rows());
-            m.put("abbrHintKind", top.isEmpty() ? null : top.get(0).kind().name());
+            String manualAbbr = (String) r.get("oldAbbr");
+            m.put("oldAbbr", manualAbbr);
+            if (manualAbbr != null) {
+                // 사람이 정한 옛 약어가 계산 값보다 앞선다(2026-12-22)
+                m.put("abbrHint", manualAbbr);
+                m.put("abbrHintRows", null);
+                m.put("abbrHintKind", "MANUAL");
+            } else {
+                m.put("abbrHint", top.isEmpty() ? null : top.get(0).abbr());
+                m.put("abbrHintRows", top.isEmpty() ? null : top.get(0).rows());
+                m.put("abbrHintKind", top.isEmpty() ? null : top.get(0).kind().name());
+            }
             m.put("wordContext", LgcCandClues.context(cr, (String) r.get("word")));
             m.put("checkCodes", EDITABLE.contains((String) r.get("stat")) ? failedCodes((String) r.get("word"), effective(fix, ai), dict, candAbbrs, candId, peers)
                     : List.of());
@@ -266,6 +275,7 @@ public class LgcTermCandService {
         c.put("inferErr", cand.inferErr());
         c.put("memo", cand.memo());
         c.put("hint", cand.hint());
+        c.put("oldAbbr", store.oldAbbrOf(cand.candId()));
         // 사람이 합치거나 자른 낱말 — 화면 [합치기 취소] 를 켠다(2026-12-22)
         c.put("manual", store.isManual(cand.candId()));
         if (cand.termId() != null) {
@@ -993,6 +1003,15 @@ public class LgcTermCandService {
      */
     public Map<String, Object> candHint(LgcCandRequest request) {
         List<Long> ids = requireIds(request);
+        if ("oldAbbr".equals(request.getTarget())) {
+            String v = oldAbbrOf(request.getOldAbbr());
+            int n = store.saveOldAbbr(ids, v);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("changed", n);
+            out.put("skipped", ids.size() - n);
+            out.put("oldAbbr", v);
+            return out;
+        }
         String hint = LgcInferService.hintOf(request.getHint());
         int n = store.saveHint(ids, hint);
         Map<String, Object> out = new LinkedHashMap<>();
@@ -1000,6 +1019,18 @@ public class LgcTermCandService {
         out.put("skipped", ids.size() - n);
         out.put("hint", hint);
         return out;
+    }
+
+    /** 사람 옛 약어 다듬기 — 앞뒤 빈칸 떼고 대문자, 비면 null. 영문 대문자·숫자·{@code _} 만, 60자까지. */
+    static String oldAbbrOf(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String v = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (v.length() > 60 || !v.matches("[A-Z0-9_]+")) {
+            throw invalid("옛 약어는 영문 대문자·숫자·_ 로 60자까지 입력하세요: " + raw);
+        }
+        return v;
     }
 
     // ── action: termLookup ────────────────────────────────────────────
