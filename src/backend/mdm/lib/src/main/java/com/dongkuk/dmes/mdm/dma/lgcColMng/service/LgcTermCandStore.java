@@ -783,13 +783,14 @@ public class LgcTermCandStore {
         return out;
     }
 
-    /** 대표 대상의 약어 — 등록 끝이면 그 용어 약어, 아니면 확정 값 약어. */
+    /** 등록 끝 대표 대상의 용어 약어(확인함 대표는 확정 약어 지도가 맡는다). 보류·반려·열린 대상이면 null — 대표 약어를 잃는다. */
     private String repCandAbbr(long candId) {
         List<String> r = jdbc.queryForList("""
-                SELECT NVL(T.ENG_ABBR, JSON_VALUE(C.FIX_JSON, '$.engAbbr'))
+                SELECT T.ENG_ABBR
                 FROM   TB_MDM_TERM_CAND C
-                LEFT JOIN TB_MDM_TERM T ON T.TERM_ID = C.TERM_ID
-                WHERE  C.CAND_ID = :id""", new MapSqlParameterSource("id", candId), String.class);
+                JOIN   TB_MDM_TERM T ON T.TERM_ID = C.TERM_ID
+                WHERE  C.CAND_ID = :id
+                AND    C.CAND_STAT = 'REGISTERED'""", new MapSqlParameterSource("id", candId), String.class);
         return r.isEmpty() ? null : blankToNull(r.get(0));
     }
 

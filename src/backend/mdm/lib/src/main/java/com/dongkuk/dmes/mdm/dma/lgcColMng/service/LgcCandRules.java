@@ -896,7 +896,8 @@ public final class LgcCandRules {
                 Long repCand = toLong(v.get("repCandId"));
                 TermEntry t = rep == null ? null : byId.get(rep);
                 Peer pr = rep != null ? null : repPeer(repCand, termName, others);
-                if (rep == null && repCand == null && pr == null && termName != null) {
+                // 대표 대상이 먼저 등록돼 확인함이 아니면 용어명(대표 이름)으로 사전에서 찾는다. 보류·반려된 대표는 사전에 없어 막힌다
+                if (rep == null && pr == null && termName != null) {
                     t = dict.all().stream().filter(e -> termName.equals(e.termName())).findFirst().orElse(null);
                 }
                 boolean ok = t != null || pr != null;

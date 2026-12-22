@@ -817,6 +817,11 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", ann)));
         assertEquals("소둔 (ANN)", view.path("fix").path("repCandName").asText(), view.path("fix").toString());
         assertTrue(view.path("checks").toString().contains("등록 전"), view.path("checks").toString());
+        // 대표를 보류하면 대표 약어를 잃고, 되돌리면 다시 얻는다
+        result(post("candHold", STD_ADMIN, json.createObjectNode().set("candIds", ids(sodun))));
+        assertEquals("***_***_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class));
+        result(post("candRelease", STD_ADMIN, json.createObjectNode().set("candIds", ids(sodun))));
+        assertEquals("ANN_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class));
         // 등록 취소 — 열린 대상으로 돌아간다
         result(post("candAliasCancel", STD_ADMIN, json.createObjectNode().put("candId", ann)));
         assertNotEquals("CONFIRMED", candStat(ann));
@@ -839,12 +844,17 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
                 assertTrue(one.path("message").asText().contains("ANN"), one.toString());
             }
         }
-        // [겹쳐도 등록] — 별칭을 앞에 줘도 대표부터 등록한다
+        // [겹쳐도 등록] — 대표만 먼저 등록해도 별칭의 대표 검사는 통과하고(사전 용어명), 따로 등록된다
         ObjectNode force = json.createObjectNode().put("force", true);
-        force.set("candIds", ids(ann, sodun));
-        r = result(post("candRegister", STD_ADMIN, force));
-        assertEquals(2, r.path("okCount").asInt(), r.toString());
-        assertEquals(sodun, r.path("results").get(0).path("candId").asLong(), r.toString());
+        force.set("candIds", ids(sodun));
+        assertEquals(1, result(post("candRegister", STD_ADMIN, force)).path("okCount").asInt());
+        JsonNode annView = result(post("candView", STEWARD, json.createObjectNode().put("candId", ann)));
+        for (JsonNode c : annView.path("checks")) {
+            assertTrue(c.path("ok").asBoolean(true) || !"REP_TERM".equals(c.path("code").asText()), annView.path("checks").toString());
+        }
+        assertEquals("ANN_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class));
+        r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(ann))));
+        assertEquals(1, r.path("okCount").asInt(), r.toString());
         assertEquals("REGISTERED", candStat(ann));
         String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, termId("소둔"));
         assertTrue(aliases.contains("ANN"), aliases);
