@@ -288,7 +288,13 @@ export interface CandCheck {
 }
 
 export interface CandView {
-  cand: CandRow & { inferredAt?: string | null; model?: string | null; memo?: string | null };
+  cand: CandRow & {
+    inferredAt?: string | null;
+    model?: string | null;
+    memo?: string | null;
+    /** 사람이 합치거나 자른 낱말(MANUAL_YN = 'Y') — [합치기 취소] 대상. */
+    manual?: boolean | null;
+  };
   ai?: CandAiFields | null;
   fix?: CandAiFields | null;
   sources?: CandSource[] | null;

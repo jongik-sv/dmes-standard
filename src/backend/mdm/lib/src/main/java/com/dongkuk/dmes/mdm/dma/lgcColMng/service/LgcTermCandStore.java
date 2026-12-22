@@ -946,6 +946,16 @@ public class LgcTermCandStore {
                 AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""", p);
     }
 
+    /** 사람이 넣은 표시를 뗀다(합치기·자르기 취소) — 이관 분해의 추가 낱말에서 빠진다. 바꾼 대상 수. */
+    public int unmarkManual(long candId) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    A.MANUAL_YN = 'N'
+                     , %s
+                WHERE  A.CAND_ID = :id
+                AND    A.MANUAL_YN = 'Y'""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("id", candId)));
+    }
+
     /** 사람이 넣은 대상인지({@code MANUAL_YN = 'Y'}). 없는 대상이면 false. */
     public boolean isManual(long candId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID = :id AND A.MANUAL_YN = 'Y'",

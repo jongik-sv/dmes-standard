@@ -180,6 +180,8 @@ export interface CandDetailPerms {
   release: boolean;
   /** 용어 대상 삭제(`candDelete`, 표준 관리자). */
   del: boolean;
+  /** 합치기 취소(`wordCut` undo — 낱말 합치기와 같은 권한). */
+  uncut: boolean;
 }
 
 export interface CandDetailProps {
@@ -207,6 +209,8 @@ export interface CandDetailProps {
   onSplit: () => void;
   /** [낱말 바꾸기] — 잘못 자른 낱말을 바른 낱말로 바꾸는 창을 연다. */
   onRename: () => void;
+  /** [합치기 취소] — 사람이 합치거나 자른 낱말을 빼고 다시 분해한다(확인 창은 탭이 띄운다). */
+  onUncut: () => void;
 }
 
 /** 참고 사전 KURE 행(참고만) — 단어·영문명·약어·점수. */
@@ -239,6 +243,7 @@ export const CandDetail = memo(function CandDetail({
   onHintReinfer,
   onSplit,
   onRename,
+  onUncut,
 }: CandDetailProps) {
   const cand = view?.cand ?? null;
   const ai = view?.ai ?? null;
@@ -460,6 +465,17 @@ export const CandDetail = memo(function CandDetail({
             <Button disabled={locked || !splittable || !perms.rename} onClick={onRename}>
               낱말 바꾸기
             </Button>
+            {cand?.manual ? (
+              <Button
+                aiPress="confirm"
+                disabled={locked || !splittable || !perms.uncut}
+                title="낱말 합치기·낱말로 자르기로 만든 낱말을 빼고 걸린 설명을 다시 분해합니다."
+                onClick={settle(onUncut)}
+                data-testid="lgc-cand-uncut"
+              >
+                합치기 취소
+              </Button>
+            ) : null}
             <Button
               aiPress="confirm"
               disabled={!view || busy || !perms.del || !canDeleteCand(stat, cand?.srcRowCnt)}

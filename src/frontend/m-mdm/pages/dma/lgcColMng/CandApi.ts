@@ -102,6 +102,12 @@ export function candRename(candId: number, newWords: string[]): Promise<RenameRe
 }
 
 /** 낱말로 자르기(B-113) — 모든 다듬은 설명에서 낱말을 잘라 낸다. dryRun 이면 행 수·설명 미리 보기만. */
+/** 합치기·자르기 취소 — 사람이 넣은 낱말을 빼고 걸린 행을 다시 분해한다(`wordCut` + `undo`). */
+export async function wordUncut(word: string): Promise<{ word: string; resplit: number; removed?: boolean }> {
+  const res = await call<{ word?: string; resplit?: number; removed?: boolean }>("wordCut", { word, undo: true });
+  return { word: res.word ?? word, resplit: res.resplit ?? 0, removed: res.removed ?? false };
+}
+
 export async function wordCut(word: string, dryRun: boolean): Promise<WordCutResult> {
   const res = await call<Partial<WordCutResult>>("wordCut", dryRun ? { word, dryRun: true } : { word });
   return {

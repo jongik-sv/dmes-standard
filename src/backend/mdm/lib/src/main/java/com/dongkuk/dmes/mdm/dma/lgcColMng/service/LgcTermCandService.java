@@ -266,6 +266,8 @@ public class LgcTermCandService {
         c.put("inferErr", cand.inferErr());
         c.put("memo", cand.memo());
         c.put("hint", cand.hint());
+        // 사람이 합치거나 자른 낱말 — 화면 [합치기 취소] 를 켠다(2026-12-22)
+        c.put("manual", store.isManual(cand.candId()));
         if (cand.termId() != null) {
             termRepository.findById(cand.termId()).ifPresent(t -> {
                 c.put("termName", t.getTermName());
@@ -625,6 +627,9 @@ public class LgcTermCandService {
             throw invalid("낱말은 " + LgcCandRules.WORD_MAX + "자까지입니다: " + word);
         }
         boolean dry = Boolean.TRUE.equals(req.getDryRun());
+        if (Boolean.TRUE.equals(req.getUndo())) {
+            return wordUncut(word, dry);
+        }
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
         boolean term = !dict.candidates(word).isEmpty() || (word.matches("[A-Za-z]+") && dict.byLatinWord(word) != null);
         java.util.Optional<LgcTermCandStore.Cand> existing = term ? java.util.Optional.empty() : store.findByWord(word);
@@ -683,6 +688,65 @@ public class LgcTermCandService {
         out.put("created", created);
         out.put("resplit", r.rows());
         out.put("newCands", r.newCands());
+        return out;
+    }
+
+    /**
+     * 합치기·자르기 취소(2026-12-22, {@code wordCut} + {@code undo}) — 사람이 넣은 낱말 대상({@code MANUAL_YN = 'Y'}, 낱말 합치기·낱말로 자르기·
+     * 낱말 바꾸기가 만든 말)의 표시를 떼고, 그 낱말이 든 행과 걸린 행을 다시 분해한다. 「상하차」 를 풀면 다시 「상」 + 「하차」 로 자른다.
+     * 걸린 행이 없어진 대상은 지운다. 등록 끝·나눔·반려 대상, 사람이 넣지 않은 대상은 막는다(MDM021). {@code dryRun} 이면 미리 보기만.
+     */
+    private Map<String, Object> wordUncut(String word, boolean dry) {
+        LgcTermCandStore.Cand cand = store.findByWord(word)
+                .orElseThrow(() -> invalid("「" + word + "」 는 용어 대상이 아닙니다"));
+        if (!store.isManual(cand.candId())) {
+            throw invalid("「" + word + "」 는 합치거나 자른 낱말이 아닙니다(설명 분해가 모은 낱말)");
+        }
+        if (!EDITABLE.contains(cand.stat())) {
+            throw invalid("「" + word + "」 는 " + cand.stat() + " 상태인 용어 대상입니다. 먼저 되돌리세요");
+        }
+        TermDictionary dict = TermDictionaryLoader.load(termRepository);
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> current = collector.manualWords();
+        Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> next = new LinkedHashMap<>(current);
+        next.keySet().removeIf(k -> k.equalsIgnoreCase(word));
+        var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict);
+        List<String> drop = store.rejectedWords();
+        Map<String, List<String>> splits = store.splitRules();
+        List<Map<String, Object>> sample = new ArrayList<>();
+        for (String cmt : store.wordCutSample(word, WORD_CUT_SAMPLE)) {
+            LgcSplitResult before = LgcColMngService.compose(composer, cmt, null, drop, splits, current);
+            LgcSplitResult after = LgcColMngService.compose(composer, cmt, null, drop, splits, next);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("cleanCmt", cmt);
+            m.put("before", surfacesOf(before));
+            m.put("after", surfacesOf(after));
+            m.put("afterPhys", after.phys());
+            sample.add(m);
+        }
+        java.util.LinkedHashSet<Long> rows = new java.util.LinkedHashSet<>(store.wordCutRowIds(word));
+        rows.addAll(store.linkedRowIds(List.of(cand.candId())));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("word", word);
+        out.put("undo", true);
+        out.put("candId", cand.candId());
+        out.put("stat", cand.stat());
+        out.put("rows", rows.size());
+        out.put("sample", sample);
+        if (dry) {
+            out.put("resplit", 0);
+            return out;
+        }
+        store.unmarkManual(cand.candId());
+        LgcCandCollector.Resplit r = rows.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0) : collector.resplit(new ArrayList<>(rows));
+        int orphans = collector.deleteOrphans();
+        boolean removed = store.find(cand.candId()).isPresent() && store.activeLinkCount(cand.candId()) == 0
+                && store.deleteCand(cand.candId()) > 0;
+        log.info("[lgcColMng] wordUncut — word={} cand={} rows={} resplit={} newCands={} removed={}", word, cand.candId(), rows.size(),
+                r.rows(), r.newCands(), removed);
+        out.put("resplit", r.rows());
+        out.put("newCands", r.newCands());
+        out.put("orphansRemoved", orphans);
+        out.put("removed", removed || store.find(cand.candId()).isEmpty());
         return out;
     }
 

@@ -993,6 +993,38 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void C15c_합치기_취소는_사람이_합친_낱말을_빼고_다시_분해한다() throws Exception {
+        insertTerm("요청", "REQ");
+        insertTerm("일", "DY");
+        load(row("A", "TB_A", "REQ_DY", "요청일"), row("A", "TB_A", "REQ_NO", "요청 번호"));
+        assertEquals("SPLIT", statOf("REQ_DY"));
+        // 잘못 합침 — 「요청일」 이 사람이 넣은 대상이 되어 행이 용어 대기로
+        result(post("wordCut", STEWARD, json.createObjectNode().put("word", "요청일")));
+        long merged = candIdOf("요청일");
+        assertEquals("TERM_WAIT", statOf("REQ_DY"));
+        JsonNode view = result(post("candView", STEWARD, json.createObjectNode().put("candId", merged)));
+        assertTrue(view.path("cand").path("manual").asBoolean(false), view.path("cand").toString());
+
+        // 미리 보기 — 쓰지 않는다
+        JsonNode dry = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "요청일").put("undo", true).put("dryRun", true)));
+        assertEquals(1, dry.path("rows").asInt(), dry.toString());
+        assertEquals("[\"요청\",\"일\"]", dry.path("sample").get(0).path("after").toString());
+        assertEquals("TERM_WAIT", statOf("REQ_DY"));
+
+        // 취소 — 대상이 없어지고 행은 다시 요청 + 일
+        JsonNode r = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "요청일").put("undo", true)));
+        assertEquals(1, r.path("resplit").asInt(), r.toString());
+        assertTrue(r.path("removed").asBoolean(false), r.toString());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '요청일'", Integer.class));
+        assertEquals("SPLIT", statOf("REQ_DY"));
+        assertEquals("REQ_DY", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'REQ_DY'", String.class));
+
+        // 사람이 넣지 않은 낱말·없는 낱말은 MDM021
+        assertFalse(post("wordCut", STEWARD, json.createObjectNode().put("word", "요청일").put("undo", true)).path("meta").path("success")
+                .asBoolean(true));
+    }
+
+    @Test
     void C15b_사전_용어로_자르기는_대상을_만들지_않고_낱말이_든_행만_다시_분해한다() throws Exception {
         load(row("A", "TB_A", "SHIP_QTY", "출고수량"), row("A", "TB_A", "COIL_X", "코일 기타"));
         JsonNode dry = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "출고").put("dryRun", true)));

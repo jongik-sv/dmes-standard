@@ -32,6 +32,7 @@ import {
   candAliasToCand,
   candCollect,
   candDelete,
+  wordUncut,
   candHint,
   candHold,
   candRegister,
@@ -798,6 +799,29 @@ export const CandTab = memo(
       });
     }, [afterDelete, candId, confirm, fail, run, word]);
 
+    /** [합치기 취소] — 사람이 합치거나 자른 낱말을 빼고 걸린 행을 다시 분해한다. 대상이 없어지면 상세를 비운다. */
+    const onUncut = useCallback(async () => {
+      if (candId == null) return;
+      const n = cand?.srcRowCnt ?? 0;
+      if (!(await confirm(`「${word}」 합치기를 취소합니다. 걸린 ${n.toLocaleString()}행을 다시 분해합니다(「${word}」 대신 앞뒤 낱말로 자릅니다).`))) return;
+      void run("uncut", async () => {
+        try {
+          const r = await wordUncut(word);
+          if (!aliveRef.current) return;
+          if (r.removed && selectedRef.current === candId) {
+            viewSeq.current += 1;
+            selectedRef.current = null;
+            setSelectedId(null);
+            setView(null);
+          }
+          showMessage({ message: `「${r.word}」 합치기를 취소했습니다. ${r.resplit.toLocaleString()}행을 다시 잘랐습니다.`, alertType: "success", toast: true });
+          await refreshRef.current();
+        } catch (e) {
+          fail(e);
+        }
+      });
+    }, [cand?.srcRowCnt, candId, confirm, fail, run, showMessage, word]);
+
     /** [선택 삭제 n] — 체크한 대상을 서버에 보내고, 지울 수 없는 대상은 서버가 까닭과 함께 건너뛴다. */
     const deleteChecked = useCallback(async () => {
       if (checked.length === 0) return;
@@ -858,6 +882,7 @@ export const CandTab = memo(
         reject: can.reject,
         release: can.release,
         del: can.del,
+        uncut: can.wordCut,
       }),
       [can.chunkSplit, can.del, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
     );
@@ -1201,6 +1226,7 @@ export const CandTab = memo(
               onHintReinfer={onHintReinfer}
               onSplit={() => setSplitOpen(true)}
               onRename={() => setRenameOpen(true)}
+              onUncut={() => void onUncut()}
             />
           </ContentPanel>
         </ContentBody>

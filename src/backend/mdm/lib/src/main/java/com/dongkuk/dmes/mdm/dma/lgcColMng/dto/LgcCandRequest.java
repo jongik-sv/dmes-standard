@@ -52,6 +52,13 @@ public class LgcCandRequest {
     public String getHint() { return hint; }
     public List<String> getParts() { return parts; }
     public Boolean getDryRun() { return dryRun; }
+
+    /** wordCut — 합치기·자르기 취소(사람이 넣은 낱말을 빼고 다시 분해, 2026-12-22). */
+    private Boolean undo;
+
+    public Boolean getUndo() { return undo; }
+
+    public void setUndo(Boolean undo) { this.undo = undo; }
     public List<String> getNewWords() { return newWords; }
     public String getWord() { return word; }
 

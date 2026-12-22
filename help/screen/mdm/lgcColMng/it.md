@@ -428,6 +428,14 @@ flowchart TD
 - 두 동작 모두 확인 저장 권한이라 담당자도 부릅니다(서버 역할 검사 없음). 기존 컬럼 행을 다시 분해합니다.
 - 덩어리 조각 자르기는 배포 뒤 [용어 대조 실행]으로 `split` `restart` 를 한 번 돌려야 이미 분해한 행에 반영됩니다.
 
+### 합치기 취소
+
+- `wordCut {word, undo: true, dryRun}`(`LgcTermCandService.wordUncut`, 2026-12-22). 권한은 `wordCut` 과 같습니다(확인 저장, 담당자도).
+- 대상이 없거나 `MANUAL_YN = 'N'`(분해가 모은 낱말)이면 `MDM021`. 상태가 `EDITABLE`(유추 전·유추됨·확인함·보류) 밖이면 `MDM021`.
+- 미리 보기는 `collector.manualWords()` 에서 낱말을 뺀 분해를 `sample.after` 로 보입니다.
+- 실행: `unmarkManual` → 낱말이 든 행(`wordCutRowIds`) + 걸린 행(`linkedRowIds`) 다시 분해 → `deleteOrphans` → 걸린 행이 없으면 `deleteCand`. 결과 `resplit`·`newCands`·`orphansRemoved`·`removed`.
+- `candView.cand.manual` 이 true 일 때만 화면에 [합치기 취소]가 보입니다.
+
 ### 낱말 바꾸기 값 옮기기
 
 2026-12-22 부터 `candRename` 이 옛 대상 값을 새 낱말 대상으로 옮깁니다(「용자」 → 사용자).
