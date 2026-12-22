@@ -27,6 +27,8 @@ public class MdmLlmProperties {
     private int maxTokens = 8192;
     /** 한 번 호출에 넣는 낱말 수. */
     private int batchSize = 5;
+    /** 동시에 부르는 묶음 수(용어 대상 유추). 1 이면 하나씩. */
+    private int concurrency = 1;
     /** 생각 끔 칸을 보낼지 — 이 칸을 모르는 서버면 false. */
     private boolean thinkingParam = true;
     /** 생각 칸 모양 — {@code chat-template}(vLLM 식) 또는 {@code glm}. */
@@ -79,6 +81,7 @@ public class MdmLlmProperties {
     public int getTimeoutSec() { return timeoutSec; }
     public int getMaxTokens() { return maxTokens; }
     public int getBatchSize() { return batchSize; }
+    public int getConcurrency() { return concurrency; }
     public boolean isThinkingParam() { return thinkingParam; }
     public String getThinkingStyle() { return thinkingStyle; }
     public String getModelChoices() { return modelChoices; }
@@ -91,6 +94,7 @@ public class MdmLlmProperties {
     public void setTimeoutSec(int v) { this.timeoutSec = v; }
     public void setMaxTokens(int v) { this.maxTokens = v; }
     public void setBatchSize(int v) { this.batchSize = v; }
+    public void setConcurrency(int v) { this.concurrency = v; }
     public void setThinkingParam(boolean v) { this.thinkingParam = v; }
     public void setThinkingStyle(String v) { this.thinkingStyle = v == null || v.isBlank() ? "chat-template" : v.trim(); }
     public void setModelChoices(String v) { this.modelChoices = v == null ? "" : v.trim(); }
@@ -100,7 +104,7 @@ public class MdmLlmProperties {
     public String toString() {
         return "MdmLlmProperties{enabled=" + enabled + ", baseUrl=" + baseUrl + ", model=" + model
                 + ", apiKey=" + (apiKey.isEmpty() ? "(없음)" : "(설정됨)") + ", timeoutSec=" + timeoutSec
-                + ", maxTokens=" + maxTokens + ", batchSize=" + batchSize + ", thinkingParam=" + thinkingParam
+                + ", maxTokens=" + maxTokens + ", batchSize=" + batchSize + ", concurrency=" + concurrency + ", thinkingParam=" + thinkingParam
                 + ", thinkingStyle=" + thinkingStyle + ", modelChoices=" + modelChoices + ", profiles=" + profiles + "}";
     }
 }

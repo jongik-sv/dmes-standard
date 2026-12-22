@@ -319,6 +319,7 @@ flowchart TD
 |---|---|---|
 | `enabled` · `base-url` · `model` · `api-key` | `MDM_LLM_ENABLED` · `MDM_LLM_BASE_URL` · `MDM_LLM_MODEL` · `MDM_LLM_API_KEY` | 기본 모델. 없으면 `AI_PANEL_*` 값을 사용 |
 | `timeout-sec` · `max-tokens` · `batch-size` | `MDM_LLM_TIMEOUT_SEC` · `MDM_LLM_MAX_TOKENS` · `MDM_LLM_BATCH_SIZE` | 모든 모델에 같이 적용 |
+| `concurrency` | `MDM_LLM_CONCURRENCY` | 동시에 호출하는 묶음 수. 기본 1, 최대 20. 호출 제한·과부하(HTTP 429·503·529)는 3초·10초·30초 뒤 다시 호출하고, 그래도 안 되면 실패로 기록합니다(`LgcInferService` `complete`) |
 | `thinking-param` · `thinking-style` | `MDM_LLM_THINKING_PARAM` · `MDM_LLM_THINKING_STYLE` | 생각 끔 칸. 없으면 `AI_PANEL_*` |
 | `model-choices` | `MDM_LLM_MODEL_CHOICES` | 화면에서 고를 다른 모델 이름, 쉼표 목록. 기본 모델과 같은 주소·키로 호출 |
 | `profiles[n].id` · `label` · `base-url` · `model` · `api-key` · `thinking-param` · `thinking-style` | `MDM_LLM_PROFILES_0_ID` · `MDM_LLM_PROFILES_0_LABEL` · `MDM_LLM_PROFILES_0_BASE_URL` · `MDM_LLM_PROFILES_0_MODEL` · `MDM_LLM_PROFILES_0_API_KEY` · `MDM_LLM_PROFILES_0_THINKING_PARAM` · `MDM_LLM_PROFILES_0_THINKING_STYLE` | 다른 주소의 모델(예: 사내 모델). 두 번째는 `_1_`. 생각 칸이 비면 기본 값 |

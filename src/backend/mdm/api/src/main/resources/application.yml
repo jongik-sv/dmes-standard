@@ -101,6 +101,7 @@ mdm:
     timeout-sec: ${MDM_LLM_TIMEOUT_SEC:120}             # 읽기 시간 제한(초). AI 채팅창 값은 읽지 않는다(설계 §9.1)
     max-tokens: ${MDM_LLM_MAX_TOKENS:8192}
     batch-size: ${MDM_LLM_BATCH_SIZE:5}                 # 한 번 호출에 넣는 낱말 수
+    concurrency: ${MDM_LLM_CONCURRENCY:1}               # 동시에 부르는 묶음 수(1-20, 용어 대상 유추). 모델 서버가 견디는 만큼만 올린다
     thinking-param: ${MDM_LLM_THINKING_PARAM:${AI_PANEL_THINKING_PARAM:true}}   # 생각 끔 칸을 보낼지 — 모르는 서버면 false
     thinking-style: ${MDM_LLM_THINKING_STYLE:${AI_PANEL_THINKING_STYLE:chat-template}}
     model-choices: ${MDM_LLM_MODEL_CHOICES:}           # 기본과 같은 주소·키로 고를 다른 모델, 쉼표 목록(용어 대상 유추 화면에서 고름)

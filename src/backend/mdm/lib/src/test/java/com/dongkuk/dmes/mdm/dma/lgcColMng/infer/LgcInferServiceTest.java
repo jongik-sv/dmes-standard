@@ -549,6 +549,68 @@ class LgcInferServiceTest {
         return JSON.readTree(userText.substring(a, userText.lastIndexOf(LgcInferPrompt.DATA_CLOSE)));
     }
 
+    @Test
+    void 묶음을_concurrency_개까지_동시에_부르고_모두_끝나야_쉬는_중이_된다() throws Exception {
+        for (long id = 1; id <= 7; id++) {
+            store.add(id, "w" + id, "NEW");
+        }
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch three = new CountDownLatch(3);
+        java.util.concurrent.atomic.AtomicInteger now = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger max = new java.util.concurrent.atomic.AtomicInteger();
+        service = concurrent(llm(words -> {
+            max.accumulateAndGet(now.incrementAndGet(), Math::max);
+            three.countDown();
+            await(release);
+            now.decrementAndGet();
+            return answer(words);
+        }, 1), 3);
+
+        service.start(new LgcInferStartRequest(null, true));
+        assertTrue(three.await(5, TimeUnit.SECONDS), "세 묶음이 동시에 불려야 한다");
+        Map<String, Object> st = service.status();
+        assertEquals(3, st.get("activeBatches"));
+        assertEquals(7, st.get("left"));
+        assertTrue(String.valueOf(st.get("current")).endsWith(" 외 2묶음"), String.valueOf(st.get("current")));
+        release.countDown();
+        awaitIdle();
+
+        assertEquals(3, max.get());
+        assertEquals(7, service.status().get("done"));
+        assertEquals(0, service.status().get("activeBatches"));
+        for (long id = 1; id <= 7; id++) {
+            assertEquals("INFERRED", store.stat(id));
+        }
+    }
+
+    @Test
+    void 호출_제한은_쉬고_다시_부르고_다른_오류는_바로_실패로_남긴다() {
+        store.add(1, "제한", "NEW");
+        store.add(2, "계속제한", "NEW");
+        store.add(3, "인증", "NEW");
+        Map<String, Integer> calls = new java.util.concurrent.ConcurrentHashMap<>();
+        service = concurrent(llm(words -> {
+            int n = calls.merge(words.get(0), 1, Integer::sum);
+            if (words.contains("인증")) {
+                throw new com.dongkuk.dmes.mcm.widget.chat.llm.LlmException("openai HTTP 401");
+            }
+            if (words.contains("계속제한") || n < 3) {
+                throw new com.dongkuk.dmes.mcm.widget.chat.llm.LlmException("openai HTTP 429");
+            }
+            return answer(words);
+        }, 1), 2);
+
+        service.start(new LgcInferStartRequest(null, true));
+        awaitIdle();
+
+        assertEquals("INFERRED", store.stat(1));
+        assertEquals(3, calls.get("제한"));
+        assertEquals("LLM 호출 실패: openai HTTP 429", store.err(2));
+        assertEquals(3, calls.get("계속제한"), "처음 + 다시 2회");
+        assertEquals("LLM 호출 실패: openai HTTP 401", store.err(3));
+        assertEquals(1, calls.get("인증"));
+    }
+
     // ── 도구 ─────────────────────────────────────────────────────
 
     private LgcInferService service(MdmLlm llm, boolean admin) {
@@ -569,6 +631,23 @@ class LgcInferServiceTest {
         });
         return new LgcInferService(llm, models, store, new RecordingTm(events), guard,
                 () -> new AuditStamp("u1", "svc", "pgm", Instant.now()), Clock.system(MdmClockConfig.KST), executor);
+    }
+
+    private LgcInferService concurrent(MdmLlm llm, int n) {
+        MdmStdAdminGuard guard = new MdmStdAdminGuard(new MdmCurrentUser() {
+            @Override
+            public String userId() {
+                return "u1";
+            }
+
+            @Override
+            public Set<String> roleIds() {
+                return Set.of(MdmRoles.STD_ADMIN);
+            }
+        });
+        return new LgcInferService(llm, null, store, new RecordingTm(events), guard,
+                () -> new AuditStamp("u1", "svc", "pgm", Instant.now()), Clock.system(MdmClockConfig.KST), Executors.newFixedThreadPool(n), n,
+                new long[] {1, 1});
     }
 
     /** 모델 이름을 남기는 가짜 LLM — 부를 때마다 「모델:낱말,낱말」 을 calls 에 넣는다. */

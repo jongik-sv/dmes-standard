@@ -5,6 +5,7 @@ import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
 import com.dongkuk.dmes.mdm.common.llm.MdmLlm;
 import com.dongkuk.dmes.mdm.common.llm.MdmLlmModels;
+import com.dongkuk.dmes.mdm.common.llm.MdmLlmProperties;
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
 import com.dongkuk.dmes.mdm.common.support.MdmClockConfig;
 import com.dongkuk.dmes.mdm.common.support.MdmErrors;
@@ -44,16 +45,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 용어 대상 내용 유추(LLM) 실행기 — 설계 2026-12-21-legacy-column-migration §9.2.
  *
- * <p>OASIS 동작({@link #start}·{@link #status}·{@link #stop})은 바로 끝난다. LLM 호출은 이 서비스가 가진 단일 스레드 실행기에서 돈다 — mdm 은
+ * <p>OASIS 동작({@link #start}·{@link #status}·{@link #stop})은 바로 끝난다. LLM 호출은 이 서비스가 가진 실행기에서 돈다 — mdm 은
  * OASIS 동작마다 트랜잭션을 열고 연결을 잡으므로, 동작 안에서 LLM 을 기다리면 그동안 연결 1개를 쥔다.
  *
  * <ul>
  *   <li>낱말 {@code batch-size} 개씩: 짧은 읽기 트랜잭션(입력 모으기) → 연결 놓음 → LLM 호출 → 짧은 쓰기 트랜잭션({@code AI_JSON}, 유추 전 →
  *       유추됨, {@code INFER_ERR} 비움). LLM 을 기다리는 동안 트랜잭션·연결이 없다.</li>
+ *   <li>묶음은 {@code concurrency} 개까지 동시에 부른다(2026-12-22, 기본 1). 호출 제한·과부하(HTTP 429·503·529)는 잠시 쉬고 다시 부른다
+ *       ({@link #RETRY_WAIT_MS}).</li>
  *   <li>실패는 낱말 단위로 남긴다: 묶음 호출이 시간 초과·연결 실패·답 잘림·JSON 깨짐이면 그 묶음 낱말마다 {@code INFER_ERR}, 답에 빠진 낱말은 그
  *       낱말만 {@code INFER_ERR}. 상태는 유추 전 그대로 두고 다음 묶음으로 넘어간다. 항목 칸 검사 실패는 그 칸만 비우고 {@code checks} 에 남긴다.</li>
  *   <li>작업은 하나만 돈다. 도는 중에 다시 시작하면 같은 작업 뒤에 붙는다(이미 줄에 있는 대상은 다시 넣지 않는다). 멈춤은 남은 줄을 비운다 —
- *       지금 부르는 묶음은 끝까지 간다.</li>
+ *       지금 부르는 묶음들은 끝까지 간다.</li>
  *   <li>진행은 메모리에만 둔다. 서버를 다시 켜면 작업은 사라지고 남은 낱말은 유추 전이라 다시 시작하면 된다.</li>
  *   <li>감사 칸은 시작한 사람 값이다 — 실행기 스레드에는 요청 문맥이 없어 시작 때 잡아 둔다.</li>
  *   <li>모델 고르기(2026-12-21): 줄의 대상마다 시작 때 고른 모델 ID 를 같이 둔다. 묶음은 같은 모델의 잇단 대상만 모은다(한 묶음에 두 모델을
@@ -71,6 +74,11 @@ public class LgcInferService {
     static final int ERR_MAX = 1000;
     /** {@code HINT} 칸 길이({@code VARCHAR2(1000 CHAR)}). */
     public static final int HINT_MAX = 1000;
+    /** 동시에 부르는 묶음 수 상한. */
+    static final int MAX_CONCURRENCY = 20;
+    /** 호출 제한·과부하 때 다시 부르기 전 쉬는 시간 — 다 쓰면 실패로 남긴다. */
+    static final long[] RETRY_WAIT_MS = {3_000, 10_000, 30_000};
+    private static final java.util.regex.Pattern RETRYABLE = java.util.regex.Pattern.compile("HTTP (429|503|529)\\b");
     static final String ERR_MISSING = "답에 이 낱말이 없습니다";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final DateTimeFormatter AT = DateTimeFormatter.ofPattern(MdmTemporalBinder.TEXT_PATTERN);
@@ -86,35 +94,47 @@ public class LgcInferService {
     private final MdmNativeAuditSupport audit;
     private final Clock clock;
     private final ExecutorService executor;
+    /** 동시에 부르는 묶음 수. */
+    private final int concurrency;
+    private final long[] retryWaitMs;
 
     private final Object lock = new Object();
     /** 기다리는 대상(순서대로). */
     private final Deque<Item> queue = new ArrayDeque<>();
     /** 줄에 있거나 지금 처리 중인 대상 — 같은 대상을 두 번 넣지 않는다. */
     private final Set<Long> pending = new HashSet<>();
-    private boolean running;
+    /** 도는 작업자 수 — 0 이면 쉬는 중. */
+    private int workers;
     private String jobId;
     private long jobSeq;
     private int done;
     private int failed;
     private int skipped;
     private int inFlight;
-    private String current;
-    /** 지금 부르는 묶음의 모델 ID — 없으면 null. */
-    private String currentModelId;
+    /** 작업자마다 지금 부르는 묶음(시작 순서대로). */
+    private final Map<Thread, Active> active = new LinkedHashMap<>();
 
     /** 줄의 대상 하나 — 시작한 사람의 감사 값과 고른 모델 ID 를 함께 둔다. */
     record Item(long candId, AuditStamp stamp, String modelId) {
     }
 
+    /** 지금 부르는 묶음 — 모델 ID 와 낱말 글(입력을 읽기 전이면 null). */
+    private record Active(String modelId, String words) {
+    }
+
     @Autowired
     public LgcInferService(MdmLlm llm, MdmLlmModels models, LgcInferStore store, PlatformTransactionManager transactionManager,
-                           MdmStdAdminGuard guard, MdmNativeAuditSupport audit, Clock clock) {
-        this(llm, models, store, transactionManager, guard, audit, clock, Executors.newSingleThreadExecutor(r -> {
+                           MdmStdAdminGuard guard, MdmNativeAuditSupport audit, Clock clock,
+                           MdmLlmProperties props) {
+        this(llm, models, store, transactionManager, guard, audit, clock, Executors.newFixedThreadPool(limit(props.getConcurrency()), r -> {
             Thread t = new Thread(r, "mdm-lgc-infer");
             t.setDaemon(true);
             return t;
-        }));
+        }), props.getConcurrency(), RETRY_WAIT_MS);
+    }
+
+    private static int limit(int concurrency) {
+        return Math.max(1, Math.min(MAX_CONCURRENCY, concurrency));
     }
 
     /** 모델 하나({@code llm})만 고를 수 있는 실행기(시험용). */
@@ -125,6 +145,12 @@ public class LgcInferService {
 
     LgcInferService(MdmLlm llm, MdmLlmModels models, LgcInferStore store, PlatformTransactionManager transactionManager,
                     MdmStdAdminGuard guard, MdmNativeAuditSupport audit, Clock clock, ExecutorService executor) {
+        this(llm, models, store, transactionManager, guard, audit, clock, executor, 1, RETRY_WAIT_MS);
+    }
+
+    LgcInferService(MdmLlm llm, MdmLlmModels models, LgcInferStore store, PlatformTransactionManager transactionManager,
+                    MdmStdAdminGuard guard, MdmNativeAuditSupport audit, Clock clock, ExecutorService executor, int concurrency,
+                    long[] retryWaitMs) {
         this.llm = llm;
         this.models = models == null ? MdmLlmModels.single(llm) : models;
         this.store = store;
@@ -137,6 +163,8 @@ public class LgcInferService {
         this.audit = audit;
         this.clock = clock;
         this.executor = executor;
+        this.concurrency = limit(concurrency);
+        this.retryWaitMs = retryWaitMs;
     }
 
     /**
@@ -177,7 +205,7 @@ public class LgcInferService {
         Map<String, Object> out = new LinkedHashMap<>();
         synchronized (lock) {
             List<Long> fresh = ids.stream().filter(id -> !pending.contains(id)).toList();
-            if (!running && !fresh.isEmpty()) {
+            if (workers == 0 && !fresh.isEmpty()) {
                 jobId = "INF" + (++jobSeq) + "-" + Long.toString(clock.millis(), 36).toUpperCase();
                 done = 0;
                 failed = 0;
@@ -187,15 +215,21 @@ public class LgcInferService {
                 pending.add(id);
                 queue.addLast(new Item(id, stamp, modelId));
             }
-            if (!running && !queue.isEmpty()) {
-                running = true;
+            // 남은 줄에 필요한 만큼만 작업자를 더한다(도는 작업자 + 새 작업자 ≤ concurrency)
+            int size = llm.batchSize();
+            int want = Math.min(concurrency - workers, (queue.size() + size - 1) / size);
+            for (int i = 0; i < want; i++) {
+                workers++;
                 try {
                     executor.execute(this::drain);
                 } catch (RejectedExecutionException e) {
-                    running = false;
-                    queue.clear();
-                    pending.clear();
-                    throw MdmErrors.invalid("유추 실행기가 닫혀 있습니다");
+                    workers--;
+                    if (workers == 0) {
+                        queue.clear();
+                        pending.clear();
+                        throw MdmErrors.invalid("유추 실행기가 닫혀 있습니다");
+                    }
+                    break;
                 }
             }
             out.put("jobId", jobId);
@@ -227,20 +261,22 @@ public class LgcInferService {
             choices.add(m);
         }
         synchronized (lock) {
-            String shownId = currentModelId != null ? currentModelId : models.defaultId();
+            Active first = active.isEmpty() ? null : active.values().iterator().next();
+            String shownId = first != null ? first.modelId() : models.defaultId();
             MdmLlmModels.Choice shown = shownId == null ? null : models.choice(shownId);
             out.put("enabled", models.enabled());
             out.put("model", shown == null ? null : shown.model());
             out.put("modelId", shownId);
             out.put("defaultModel", models.defaultId());
             out.put("models", choices);
-            out.put("running", running);
+            out.put("running", workers > 0);
             out.put("jobId", jobId);
             out.put("done", done);
             out.put("left", queue.size() + inFlight);
             out.put("failed", failed);
             out.put("skipped", skipped);
-            out.put("current", current);
+            out.put("current", currentText());
+            out.put("activeBatches", active.size());
         }
         return out;
     }
@@ -286,29 +322,19 @@ public class LgcInferService {
 
     // ── 실행기 ─────────────────────────────────────────────────────
 
+    /** 작업자 하나 — 줄이 빌 때까지 묶음을 하나씩 꺼내 처리한다. 여럿이 같은 줄을 나눠 쓴다. */
     private void drain() {
+        List<Item> batch = List.of();
         try {
             while (true) {
-                List<Item> batch = new ArrayList<>();
                 synchronized (lock) {
-                    // 같은 모델의 잇단 대상만 한 묶음 — 모델이 바뀌면 다음 묶음으로 넘긴다
-                    Item first = queue.peekFirst();
-                    if (first != null) {
-                        MdmLlm firstLlm = models.get(first.modelId());
-                        int size = firstLlm != null ? firstLlm.batchSize() : llm.batchSize();
-                        while (batch.size() < size && !queue.isEmpty() && Objects.equals(queue.peekFirst().modelId(), first.modelId())) {
-                            batch.add(queue.pollFirst());
-                        }
-                    }
+                    batch = nextBatch();
                     if (batch.isEmpty()) {
-                        running = false;
-                        current = null;
-                        currentModelId = null;
-                        inFlight = 0;
+                        workers--;
                         return;
                     }
-                    inFlight = batch.size();
-                    currentModelId = first.modelId();
+                    inFlight += batch.size();
+                    active.put(Thread.currentThread(), new Active(batch.get(0).modelId(), null));
                 }
                 Counts c;
                 try {
@@ -321,24 +347,69 @@ public class LgcInferService {
                     done += c.done();
                     failed += c.failed();
                     skipped += c.skipped();
-                    inFlight = 0;
-                    current = null;
-                    currentModelId = null;
-                    batch.forEach(i -> pending.remove(i.candId()));
+                    release(batch);
+                    batch = List.of();
                 }
             }
         } catch (Throwable t) {
             synchronized (lock) {
-                running = false;
-                inFlight = 0;
-                current = null;
-                currentModelId = null;
+                workers--;
+                release(batch);
                 queue.forEach(i -> pending.remove(i.candId()));
                 queue.clear();
             }
             log.error("[lgcInfer] 실행기가 멈췄습니다", t);
             if (t instanceof Error err) {
                 throw err;
+            }
+        }
+    }
+
+    /** 줄 앞에서 같은 모델의 잇단 대상만 한 묶음 꺼낸다 — 모델이 바뀌면 다음 묶음으로 넘긴다. {@code lock} 안에서 부른다. */
+    private List<Item> nextBatch() {
+        List<Item> batch = new ArrayList<>();
+        Item first = queue.peekFirst();
+        if (first != null) {
+            MdmLlm firstLlm = models.get(first.modelId());
+            int size = firstLlm != null ? firstLlm.batchSize() : llm.batchSize();
+            while (batch.size() < size && !queue.isEmpty() && Objects.equals(queue.peekFirst().modelId(), first.modelId())) {
+                batch.add(queue.pollFirst());
+            }
+        }
+        return batch;
+    }
+
+    /** 끝난 묶음을 진행 상태에서 뺀다. {@code lock} 안에서 부른다. */
+    private void release(List<Item> batch) {
+        inFlight -= batch.size();
+        batch.forEach(i -> pending.remove(i.candId()));
+        active.remove(Thread.currentThread());
+    }
+
+    /** 화면에 보일 지금 묶음 — 첫 묶음의 낱말, 여럿이면 「외 n묶음」. {@code lock} 안에서 부른다. */
+    private String currentText() {
+        String words = active.values().stream().map(Active::words).filter(Objects::nonNull).findFirst().orElse(null);
+        return words == null || active.size() < 2 ? words : words + " 외 " + (active.size() - 1) + "묶음";
+    }
+
+    /** LLM 호출 — 호출 제한·과부하면 쉬고 다시 부른다. 그 밖의 오류는 바로 던진다. */
+    private LlmReply complete(MdmLlm chosen, String system, String user) {
+        for (int i = 0; ; i++) {
+            try {
+                return chosen.complete(system, user);
+            } catch (LlmTimeoutException e) {
+                throw e;
+            } catch (LlmException e) {
+                if (i >= retryWaitMs.length || e.getMessage() == null || !RETRYABLE.matcher(e.getMessage()).find()) {
+                    throw e;
+                }
+                log.warn("[lgcInfer] 호출 제한·과부하 — {}ms 뒤 다시 부름({}회): {}", retryWaitMs[i], i + 1, e.getMessage());
+                try {
+                    Thread.sleep(retryWaitMs[i]);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
             }
         }
     }
@@ -359,7 +430,7 @@ public class LgcInferService {
         int skippedHere = ids.size() - inputs.size();
         List<String> words = inputs.stream().map(LgcInferInput::word).toList();
         synchronized (lock) {
-            current = String.join(", ", words);
+            active.computeIfPresent(Thread.currentThread(), (t, a) -> new Active(a.modelId(), String.join(", ", words)));
         }
 
         // ── LLM 호출 — 트랜잭션·연결 없음 ──
@@ -369,7 +440,7 @@ public class LgcInferService {
             if (chosen == null) {
                 throw new LlmException("고를 수 없는 모델: " + batch.get(0).modelId());
             }
-            LlmReply reply = chosen.complete(LgcInferPrompt.system(), LgcInferPrompt.user(inputs));
+            LlmReply reply = complete(chosen, LgcInferPrompt.system(), LgcInferPrompt.user(inputs));
             String stop = reply.stopReason();
             if ("length".equalsIgnoreCase(stop) || "max_tokens".equalsIgnoreCase(stop)) {
                 batchErr = "답이 잘렸습니다(max-tokens)";
