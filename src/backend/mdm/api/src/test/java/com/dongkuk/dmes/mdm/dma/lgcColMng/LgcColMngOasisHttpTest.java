@@ -345,6 +345,51 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         assertFalse(none.path("meta").path("success").asBoolean(true), "대상이 없으면 막는다");
     }
 
+    @Test
+    void H17_용어_대조는_체크한_컬럼명의_행만_다시_분해하고_보류_행은_건너뛰며_체크가_없으면_전체_수를_센다() throws Exception {
+        uploadAll(row("MESAPUSER", "TB_M47_A", "COIL_DEV", "코일편차"), row("MESAPUSER", "TB_M47_B", "COIL_DEV", "코일편차"),
+                row("MESAPUSER", "TB_M47_A", "COIL_GAP", "코일간격"), row("MESAPUSER", "TB_M47_A", "COIL_THK", "코일두께"));
+        runCleanAndSplit();
+        assertEquals("TERM_WAIT", stat("MESAPUSER", "COIL_DEV"));
+        assertEquals(2, count("TB_MDM_TERM_CAND"), "편차·간격");
+        insertTerm("편차", "DEV");
+        insertTerm("간격", "GAP");
+        ObjectNode hold = json.createObjectNode().put("reason", "담당 확인");
+        hold.putArray("columnNames").add("COIL_THK");
+        result(post("hold", STD_ADMIN, hold));
+
+        // 체크가 없으면 확인 창 수 — 미처리·용어 대기·분해 끝 행(보류 뺌)
+        JsonNode all = result(post("split", STD_ADMIN, json.createObjectNode().put("dryRun", true)));
+        assertEquals(3, all.path("targetRows").asInt(), all.toString());
+
+        ObjectNode p = json.createObjectNode();
+        p.putArray("columnNames").add("coil_dev").add("COIL_THK");
+        JsonNode dry = result(post("split", STD_ADMIN, p.deepCopy().put("dryRun", true)));
+        assertEquals(2, dry.path("targetRows").asInt(), dry.toString());
+        assertEquals("TERM_WAIT", stat("MESAPUSER", "COIL_DEV"), "미리 세기는 쓰지 않는다");
+
+        // 담당자는 못 한다(편집 동작)
+        assertFalse(post("split", STEWARD, p.deepCopy()).path("meta").path("success").asBoolean(true));
+
+        JsonNode r = result(post("split", STD_ADMIN, p));
+        assertTrue(r.path("checked").asBoolean(false), r.toString());
+        assertEquals(3, r.path("checkedRows").asInt());
+        assertEquals(2, r.path("processed").asInt());
+        assertEquals(2, r.path("splitRows").asInt());
+        assertEquals(0, r.path("termWaitRows").asInt());
+        assertEquals(1, r.path("skippedRows").asInt());
+        assertEquals(1, r.path("skipped").path("HOLD").asInt(), r.toString());
+        assertTrue(r.path("done").asBoolean(false));
+        assertEquals(1, r.path("orphansRemoved").asInt(), "편차 — 걸린 행이 풀려 빈 대상 정리");
+
+        assertEquals("SPLIT", stat("MESAPUSER", "COIL_DEV"));
+        assertEquals("HOLD", stat("MESAPUSER", "COIL_THK"));
+        assertEquals("TERM_WAIT", stat("MESAPUSER", "COIL_GAP"), "체크하지 않은 행은 그대로");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '편차'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC S JOIN TB_MDM_TERM_CAND C ON C.CAND_ID = S.CAND_ID "
+                + "WHERE C.WORD = '간격'", Integer.class));
+    }
+
     // ── 사람 맵핑(mapSave·mapCancel·dictSearch) ───────────────────────
 
     @Test

@@ -441,6 +441,32 @@ public class LgcColWriter {
         return n == null ? 0 : n;
     }
 
+    /** 체크한 행 분해 판정용 한 행(2026-12-22) — 처리 상태·다듬기 끝(또는 사람 수정) 여부. */
+    public record SplitCheck(long lgcColId, String procStat, boolean cleaned) {
+    }
+
+    /** 체크한 행 분해 판정 — ID 순. */
+    public List<SplitCheck> splitChecks(List<Long> ids) {
+        List<SplitCheck> out = new ArrayList<>();
+        for (List<Long> chunk : chunks(ids)) {
+            out.addAll(jdbc.query("""
+                    SELECT A.LGC_COL_ID, A.PROC_STAT
+                         , CASE WHEN A.CLEAN_DONE_YN = 'Y' OR A.CLEAN_EDITED_YN = 'Y' THEN 'Y' ELSE 'N' END CLEANED
+                    FROM   TB_MDM_LGC_COL A
+                    WHERE  A.LGC_COL_ID IN (:ids)
+                    ORDER BY A.LGC_COL_ID""", new MapSqlParameterSource("ids", chunk),
+                    (rs, i) -> new SplitCheck(rs.getLong(1), rs.getString(2), "Y".equals(rs.getString(3)))));
+        }
+        return out;
+    }
+
+    /** 전체 분해({@code restart}) 대상 행 수 — 미처리·용어 대기·분해 끝 행(확인 창 수). */
+    public int splittableRowCount() {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_LGC_COL A WHERE A.PROC_STAT IN " + SPLITTABLE_IN,
+                new MapSqlParameterSource(), Integer.class);
+        return n == null ? 0 : n;
+    }
+
     /** 단위 하나의 분해 결과. */
     public record SplitApplied(SplitUnit unit, LgcSplitResult result, String json) {
     }

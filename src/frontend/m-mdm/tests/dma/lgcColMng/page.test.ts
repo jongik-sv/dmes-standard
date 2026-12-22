@@ -31,7 +31,7 @@ vi.mock("../../../pages/dma/lgcColMng/MapTab", () => ({
 
 import LgcColMngPage from "../../../pages/dma/lgcColMng/page";
 
-import { RBAC_STORE_KEY, findButton, flush, installDomStorage, jsonResponse, visibleText } from "../../dme/helpers/render";
+import { RBAC_STORE_KEY, answerConfirm, confirmBox, findButton, flush, installDomStorage, jsonResponse, visibleText } from "../../dme/helpers/render";
 
 let container: HTMLDivElement;
 let root: Root | null = null;
@@ -94,6 +94,15 @@ describe("LgcColMngPage", () => {
               lastLoads: { COLUMN: LOAD, TYPE: null },
             }),
           );
+        if (m[1] === "split") {
+          const p = body.params ?? {};
+          if (p.columnNames)
+            return jsonResponse(
+              ok({ checked: true, checkedRows: 4, processed: 3, termWaitRows: 1, splitRows: 2, newCands: 1, skippedRows: 1, skipped: { HOLD: 1 }, notCleaned: 0, orphansRemoved: 0, remaining: 0, done: true }),
+            );
+          if (p.dryRun) return jsonResponse(ok({ targetRows: 20954 }));
+          return jsonResponse(ok({ processed: 7, remaining: 0, done: true, termWaitRows: 1, splitRows: 6, newCands: 0, notCleaned: 0 }));
+        }
         if (m[1] === "upload") return jsonResponse(ok({ ...LOAD, done: true, chunk: { read: 2, newCnt: 2, chgCnt: 0, skipCnt: 1, dupCnt: 0 } }));
         if (m[1] === "tables")
           return jsonResponse(
@@ -270,6 +279,33 @@ describe("LgcColMngPage", () => {
     await flush();
     expect(document.body.textContent).toContain("보류: 체크한 테이블 1건");
     expect(calls.some((c) => /^(boundaryStart|infer)/.test(c.action))).toBe(false);
+  });
+
+  it("용어 대조 실행 — 목록 체크가 있으면 [용어 대조 실행 n] 으로 그 컬럼명만, 건너뛴 행을 알린다", async () => {
+    await render();
+    expect(findButton(container, "용어 대조 실행")).toBeTruthy();
+    await act(async () => {
+      (mocks.grids.legacyList.onRowSelect as (ids: unknown[]) => void)(["COIL_ID"]);
+    });
+    await flush();
+    const btn = findButton(container, "용어 대조 실행 1");
+    await act(async () => btn.click());
+    for (let i = 0; i < 4; i += 1) await flush();
+    expect(calls.filter((c) => c.action === "split").map((c) => c.params)).toEqual([{ columnNames: ["COIL_ID"] }]);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("체크한 컬럼 1개(4행) 중 3행을 다시 분해했습니다. 용어 대기 1행 · 분해 끝 2행 · 새 용어 대상 1개");
+    expect(text).toContain("건너뛴 행: 보류 1");
+  });
+
+  it("용어 대조 실행 — 체크가 없으면 전체 행 수로 확인 창을 띄우고, 확인하면 전체를 처음부터 다시 분해한다", async () => {
+    await render();
+    await act(async () => findButton(container, "용어 대조 실행").click());
+    for (let i = 0; i < 3; i += 1) await flush();
+    expect(calls.filter((c) => c.action === "split").map((c) => c.params)).toEqual([{ dryRun: true }]);
+    expect(confirmBox("체크한 행이 없습니다. 전체 20,954행을 다시 분해할까요?")).not.toBeNull();
+    await answerConfirm("체크한 행이 없습니다. 전체 20,954행을 다시 분해할까요?", true);
+    for (let i = 0; i < 4; i += 1) await flush();
+    expect(calls.filter((c) => c.action === "split").map((c) => c.params)).toEqual([{ dryRun: true }, { chunkSize: 500, restart: true }]);
   });
 
   it("관련 테이블 머리·상세(시안 1-B) — 원천 시스템별 수, 등록 판정, 용어 대상 탭으로", async () => {

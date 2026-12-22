@@ -359,6 +359,29 @@ export function splitDoneMessage(processed: number, t: SplitTally): string {
   return t.notCleaned > 0 ? `${main}\n다듬기 전 설명 ${t.notCleaned.toLocaleString()}개는 건너뛰었습니다. 먼저 [설명 다듬기]를 실행하세요.` : main;
 }
 
+/** 체크 실행 용어 대조 끝 알림(2026-12-22) — 다시 분해한 행·건너뛴 행(상태별)·다듬기 전 행. */
+export function checkedSplitMessage(columnCount: number, r: BatchResult): string {
+  const lines = [
+    `체크한 컬럼 ${columnCount.toLocaleString()}개(${(r.checkedRows ?? 0).toLocaleString()}행) 중 ${(r.processed ?? 0).toLocaleString()}행을 다시 분해했습니다. 용어 대기 ${(r.termWaitRows ?? 0).toLocaleString()}행 · 분해 끝 ${(r.splitRows ?? 0).toLocaleString()}행 · 새 용어 대상 ${(r.newCands ?? 0).toLocaleString()}개`,
+  ];
+  const parts = Object.entries(r.skipped ?? {})
+    .filter(([, n]) => n > 0)
+    .map(([s, n]) => `${PROC_STAT_LABEL[s as ProcStat] ?? s} ${n.toLocaleString()}`);
+  if (parts.length > 0) lines.push(`건너뛴 행: ${parts.join(" · ")}(미처리·용어 대기·분해 끝 행만 다시 분해합니다)`);
+  if ((r.notCleaned ?? 0) > 0) lines.push(`다듬기 전 ${(r.notCleaned ?? 0).toLocaleString()}행은 건너뛰었습니다. 먼저 [설명 다듬기]를 실행하세요.`);
+  return lines.join("\n");
+}
+
+/** 전체 용어 대조 확인 글 — 체크한 행이 없을 때. */
+export function splitAllConfirmText(rows: number): string {
+  return `체크한 행이 없습니다. 전체 ${rows.toLocaleString()}행을 다시 분해할까요?`;
+}
+
+/** [용어 대조 실행] 단추 글 — 체크가 있으면 체크 수를 붙인다. */
+export function splitButtonLabel(checked: number): string {
+  return checked > 0 ? `용어 대조 실행 ${checked.toLocaleString()}` : "용어 대조 실행";
+}
+
 /** 다듬기 끝 알림. */
 export function cleanDoneMessage(processed: number, rows: number): string {
   return `설명 ${processed.toLocaleString()}종(${rows.toLocaleString()}행)을 다듬었습니다.`;

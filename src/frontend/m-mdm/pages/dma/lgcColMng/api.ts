@@ -92,6 +92,17 @@ export function splitBatch(restart: boolean, chunkSize: number = BATCH_SIZE): Pr
   return call<BatchResult>("split", { chunkSize, restart });
 }
 
+/** 체크한 컬럼명의 행만 용어 대조(2026-12-22) — 한 번에 끝난다(done). 미처리·용어 대기·분해 끝 행만 바꾸고 나머지는 skipped 로 센다. */
+export function splitChecked(columnNames: readonly string[]): Promise<BatchResult> {
+  return call<BatchResult>("split", { columnNames: [...columnNames] });
+}
+
+/** 전체 용어 대조 확인 창 수 — 다시 분해할 미처리·용어 대기·분해 끝 행 수(쓰지 않음). */
+export async function splitTargetRows(): Promise<number> {
+  const res = await call<BatchResult>("split", { dryRun: true });
+  return res.targetRows ?? 0;
+}
+
 /** 다듬은 설명 고치기(D-002). 서버가 고친 행을 바로 다시 분해한다. revert=true 면 자동 다듬기 값으로 되돌린다. */
 export function editClean(ids: readonly number[], cleanCmt: string, revert = false): Promise<EditCleanResult> {
   return call<EditCleanResult>("editClean", { ids: [...ids], cleanCmt, revert });

@@ -509,6 +509,14 @@ public class LgcColMngService {
      */
     public Map<String, Object> split(LgcColBatchRequest request) {
         guard.requireStdAdmin();
+        if (request != null && (notEmpty(request.getColumnNames()) || notEmpty(request.getLgcColIds()))) {
+            return splitChecked(request);
+        }
+        if (request != null && Boolean.TRUE.equals(request.getDryRun())) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("targetRows", writer.splittableRowCount());
+            return out;
+        }
         int chunk = chunkSize(request);
         if (request != null && Boolean.TRUE.equals(request.getRestart())) {
             writer.markSplitRestart();
@@ -554,6 +562,62 @@ public class LgcColMngService {
         out.put("orphansRemoved", orphans);
         out.put("done", remaining == 0);
         return out;
+    }
+
+    /**
+     * 체크한 행만 용어 대조(2026-12-22) — 「기존 컬럼」 목록에서 체크한 컬럼명(목록 한 행)의 행 전체({@code columnNames}, 다른 묶음 동작과 같이
+     * {@link #resolveIds})를 한 번에 다시 분해한다. 미처리·용어 대기·분해 끝이고 다듬기가 끝난(또는 사람이 고친) 행만 바꾼다. 나머지는
+     * 건너뛴다 — 상태별 수 {@code skipped}(보류·제외·이름 확정 등), 다듬기 전 {@code notCleaned}. 다시 분해는 용어 대상 연결도 그 행만 다시
+     * 잇는다({@link LgcCandCollector#resplit}). 그 뒤 빈 대상 정리(전체 배치의 마지막 묶음과 같은 규칙). {@code dryRun} 이면 수만 센다.
+     *
+     * @return {@code checked = true, checkedRows, processed(다시 분해한 행), termWaitRows, splitRows, newCands, skippedRows, skipped,
+     *         notCleaned, orphansRemoved, remaining = 0, done = true}
+     */
+    private Map<String, Object> splitChecked(LgcColBatchRequest req) {
+        List<Long> ids = resolveIds(req.getLgcColIds(), req.getColumnNames());
+        List<LgcColWriter.SplitCheck> checks = writer.splitChecks(ids);
+        List<Long> targets = new ArrayList<>();
+        Map<String, Integer> skipped = new LinkedHashMap<>();
+        int notCleaned = 0;
+        for (LgcColWriter.SplitCheck c : checks) {
+            if (!LgcColRules.SPLITTABLE.contains(c.procStat())) {
+                skipped.merge(c.procStat(), 1, Integer::sum);
+            } else if (!c.cleaned()) {
+                notCleaned++;
+            } else {
+                targets.add(c.lgcColId());
+            }
+        }
+        int skippedRows = skipped.values().stream().mapToInt(Integer::intValue).sum() + notCleaned;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("checked", true);
+        out.put("checkedRows", checks.size());
+        if (Boolean.TRUE.equals(req.getDryRun())) {
+            out.put("targetRows", targets.size());
+            out.put("skippedRows", skippedRows);
+            out.put("skipped", skipped);
+            out.put("notCleaned", notCleaned);
+            return out;
+        }
+        LgcCandCollector.Resplit r = candCollector.resplit(targets);
+        int orphans = candCollector.deleteOrphans();
+        log.info("[lgcColMng] split(checked) — rows={} target={} termWait={} split={} newCands={} skipped={} notCleaned={} orphansRemoved={}",
+                checks.size(), targets.size(), r.termWaitRows(), r.splitRows(), r.newCands(), skipped, notCleaned, orphans);
+        out.put("processed", r.rows());
+        out.put("termWaitRows", r.termWaitRows());
+        out.put("splitRows", r.splitRows());
+        out.put("newCands", r.newCands());
+        out.put("skippedRows", skippedRows);
+        out.put("skipped", skipped);
+        out.put("notCleaned", notCleaned);
+        out.put("orphansRemoved", orphans);
+        out.put("remaining", 0);
+        out.put("done", true);
+        return out;
+    }
+
+    private static boolean notEmpty(List<?> list) {
+        return list != null && list.stream().anyMatch(Objects::nonNull);
     }
 
     /** 설명이 있으면 정방향, 없거나 분해 토큰이 없으면 기존 컬럼명 역분해. */

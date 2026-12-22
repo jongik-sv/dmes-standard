@@ -200,6 +200,65 @@ class LgcColMngServiceTest {
     }
 
     @Test
+    void 체크한_컬럼명이_오면_그_행만_다시_분해하고_분해할_수_없는_상태와_다듬기_전_행은_건너뛴다() {
+        LgcCandCollector c = collector();
+        when(c.resplit(anyList())).thenReturn(new LgcCandCollector.Resplit(2, 1, 1, 3));
+        when(c.deleteOrphans()).thenReturn(4);
+        when(writer.idsOfColumnNames(List.of("COIL_DEV"))).thenReturn(List.of(1L, 2L, 3L, 4L, 5L));
+        when(writer.splitChecks(List.of(1L, 2L, 3L, 4L, 5L))).thenReturn(List.of(
+                new LgcColWriter.SplitCheck(1L, "SPLIT", true),
+                new LgcColWriter.SplitCheck(2L, "TERM_WAIT", true),
+                new LgcColWriter.SplitCheck(3L, "HOLD", true),
+                new LgcColWriter.SplitCheck(4L, "NAMED", true),
+                new LgcColWriter.SplitCheck(5L, "NEW", false)));
+        LgcColBatchRequest req = new LgcColBatchRequest();
+        req.setColumnNames(List.of(" coil_dev "));
+
+        Map<String, Object> out = serviceWith(c).split(req);
+
+        verify(c).resplit(List.of(1L, 2L));
+        verify(writer, never()).pendingSplitUnits(anyInt());
+        verify(writer, never()).markSplitRestart();
+        assertEquals(true, out.get("checked"));
+        assertEquals(5, out.get("checkedRows"));
+        assertEquals(2, out.get("processed"));
+        assertEquals(1, out.get("termWaitRows"));
+        assertEquals(1, out.get("splitRows"));
+        assertEquals(3, out.get("newCands"));
+        assertEquals(3, out.get("skippedRows"));
+        assertEquals(Map.of("HOLD", 1, "NAMED", 1), out.get("skipped"));
+        assertEquals(1, out.get("notCleaned"));
+        assertEquals(4, out.get("orphansRemoved"));
+        assertEquals(true, out.get("done"));
+    }
+
+    @Test
+    void 체크가_없는_미리_세기는_분해할_수_있는_전체_행_수만_준다() {
+        when(writer.splittableRowCount()).thenReturn(19214);
+        LgcColBatchRequest req = new LgcColBatchRequest();
+        req.setDryRun(true);
+        Map<String, Object> out = service("MDM_STD_ADMIN").split(req);
+        assertEquals(Map.of("targetRows", 19214), out);
+        verify(writer, never()).pendingSplitUnits(anyInt());
+        verify(writer, never()).markSplitRestart();
+    }
+
+    private LgcColMngService serviceWith(LgcCandCollector c) {
+        MdmStdAdminGuard guard = new MdmStdAdminGuard(new MdmCurrentUser() {
+            @Override
+            public String userId() {
+                return "u";
+            }
+
+            @Override
+            public Set<String> roleIds() {
+                return Set.of("MDM_STD_ADMIN");
+            }
+        });
+        return new LgcColMngService(reader, writer, termRepository, guard, columnMngService, mock(LgcTokenSimilarity.class), c, txManager);
+    }
+
+    @Test
     void 분해는_설명_종류마다_결과를_쓰고_가안이면_용어_대기다() {
         when(writer.pendingSplitUnits(500)).thenReturn(List.of(
                 new LgcColWriter.SplitUnit("코일 두께", null),

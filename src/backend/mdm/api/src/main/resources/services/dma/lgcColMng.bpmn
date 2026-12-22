@@ -190,7 +190,7 @@ action=termLookup -&gt; termLookupTask (lgcTermCandService.termLookup) READ — 
       <bpmn:incoming>flow_clean_end</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:serviceTask id="splitTask" name="용어 대조 배치" camunda:class="lgcColMngService">
-      <bpmn:documentation>EDIT(표준 관리자) — 설명 종류 묶음 분해, LLM 없음, 컬럼 사전·용어 대상 쓰지 않음. 응답 result.processed/remaining/done/termWaitRows/splitRows.</bpmn:documentation>
+      <bpmn:documentation>EDIT(표준 관리자) — 설명 종류 묶음 분해, LLM 없음, 컬럼 사전 쓰지 않음. 응답 result.processed/remaining/done/termWaitRows/splitRows. columnNames·lgcColIds 가 오면 그 행만 한 번에 다시 분해(checked, skipped, 2026-12-22). dryRun 이면 수(targetRows)만.</bpmn:documentation>
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="split" />

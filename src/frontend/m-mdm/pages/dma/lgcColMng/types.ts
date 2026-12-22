@@ -614,6 +614,14 @@ export interface BatchResult {
   splitRows?: number;
   newCands?: number;
   notCleaned?: number;
+  /** split 체크 실행만(2026-12-22) — 체크한 컬럼명의 행 수, 건너뛴 행 수(상태별 `skipped` + 다듬기 전), 빈 대상 정리 수. */
+  checked?: boolean;
+  checkedRows?: number;
+  skippedRows?: number;
+  skipped?: Record<string, number>;
+  orphansRemoved?: number;
+  /** split `dryRun` — 다시 분해할 행 수(체크가 없으면 전체 미처리·용어 대기·분해 끝 행). */
+  targetRows?: number;
 }
 
 /** `cleanSuggest` 응답 — 같은 글로 다시 부르면 진행·결과. */

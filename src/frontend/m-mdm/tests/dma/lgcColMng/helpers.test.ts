@@ -31,6 +31,9 @@ import {
   sendInChunks,
   skippedNotes,
   splitDoneMessage,
+  checkedSplitMessage,
+  splitAllConfirmText,
+  splitButtonLabel,
   srcSysBreakdownText,
   tableChecks,
   tableCntText,
@@ -300,6 +303,16 @@ describe("runUntilDone — clean·split 반복", () => {
     t = addSplitTally(t, { splitRows: 5, notCleaned: 0 });
     expect(splitDoneMessage(7721, t)).toBe("설명 7,721종을 분해했습니다. 용어 대기 10행 · 분해 끝 95행 · 새 용어 대상 0개");
     expect(splitDoneMessage(1, { ...t, notCleaned: 2 })).toContain("다듬기 전 설명 2개는 건너뛰었습니다.");
+    // 체크 실행(2026-12-22) — 건너뛴 행은 상태 이름으로, 다듬기 전 행은 따로
+    expect(
+      checkedSplitMessage(2, { checkedRows: 5, processed: 2, termWaitRows: 1, splitRows: 1, newCands: 0, skipped: { HOLD: 1, NAMED: 1 }, notCleaned: 1 }),
+    ).toBe(
+      "체크한 컬럼 2개(5행) 중 2행을 다시 분해했습니다. 용어 대기 1행 · 분해 끝 1행 · 새 용어 대상 0개\n건너뛴 행: 보류 1 · 이름 확정 1(미처리·용어 대기·분해 끝 행만 다시 분해합니다)\n다듬기 전 1행은 건너뛰었습니다. 먼저 [설명 다듬기]를 실행하세요.",
+    );
+    expect(checkedSplitMessage(1, { checkedRows: 2, processed: 2, termWaitRows: 0, splitRows: 2, newCands: 0, skipped: {} })).not.toContain("건너뛴");
+    expect(splitAllConfirmText(19214)).toBe("체크한 행이 없습니다. 전체 19,214행을 다시 분해할까요?");
+    expect(splitButtonLabel(0)).toBe("용어 대조 실행");
+    expect(splitButtonLabel(3)).toBe("용어 대조 실행 3");
     expect(cleanDoneMessage(500, 1200)).toBe("설명 500종(1,200행)을 다듬었습니다.");
   });
 });

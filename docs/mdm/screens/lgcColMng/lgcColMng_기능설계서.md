@@ -196,7 +196,7 @@ moduleGroup: dma
 | B-002 | ① | 타입 파일 올리기 | `uploadType` | 편집 |
 | B-003 | ① | 설명 다듬기 | `clean` 반복(`done` 까지) | 편집 |
 | B-004 | ① | 경계 제안(LLM) | `boundaryStart`(진행은 `inferStatus`) | LLM |
-| B-005 | ① | 용어 대조 실행 | `split` 반복 | 편집 |
+| B-005 | ① | 용어 대조 실행 — 목록에서 체크한 컬럼명이 있으면 [용어 대조 실행 n] 으로 그 컬럼명의 행만 한 번에(`columnNames`, 건너뛴 행은 상태별로 알림), 없으면 확인 창 「체크한 행이 없습니다. 전체 n행을 다시 분해할까요?」(`dryRun` 의 `targetRows`) 뒤 전체 반복(2026-12-22) | `split` 반복 / `split {columnNames}` | 편집 |
 | B-006 | ① | 보류 / 제외 / 되돌리기 | `hold`·`exclude`·`release` | 편집 |
 | B-007 | ① | 엑셀 내려받기 | 지금 목록 | 조회 |
 | B-008 | ① | 등록 대상 넣기 / 빼기 | `targetAdd`·`targetRemove` | 편집 |
@@ -237,7 +237,7 @@ moduleGroup: dma
 | `view` | COLUMN_NAME | 상세(분해·참고사항·다음 할 일) | OASIS |
 | `upload` | 회차 ID(첫 묶음은 없음), 파일명, 행 묶음, 마지막 여부 | 회차 ID, 새로·바뀜·없어진 수 | OASIS(묶음마다) |
 | `uploadType` | 행 묶음 | 채운 행 수, 못 찾은 행 수 | OASIS |
-| `clean` · `split` | 묶음 크기 | processed·remaining·done | OASIS(묶음마다, LLM 없음) |
+| `clean` · `split` | 묶음 크기. `split` 은 `columnNames[]`·`lgcColIds[]`(체크 실행)·`dryRun`(수 세기)도 받는다 | processed·remaining·done. 체크 실행은 `checked`·`checkedRows`·`processed`(행 수)·`skippedRows`·`skipped{상태: 수}`·`notCleaned`·`orphansRemoved`, `dryRun` 은 `targetRows` | OASIS(묶음마다, LLM 없음) |
 | `editClean` | 기존 컬럼 ID 목록, 다듬은 설명 | 다시 분해 결과 | OASIS |
 | `hold` · `exclude` · `release` | ID 목록, 사유 | 바뀐 수 | OASIS |
 | `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`orphansRemoved`·`done` — §6.6 | OASIS(묶음마다) |

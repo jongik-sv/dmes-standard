@@ -33,6 +33,8 @@ import {
   mapSave,
   searchLegacy,
   splitBatch,
+  splitChecked,
+  splitTargetRows,
   targetAdd,
   targetRemove,
   tokenSim,
@@ -68,6 +70,8 @@ import {
   sendInChunks,
   skippedNotes,
   splitDoneMessage,
+  checkedSplitMessage,
+  splitAllConfirmText,
   srcSysBreakdownText,
   tableChecks,
   tableCntText,
@@ -135,6 +139,8 @@ export interface LegacyTabProps {
   onOpenCand: (word: string) => void;
   /** 다듬은 설명 고치기 권한 — 화면 루트가 판정해 넘긴다(가이드 R9). */
   canEditClean: boolean;
+  /** 목록에서 체크한 컬럼명 수가 바뀔 때 — 머리 단추 [용어 대조 실행 n] 글. */
+  onListCheckedChange?: (count: number) => void;
 }
 
 /** 진행 표시. */
@@ -307,7 +313,7 @@ function errorText(e: unknown): string {
 }
 
 export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function LegacyTab(
-  { onBusyChange, onHead, onOpenCand, canEditClean },
+  { onBusyChange, onHead, onOpenCand, canEditClean, onListCheckedChange },
   ref,
 ) {
   const { showMessage } = useMessage();
@@ -657,6 +663,45 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     [fail, refreshList, run, showMessage],
   );
 
+  // ── 용어 대조 실행(B-005, 2026-12-22) — 목록에서 체크한 컬럼명이 있으면 그 행만, 없으면 확인 창 뒤 전체 ──
+  useEffect(() => {
+    onListCheckedChange?.(listChecked.length);
+  }, [listChecked.length, onListCheckedChange]);
+
+  const runCheckedSplit = useCallback(
+    (names: string[]) =>
+      run("split", async () => {
+        setProgress({ label: `용어 대조 — 체크한 컬럼 ${names.length.toLocaleString()}개`, status: "running" });
+        try {
+          const res = await splitChecked(names);
+          setProgress(null);
+          if (!aliveRef.current) return;
+          showMessage({ message: checkedSplitMessage(names.length, res), alertType: "success" });
+          await refreshList();
+        } catch (e) {
+          setProgress(null);
+          fail(e);
+        }
+      }),
+    [fail, refreshList, run, showMessage],
+  );
+
+  const startSplit = useCallback(() => {
+    if (listChecked.length > 0) {
+      void runCheckedSplit([...listChecked]);
+      return;
+    }
+    void run("splitCount", async () => {
+      try {
+        const n = await splitTargetRows();
+        if (!aliveRef.current) return;
+        showMessage({ title: "용어 대조 실행", message: splitAllConfirmText(n), alertType: "confirm", onConfirm: () => void runBatch("split") });
+      } catch (e) {
+        fail(e);
+      }
+    });
+  }, [fail, listChecked, run, runBatch, runCheckedSplit, showMessage]);
+
   // ── 엑셀 내려받기(B-007) — 서버 동작 없음. 받아 둔 지금 쪽 행을 내린다 ──
   const exportList = useCallback(async () => {
     if (rows.length === 0) {
@@ -726,9 +771,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
       pickUpload: () => uploadInputRef.current?.click(),
       pickType: () => setTypeModal(true),
       clean: () => void runBatch("clean"),
-      split: () => void runBatch("split"),
+      split: startSplit,
     }),
-    [handleSearch, runBatch],
+    [handleSearch, runBatch, startSplit],
   );
 
   // ── 다듬은 설명 고치기(D-002) — 대표 설명 묶음의 행만 고친다 ───────────

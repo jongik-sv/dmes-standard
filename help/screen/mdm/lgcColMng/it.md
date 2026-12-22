@@ -196,6 +196,16 @@ flowchart TD
 - **소스**: `split` :374 · `compose` :415 · `LgcColWriter.java` `applySplit` :442 · `LgcSplitResult.java` `of` :34
 </details>
 
+### 체크한 행 용어 대조
+
+2026-12-22 부터 `columnNames`·`lgcColIds` 가 오면 `splitChecked` 가 `resolveIds`(컬럼명의 행 전체)로 행을 모아 한 번에 끝냅니다.
+
+- `LgcColWriter.splitChecks` 로 상태·다듬기 여부를 읽고, `NEW`·`TERM_WAIT`·`SPLIT` 이고 다듬은(또는 사람 수정) 행만 `LgcCandCollector.resplit` 합니다. 용어 대상 연결도 그 행만 다시 잇습니다.
+- 나머지는 `skipped`(상태별 수)·`notCleaned` 로 셉니다. 끝에 `deleteOrphans` 를 부릅니다(전체 배치의 마지막 묶음과 같은 규칙).
+- 출력 `checked`·`checkedRows`·`processed`(다시 분해한 행 수, 설명 종류 수 아님)·`termWaitRows`·`splitRows`·`newCands`·`skippedRows`·`skipped`·`notCleaned`·`orphansRemoved`·`remaining = 0`·`done = true`.
+- 수 세기: `dryRun = true` 면 쓰지 않습니다. 체크가 없으면 `targetRows` = `NEW`·`TERM_WAIT`·`SPLIT` 행 수(`splittableRowCount`, 화면 확인 창), 체크가 있으면 다시 분해할 행 수와 `skipped`.
+- 권한은 그대로 `split`(편집, 표준 관리자)입니다. 새 동작·퍼미션은 없습니다.
+
 ### 다듬은 설명 수정
 
 <details>

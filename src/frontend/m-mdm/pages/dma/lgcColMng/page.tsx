@@ -17,7 +17,7 @@ import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
 import { MdmPageLayout } from "@/shell";
 
 import { CandTab } from "./CandTab";
-import { loadHeadText, loadLine, procStatBadge, resultCountText } from "./helpers";
+import { loadHeadText, loadLine, procStatBadge, resultCountText, splitButtonLabel } from "./helpers";
 import { LegacyTab, type LegacyHead, type LegacyTabHandle } from "./LegacyTab";
 import { MapTab } from "./MapTab";
 import { HEAD_STATS, PROC_STAT_LABEL } from "./types";
@@ -41,6 +41,8 @@ export default function LgcColMngPage() {
   const [tab, setTab] = useState<TabKey>("legacy");
   const [busy, setBusy] = useState(false);
   const [head, setHead] = useState<LegacyHead | null>(null);
+  /** 탭 ① 목록에서 체크한 컬럼명 수 — [용어 대조 실행 n]. */
+  const [listChecked, setListChecked] = useState(0);
   /** [용어 대상 탭에서 보기] 로 넘긴 낱말 — 탭 ② 가 그 낱말을 고른 채 연다. */
   const [focusWord, setFocusWord] = useState<string | null>(null);
   const legacyRef = useRef<LegacyTabHandle>(null);
@@ -62,11 +64,12 @@ export default function LgcColMngPage() {
       // 설명 경계 제안(LLM, §7.1 5단계)은 BE 가 없어 다음 단계로 미룬다 — 늘 비활성, 서버를 호출하지 않는다.
       // (inferStart·inferStatus·inferStop 은 탭 ② 용어 대상 유추 전용이다.)
       { id: "btn_boundary", label: "경계 제안(LLM)", action: "boundaryStart", disabled: true, aiPress: "never", onClick: () => {} },
-      { id: "btn_split", label: "용어 대조 실행", action: "split", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.split() },
+      // 체크한 컬럼명이 있으면 그 행만, 없으면 확인 창 뒤 전체(2026-12-22)
+      { id: "btn_split", label: splitButtonLabel(listChecked), action: "split", disabled: busy, aiPress: "never", onClick: () => legacyRef.current?.split() },
       // 숫자 {N} 대체는 다음 단계(서버 동작 없음) — 늘 비활성.
       { id: "btn_num_replace", label: "숫자 {N} 대체", action: "numReplace", disabled: true, aiPress: "never", onClick: () => {} },
     ],
-    [busy],
+    [busy, listChecked],
   );
 
   const buttons = tab === "legacy" ? legacyButtons : NO_BUTTONS;
@@ -105,6 +108,7 @@ export default function LgcColMngPage() {
           onHead={setHead}
           onOpenCand={openCand}
           canEditClean={canDoButton(rbac, SCREEN_ID, "editClean")}
+          onListCheckedChange={setListChecked}
         />
       </div>
       {tab === "cand" ? <CandTab focusWord={focusWord} /> : null}
