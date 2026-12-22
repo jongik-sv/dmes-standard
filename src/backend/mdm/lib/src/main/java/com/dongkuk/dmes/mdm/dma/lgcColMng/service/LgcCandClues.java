@@ -171,6 +171,7 @@ public final class LgcCandClues {
      *       <li>그 밖은 자리가 불확실하다 — 틈의 조각이 {@code LEFTOVER}.</li>
      *     </ul>
      *   </li>
+     *   <li>낱말이 이어진 토큰 여럿으로 나뉘었으면 토큰마다 맞춰 잇는다({@link #runClue}).</li>
      *   <li>낱말 토큰을 못 찾으면 옛 계산({@link #leftoverParts})이 {@code LEFTOVER}.</li>
      * </ol>
      *
@@ -185,8 +186,58 @@ public final class LgcCandClues {
         List<Tok> toks = r.tokens();
         int wi = wordIndex(toks, r.wordSeq(), word);
         if (wi < 0) {
-            return leftoverClue(ps, leftoverAt(r));
+            int[] run = wordRun(toks, r.wordSeq(), word);
+            return run != null ? runClue(r, ps, toks, run) : leftoverClue(ps, leftoverAt(r));
         }
+        return clueAt(ps, toks, wi, wordAbbr);
+    }
+
+    /**
+     * 나눈 낱말 단서 — 낱말이 토큰 하나가 아니고 이어진 토큰 여럿(나누기로 「분위기압력」 → 「분위기|압력」)이면 토큰마다 자리를 맞춰 잇는다.
+     * 모두 자리가 맞고 조각이 이어지면 {@code ALIGNED}(예 「전체분위기압력」 {@code ALL_ATM_PRS} → 분위기압력 = {@code ATM_PRS}). 하나라도
+     * 못 맞추면 옛 계산의 {@code LEFTOVER}.
+     */
+    private static RowClue runClue(Row r, List<String> ps, List<Tok> toks, int[] run) {
+        List<String> abbrs = new ArrayList<>();
+        List<Integer> at = new ArrayList<>();
+        for (int i = run[0]; i < run[0] + run[1]; i++) {
+            RowClue c = clueAt(ps, toks, i, null);
+            boolean placed = c.kind() == HintKind.ALIGNED || c.kind() == HintKind.MATCHES_TERM;
+            if (!placed || c.at().isEmpty() || (!at.isEmpty() && c.at().get(0) != at.get(at.size() - 1) + 1)) {
+                return leftoverClue(ps, leftoverAt(r));
+            }
+            abbrs.add(c.abbr());
+            at.addAll(c.at());
+        }
+        return new RowClue(HintKind.ALIGNED, String.join("_", abbrs), at, List.of());
+    }
+
+    /** 이어진 토큰 둘 이상의 표기를 붙이면 낱말이 되는 자리 {시작, 토큰 수}. 낱말 자리(wordSeq)에서 시작하는 것을 먼저 본다. 없으면 null. */
+    static int[] wordRun(List<Tok> tokens, int wordSeq, String word) {
+        if (word == null || word.isBlank()) {
+            return null;
+        }
+        String w = word.replace(" ", "").toUpperCase(Locale.ROOT);
+        int[] first = null;
+        for (int i = 0; i < tokens.size(); i++) {
+            StringBuilder b = new StringBuilder();
+            for (int j = i; j < tokens.size() && b.length() < w.length(); j++) {
+                String s = tokens.get(j).surface();
+                b.append(s == null ? "" : s.trim().toUpperCase(Locale.ROOT));
+                if (j > i && b.toString().equals(w)) {
+                    int[] run = {i, j - i + 1};
+                    if (tokens.get(i).seq() == wordSeq) {
+                        return run;
+                    }
+                    first = first == null ? run : first;
+                }
+            }
+        }
+        return first;
+    }
+
+    /** 토큰 {@code wi} 를 낱말로 보고 자리를 맞춘다({@link #clue} 의 본체). */
+    private static RowClue clueAt(List<String> ps, List<Tok> toks, int wi, String wordAbbr) {
         String wAbbr = toks.get(wi).knownAbbr() != null ? toks.get(wi).knownAbbr() : blankToNull(wordAbbr);
 
         // 고정점 후보 {토큰, 조각 시작, 조각 수, 점수}

@@ -98,6 +98,17 @@ class LgcCandCluesTest {
     }
 
     @Test
+    void 나눈_낱말은_토큰마다_자리를_맞춰_잇는다() {
+        // 「분위기압력」 을 분위기|압력 으로 나눈 뒤 — 전체(TOT)는 컬럼명에 ALL 로 쓰였다. 남은 조각 첫째 ALL 이 아니라 ATM_PRS
+        Tok[] t = {k(1, "Std", "STD"), u(2, "1"), u(3, "Oven"), k(4, "전체", "TOT"), u(5, "분위기"), u(6, "압력"), u(7, "L2")};
+        RowClue c = clue("STD1_OVEN_ALL_ATM_PRS_L2", "Std 1 Oven 전체분위기압력 L2", 5, "분위기압력", null, t);
+        assertEquals(HintKind.ALIGNED, c.kind());
+        assertEquals("ATM_PRS", c.abbr());
+        // 이어진 토큰이 아니면 낱말 자리 없음 → 남은 조각
+        assertEquals(HintKind.LEFTOVER, clue("A_B_C", "가 나 다", 1, "가다", null, u(1, "가"), u(2, "나"), u(3, "다")).kind());
+    }
+
+    @Test
     void 틈에_모르는_말_둘_조각_둘이면_차례로_하나씩() {
         // 코일 [가나 다라] 중량 → COIL [GN DR] WGT
         Tok[] t = {k(1, "코일", "COIL"), u(2, "가나"), u(3, "다라"), k(4, "중량", "WGT")};
