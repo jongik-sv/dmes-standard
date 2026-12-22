@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=66ef9aceba787a0e8415f8fa5ca4dbb6d3bf0a53a58f7fba90d1bbc2e070cec0 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ab39977002d8d96931e75f22caab97f6e4b497346a03306e17be745fc17b3182 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리

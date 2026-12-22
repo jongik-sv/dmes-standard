@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0f32f11c7b1e4d0d342bd9fb9dedace7eb6d7cef78e0f786dbf78c3a9b970483 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e1cbfbf65083ccad83807259861725b6d20e482951ae7f96e78c09a4df6dee1f -->
 # 용어 관리 (mdm:dma/termMng)
 하는 일: 업무 용어의 정의, 영문명, 영문 약어, 동의어, 별칭을 관리합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com

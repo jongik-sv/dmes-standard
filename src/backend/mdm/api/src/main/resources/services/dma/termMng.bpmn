@@ -40,7 +40,7 @@ PERM_MDM_EDIT 에만 있고 PERM_MDM_READ 에는 없어(MdmPermissions) 재인�
       <bpmn:incoming>flow_search</bpmn:incoming>
       <bpmn:outgoing>flow_search_end</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:serviceTask id="saveTask" name="용어 저장" camunda:class="termMngService">
+    <bpmn:serviceTask id="saveTask" name="용어 저장" camunda:class="lgcTermChangeService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="save" />
@@ -51,7 +51,7 @@ PERM_MDM_EDIT 에만 있고 PERM_MDM_READ 에는 없어(MdmPermissions) 재인�
       <bpmn:incoming>flow_save</bpmn:incoming>
       <bpmn:outgoing>flow_save_end</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:serviceTask id="deleteTask" name="용어 삭제" camunda:class="termMngService">
+    <bpmn:serviceTask id="deleteTask" name="용어 삭제" camunda:class="lgcTermChangeService">
       <bpmn:extensionElements>
         <camunda:properties>
           <camunda:property name="method" value="delete" />

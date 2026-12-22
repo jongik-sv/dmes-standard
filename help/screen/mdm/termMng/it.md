@@ -209,6 +209,13 @@
 - **소스**: `reencodeBatch` :706-730 · `TermWriter.reencode` :78 · `TermEmbeddingRepository.findStaleTermIds` :86 · 화면 `handleReencodeBatch` :312
 </details>
 
+### 기존 컬럼 다시 분해
+
+- `termMng.bpmn` 의 `save`·`delete` 는 `LgcTermChangeService` 를 호출합니다. 이 서비스가 `TermMngService` 의 같은 메서드를 호출하고, 저장·삭제 전후 용어 사전을 비교합니다.
+- 새로 생기거나 없어진 말(표기·별칭·동의어)이 든 기존 컬럼만 같은 트랜잭션에서 다시 분해합니다. 약어가 바뀐 용어(함께 바뀐 합성어 포함)는 그 용어의 말 전부가 대상입니다(`changedWords`).
+- 대상 행: 다듬은 설명에 그 말이 있고 상태가 `NEW`·`TERM_WAIT`·`SPLIT` 인 행(`LgcTermCandStore.wordCutRowIds`).
+- 용어 대상 등록(`candRegister`·`candAliasQuick`)은 `TermMngService` 를 직접 호출하고 스스로 다시 분해하므로 이 서비스를 거치지 않습니다.
+
 ## 조회 동작
 
 | action | 메서드 | 조회 대상 | 처리 내용 |

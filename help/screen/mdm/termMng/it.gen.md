@@ -17,11 +17,21 @@
 
 ## Java 서비스
 
+- `lgcTermChangeService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/lgcColMng/service/LgcTermChangeService.java`
 - `termMngService` — `src/backend/mdm/lib/src/main/java/com/dongkuk/dmes/mdm/dma/termMng/service/TermMngService.java`
 
 ## 테이블
 
+- `TB_M47_WK_INST_CCL`
+- `TB_MDM_COLUMN`
+- `TB_MDM_COL_MAP_RULE`
+- `TB_MDM_DOMAIN`
+- `TB_MDM_LGC_COL`
+- `TB_MDM_LGC_LOAD`
 - `TB_MDM_TERM`
+- `TB_MDM_TERM_CAND`
+- `TB_MDM_TERM_CAND_SRC`
+- `TB_MDM_TERM_REF`
 
 ## 허용 동작
 
