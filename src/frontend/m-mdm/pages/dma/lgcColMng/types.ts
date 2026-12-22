@@ -29,6 +29,16 @@ export const PROC_STAT_LABEL: Record<ProcStat, string> = {
 
 /** 상태 탭의 「상태 섞임」 값. 같은 COLUMN_NAME 의 테이블끼리 상태가 다른 묶음. */
 export const STAT_MIXED = "MIXED";
+/** 상태별 수의 덧붙임 키 — 용어 대기 중 「저장만 남음」(서버 LgcColRules.TERM_WAIT_SAVED). */
+export const TERM_WAIT_SAVED = "TERM_WAIT_SAVED";
+
+/** 용어 대기 글 — 「저장만 남음」 수가 있으면 「용어 대기 n (저장만 m · 모르는 낱말 k)」. */
+export function termWaitLabel(base: string, total: number | undefined, saved: number | undefined): string {
+  if (total == null) return base;
+  const t = total.toLocaleString();
+  if (!saved) return `${base} ${t}`;
+  return `${base} ${t} (저장만 ${saved.toLocaleString()} · 모르는 낱말 ${(total - saved).toLocaleString()})`;
+}
 
 /** 머리(A-HEAD) 건수 막대에 보이는 상태. */
 export const HEAD_STATS: readonly ProcStat[] = ["NEW", "TERM_WAIT", "SPLIT", "NAMED", "HOLD", "EXCLUDED"];
@@ -236,7 +246,8 @@ export interface SearchResult {
   page: number;
   pageSize: number;
   /** 상태 탭 건수(COLUMN_NAME 묶음 수). 키 = ALL·상태 코드·MIXED. */
-  stateCounts: Partial<Record<"ALL" | ProcStat | typeof STAT_MIXED, number>>;
+  /** 상태별 컬럼명 수. `TERM_WAIT_SAVED` = 용어 대기 중 남은 낱말이 모두 확인함(저장)이라 등록만 하면 되는 수(2026-12-22). */
+  stateCounts: Partial<Record<"ALL" | ProcStat | typeof STAT_MIXED | typeof TERM_WAIT_SAVED, number>>;
   /** 상태별 행 수(테이블·컬럼 행). */
   rowStateCounts?: Partial<Record<string, number>>;
   tblGroups: { tblGrp: string; tableCnt: number; rowCnt: number }[];

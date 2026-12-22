@@ -712,11 +712,58 @@ public class LgcTermCandStore {
     }
 
     /**
-     * 분해 추가 낱말(2026-12-21, 낱말 바꾸기) — 사람이 넣은 열린 대상({@code MANUAL_YN = 'Y'}, 유추 전·유추됨·확인함·보류)의 낱말 → 대상 ID.
-     * 약어는 넣지 않는다 — 분해에서 {@code ***} 자리로 남아 등록 전 행이 「분해 끝」이 되지 않는다. 자동으로 모은 대상은 넣지 않는다.
+     * 분해 추가 낱말 — 낱말 → {대상 ID, 가안 약어}.
+     * <ul>
+     *   <li>확인함 대상(2026-12-22) — 확정 값의 약어로 미리 자른다. 새 용어·합성어는 {@code engAbbr}, 별칭·동의어는 대표 용어 약어
+     *       ({@code repTermId} → 사전, 없으면 {@code termName} 의 사전 용어, 그래도 없으면 같은 이름 확인함 새 용어의 {@code engAbbr}).
+     *       반려·나누기는 넣지 않는다. 사람이 넣은 대상이 아니어도 넣는다.</li>
+     *   <li>사람이 넣은 열린 대상(2026-12-21, {@code MANUAL_YN = 'Y'}, 유추 전·유추됨·확인함·보류) — 약어 없음({@code ***}).</li>
+     * </ul>
+     * 둘 다 사전 용어가 아니라 분해 토큰은 {@code CANDIDATE} 이고, 행은 「분해 끝」이 되지 않는다({@link LgcSplitResult#of}).
      */
     public Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> manualOpenWords() {
         Map<String, com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord> out = new LinkedHashMap<>();
+        record Fix(long candId, String word, String act, String abbr, Long rep, String termName) {
+        }
+        List<Fix> fixes = jdbc.query("""
+                SELECT C.CAND_ID, C.WORD,
+                       JSON_VALUE(C.FIX_JSON, '$.action') ACT,
+                       JSON_VALUE(C.FIX_JSON, '$.engAbbr') ABBR,
+                       JSON_VALUE(C.FIX_JSON, '$.repTermId' RETURNING NUMBER) REP,
+                       JSON_VALUE(C.FIX_JSON, '$.termName') TNAME
+                FROM   TB_MDM_TERM_CAND C
+                WHERE  C.CAND_STAT = 'CONFIRMED'
+                AND    C.FIX_JSON IS NOT NULL
+                ORDER BY C.CAND_ID""", new MapSqlParameterSource(), (rs, i) -> {
+            long rep = rs.getLong("REP");
+            Long repId = rs.wasNull() ? null : rep;
+            return new Fix(rs.getLong("CAND_ID"), rs.getString("WORD"), rs.getString("ACT"), blankToNull(rs.getString("ABBR")),
+                    repId, blankToNull(rs.getString("TNAME")));
+        });
+        Map<String, String> newTermAbbr = new HashMap<>();
+        for (Fix f : fixes) {
+            if (("NEW_TERM".equals(f.act()) || "COMPOUND".equals(f.act())) && f.abbr() != null) {
+                newTermAbbr.putIfAbsent(f.word(), f.abbr());
+                if (f.termName() != null) {
+                    newTermAbbr.putIfAbsent(f.termName(), f.abbr());
+                }
+            }
+        }
+        for (Fix f : fixes) {
+            String abbr;
+            if ("NEW_TERM".equals(f.act()) || "COMPOUND".equals(f.act())) {
+                abbr = f.abbr();
+            } else if ("ALIAS".equals(f.act()) || "SYNONYM".equals(f.act())) {
+                abbr = f.rep() != null ? termAbbrById(f.rep()) : null;
+                if (abbr == null && f.termName() != null) {
+                    abbr = termAbbrByName(f.termName());
+                    abbr = abbr != null ? abbr : newTermAbbr.get(f.termName());
+                }
+            } else {
+                continue;
+            }
+            out.putIfAbsent(f.word(), new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord(f.candId(), abbr));
+        }
         jdbc.query("""
                 SELECT C.CAND_ID, C.WORD
                 FROM   TB_MDM_TERM_CAND C
@@ -726,6 +773,22 @@ public class LgcTermCandStore {
             out.putIfAbsent(rs.getString("WORD"), new com.dongkuk.dmes.mdm.dma.naming.ComposeOptions.ExtraWord(rs.getLong("CAND_ID"), null));
         });
         return out;
+    }
+
+    private String termAbbrById(long termId) {
+        List<String> r = jdbc.queryForList("SELECT T.ENG_ABBR FROM TB_MDM_TERM T WHERE T.TERM_ID = :id",
+                new MapSqlParameterSource("id", termId), String.class);
+        return r.isEmpty() ? null : blankToNull(r.get(0));
+    }
+
+    private String termAbbrByName(String name) {
+        List<String> r = jdbc.queryForList("SELECT T.ENG_ABBR FROM TB_MDM_TERM T WHERE T.TERM_NAME = :n ORDER BY T.TERM_ID",
+                new MapSqlParameterSource("n", name), String.class);
+        return r.isEmpty() ? null : blankToNull(r.get(0));
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     /** 낱말로 자르기 대상 행 조건 — 다듬은 설명에 낱말이 들고(대소문자 무시) 분해 상태를 바꿀 수 있는 행(미처리·용어 대기·분해 끝, 보류·제외·확정 뺌). */

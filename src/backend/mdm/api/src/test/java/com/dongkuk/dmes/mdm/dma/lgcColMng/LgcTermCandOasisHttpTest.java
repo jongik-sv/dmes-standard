@@ -758,13 +758,14 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
                 .put("definition", "시스템을 쓰는 사람"))));
         long user = result(post("candAdd", STD_ADMIN, json.createObjectNode().set("words", json.createArrayNode().add("사용자"))))
                 .path("candIds").get(0).asLong();
-        result(post("candSave", STEWARD, saveParams(user, fix("NEW_TERM").put("termName", "사용자").put("engAbbr", "USR")
-                .put("definition", "쓰는 사람"))));
+        // 새 대상은 유추 값만 둔다 — 확인함으로 저장하면 확인함 가안 약어(2026-12-22)로 행이 이미 「사용자」 로 잘려 옛 대상에 걸린 행이 없다
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET AI_JSON = ?, CAND_STAT = 'INFERRED' WHERE CAND_ID = ?",
+                "{\"word\":\"사용자\",\"action\":\"NEW_TERM\",\"termName\":\"사용자\",\"engAbbr\":\"USR\"}", user);
 
         JsonNode dry = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong).put("dryRun", true)
                 .set("newWords", json.createArrayNode().add("사용자"))));
         assertFalse(dry.path("carry").asBoolean(true), dry.toString());
-        assertTrue(dry.path("newKept").asBoolean(false));
+        assertTrue(dry.path("newKept").asBoolean(false), dry.toString());
         assertFalse(dry.path("oldRemove").asBoolean(true));
 
         JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong)
@@ -773,10 +774,29 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertTrue(r.path("newKept").asBoolean(false));
         assertFalse(r.path("oldRemoved").asBoolean(true));
         assertTrue(r.path("carryNote").asText().contains("그 값을 뒀습니다"), r.toString());
-        assertTrue(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user).contains("USR"),
+        assertTrue(jdbc.queryForObject("SELECT AI_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user).contains("USR"),
                 "새 대상 값은 그대로");
         assertEquals("CONFIRMED", candStat(yong), "옛 값은 섞지 않고 옛 대상에 남는다");
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, yong));
+    }
+
+    @Test
+    void C16_확인함_값은_가안_약어로_미리_자르고_이어진_같은_약어는_한_번만_쓰되_용어_대기로_둔다() throws Exception {
+        insertTerm("번호", "NO");
+        load(row("A", "TB_A", "ANN_BASE_NO", "ANN 소둔 번호"));
+        long sodun = candIdOf("소둔");
+        long ann = candIdOf("ANN");
+        result(post("candSave", STEWARD, saveParams(sodun, fix("NEW_TERM").put("termName", "소둔").put("engAbbr", "ANN")
+                .put("definition", "열처리"))));
+        JsonNode r = result(post("candSave", STEWARD, saveParams(ann, fix("ALIAS").put("termName", "소둔"))));
+        assertTrue(r.path("resplit").asInt(0) > 0, r.toString());
+        assertEquals("ANN_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class),
+                "ANN(별칭 → 소둔 ANN)·소둔(ANN) 이어진 ANN 은 한 번");
+        assertEquals("TERM_WAIT", jdbc.queryForObject("SELECT PROC_STAT FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class),
+                "사전 용어가 아니라 분해 끝이 아니다");
+        // 확인함을 보류하면 가안 약어가 빠진다 — 별칭 ANN 도 대표(소둔) 약어를 잃는다
+        result(post("candHold", STD_ADMIN, json.createObjectNode().set("candIds", ids(sodun))));
+        assertEquals("***_***_NO", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'ANN_BASE_NO'", String.class));
     }
 
     @Test

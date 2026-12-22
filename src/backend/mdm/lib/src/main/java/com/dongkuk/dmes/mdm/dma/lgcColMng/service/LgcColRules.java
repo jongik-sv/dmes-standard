@@ -22,6 +22,8 @@ public final class LgcColRules {
     public static final String EXCLUDED = "EXCLUDED";
     /** 상태 탭의 「상태 섞임」 — 상태 코드가 아니라 묶음 조건이다. */
     public static final String MIXED = "MIXED";
+    /** 용어 대기 중 남은 낱말이 모두 확인함(저장)이라 등록만 하면 되는 수 — 상태별 수의 덧붙임 키(2026-12-22). */
+    public static final String TERM_WAIT_SAVED = "TERM_WAIT_SAVED";
 
     /** 묶음 상태 순서 — 작을수록 덜 된 상태. 보류는 사람 판단이 필요해 가장 앞, 제외는 모두 제외일 때만 묶음 상태가 된다. */
     public static final List<String> STATE_ORDER = List.of(HOLD, NEW, TERM_WAIT, SPLIT, NAMED, RULED, MIGRATED, EXCLUDED);

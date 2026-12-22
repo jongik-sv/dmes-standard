@@ -779,6 +779,16 @@ public class LgcTermCandService {
 
     // ── action: candSave ──────────────────────────────────────────────
 
+    /** 대상에 걸린 행과 다듬은 설명에 그 낱말이 든 행(미처리·용어 대기·분해 끝) — 확인함 가안 약어가 바뀔 때 다시 분해할 행. */
+    private List<Long> wordRows(List<LgcTermCandStore.Cand> cands) {
+        java.util.LinkedHashSet<Long> rows = new java.util.LinkedHashSet<>();
+        for (LgcTermCandStore.Cand c : cands) {
+            rows.addAll(store.linkedRowIds(List.of(c.candId())));
+            rows.addAll(store.wordCutRowIds(c.word()));
+        }
+        return new ArrayList<>(rows);
+    }
+
     /**
      * 확정 값 저장 → 확인함(기능설계서 B-102·B-103). 담당자도 한다(역할 검사 없음, §7.3). {@code accept} 면 유추 값을 그대로 확정 값으로 쓴다
      * (별칭·동의어 목록 포함).
@@ -808,8 +818,11 @@ public class LgcTermCandService {
         fix.put("accepted", Boolean.TRUE.equals(req.getAccept()));
         fix.put("at", Instant.now().toString());
         store.saveFix(cand.candId(), toJson(fix));
+        // 확인함 값은 분해 추가 낱말(가안 약어)이라 걸린 행·낱말이 든 행을 바로 다시 분해한다(2026-12-22)
+        LgcCandCollector.Resplit rs = collector.resplit(wordRows(List.of(cand)));
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("resplit", rs.rows());
         out.put("candId", cand.candId());
         out.put("stat", LgcCandRules.CONFIRMED);
         out.put("fix", fix);
@@ -859,10 +872,15 @@ public class LgcTermCandService {
     public Map<String, Object> candHold(LgcCandRequest request) {
         guard.requireStdAdmin();
         List<Long> ids = requireIds(request);
+        List<LgcTermCandStore.Cand> confirmed = ids.stream().map(store::find).flatMap(java.util.Optional::stream)
+                .filter(c -> LgcCandRules.CONFIRMED.equals(c.stat())).toList();
         int n = store.moveStat(ids, List.of(LgcCandRules.NEW, LgcCandRules.INFERRED, LgcCandRules.CONFIRMED), LgcCandRules.HOLD,
                 request.getMemo() == null || request.getMemo().isBlank() ? null : request.getMemo().trim(), true);
+        // 확인함을 보류하면 가안 약어가 빠진다 — 그 낱말이 든 행을 다시 분해한다(2026-12-22)
+        int resplit = confirmed.isEmpty() ? 0 : collector.resplit(wordRows(confirmed)).rows();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("changed", n);
+        out.put("resplit", resplit);
         return out;
     }
 
@@ -897,8 +915,11 @@ public class LgcTermCandService {
             store.restoreFixOfSplit(c.candId(), prev == null ? null : toJson(prev));
         }
         int n = store.restorePrev(ids, List.of(LgcCandRules.HOLD, LgcCandRules.REJECTED, LgcCandRules.SPLIT));
-        LgcCandCollector.Resplit r = resplitCands.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0)
-                : collector.resplit(store.linkedRowIds(resplitCands));
+        // 보류를 풀어 확인함으로 돌아가면 가안 약어가 다시 들어간다 — 그 낱말이 든 행도 다시 분해한다(2026-12-22)
+        List<LgcTermCandStore.Cand> heldBack = cands.stream().filter(c -> LgcCandRules.HOLD.equals(c.stat())).toList();
+        java.util.LinkedHashSet<Long> rows = new java.util.LinkedHashSet<>(resplitCands.isEmpty() ? List.of() : store.linkedRowIds(resplitCands));
+        rows.addAll(wordRows(heldBack));
+        LgcCandCollector.Resplit r = rows.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0) : collector.resplit(new ArrayList<>(rows));
         int orphans = splits.isEmpty() ? 0 : collector.deleteOrphans();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("changed", n);

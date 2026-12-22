@@ -20,7 +20,7 @@ import { CandTab } from "./CandTab";
 import { loadHeadText, loadLine, procStatBadge, resultCountText, splitButtonLabel } from "./helpers";
 import { LegacyTab, type LegacyHead, type LegacyTabHandle } from "./LegacyTab";
 import { MapTab } from "./MapTab";
-import { HEAD_STATS, PROC_STAT_LABEL } from "./types";
+import { HEAD_STATS, PROC_STAT_LABEL, TERM_WAIT_SAVED, termWaitLabel } from "./types";
 
 const SCREEN_ID = "lgcColMng";
 
@@ -92,7 +92,11 @@ export default function LgcColMngPage() {
           </span>
         ) : null}
         {HEAD_STATS.map((s) => (
-          <Badge key={s} label={`${PROC_STAT_LABEL[s]} ${(stateCounts?.[s] ?? 0).toLocaleString()}`} tone={procStatBadge(s).tone} />
+          <Badge
+            key={s}
+            label={s === "TERM_WAIT" ? termWaitLabel(PROC_STAT_LABEL[s], stateCounts?.[s] ?? 0, stateCounts?.[TERM_WAIT_SAVED]) : `${PROC_STAT_LABEL[s]} ${(stateCounts?.[s] ?? 0).toLocaleString()}`}
+            tone={procStatBadge(s).tone}
+          />
         ))}
       </div>
 

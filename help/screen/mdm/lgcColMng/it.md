@@ -190,7 +190,7 @@ flowchart TD
   2. 분해 단위 = 다듬은 설명 하나(설명이 없으면 COLUMN_NAME 하나). `chunkSize` 개를 가져옵니다.
   3. 호출마다 용어 사전을 읽어 `ColumnNameComposer` 를 만들고 `forward` 로 분해합니다. 설명이 없거나 토큰이 0개면 COLUMN_NAME 을 `reverse` 로 역분해한 가안입니다.
      - 옵션 `ComposeOptions.migration(extras)`: `bigChunkFirst` 끔(덩어리 조각 자르기, 2026-12-21), `latinWholeWord` 켬. 사전이 일부만 덮는 덩어리도 아는 조각을 용어로 둡니다(병합그룹일련번호 → `***_GRP_SEQ_NO`).
-     - `extras` = 사람이 넣은 열린 대상 낱말(`MANUAL_YN = 'Y'`, `LgcTermCandStore.manualOpenWords`). 호출마다 한 번 읽습니다. 토큰 `CANDIDATE`, 약어 `***` 라 행은 `TERM_WAIT` 입니다.
+     - `extras` = 추가 낱말(`LgcTermCandStore.manualOpenWords`). 아래 「추가 낱말과 동음 반복 제거」 참고.
   4. 단위의 대상 행 모두에 `SPLIT_JSON`·`PROP_LOGICAL`·`PROP_PHYS`·`PLACEHOLDER_YN`·상태를 저장합니다.
 - **출력**: `termWaitRows`·`splitRows`·`newCands`(늘 0)·`notCleaned`(다듬기 전이라 건너뛴 행)·`remaining`·`done`
 - **소스**: `split` :374 · `compose` :415 · `LgcColWriter.java` `applySplit` :442 · `LgcSplitResult.java` `of` :34
@@ -221,6 +221,12 @@ flowchart TD
 - **예외**: 대상 없음 → `대상 기존 컬럼을 고르세요`
 - **소스**: `editClean` :431 · `LgcColWriter.java` `setEditedClean` :505 · `revertEditedClean` :523 · `applySplitToRow` :568
 </details>
+
+### 추가 낱말과 동음 반복 제거
+
+- `extras` = 추가 낱말(`LgcTermCandStore.manualOpenWords`, 호출마다 한 번 읽음). ① 확인함 대상(2026-12-22) — `FIX_JSON` 약어: `NEW_TERM`·`COMPOUND` 는 `engAbbr`, `ALIAS`·`SYNONYM` 은 `repTermId` 용어 → `termName` 사전 용어 → 같은 이름 확인함 새 용어 `engAbbr` 순. ② 사람이 넣은 열린 대상(`MANUAL_YN = 'Y'`) — 약어 `***`. 토큰은 `CANDIDATE` 이고, `LgcSplitResult.of` 가 `CANDIDATE` 토큰이 있으면 약어가 있어도 `placeholder` 로 두어 행은 `TERM_WAIT` 입니다.
+- 동음 반복 제거(2026-12-22, `LgcSplitResult.dedupPhys`): 정방향 물리명에서 바로 앞 토큰과 약어가 같으면 한 번만 씁니다(`***` 는 제외). 논리명·토큰은 그대로입니다.
+- 다시 분해 시점 추가(2026-12-22): `candSave`(확정 저장), `candHold`(확인함을 보류), `candRelease`(보류 되돌리기). 대상에 걸린 행 + 다듬은 설명에 낱말이 든 행(`wordCutRowIds`).
 
 ## 쓰기 보조 동작
 
@@ -259,7 +265,7 @@ flowchart TD
 
 | action | 메서드 | 조회 테이블 | 하는 일 |
 |---|---|---|---|
-| `search` | `search` :79 · `LgcColReader.filter` :46 · `page` :145 | `TB_MDM_LGC_COL`·`TB_MDM_LGC_LOAD`·`TB_MDM_COLUMN` | COLUMN_NAME 묶음 한 쪽(기본 200, 최대 1,000, 테이블 수 많은 순), 묶음 상태별 수, 행 상태별 수, 테이블 묶음 값, 종류별 마지막 회차 |
+| `search` | `search` :79 · `LgcColReader.filter` :46 · `page` :145 | `TB_MDM_LGC_COL`·`TB_MDM_LGC_LOAD`·`TB_MDM_COLUMN` | COLUMN_NAME 묶음 한 쪽(기본 200, 최대 1,000, 테이블 수 많은 순), 묶음 상태별 수, 행 상태별 수(둘 다 `TERM_WAIT_SAVED` = 용어 대기 중 물리명에 `***` 가 없는 「저장만」 수, `groupStateCounts`·`rowStateCounts`), 테이블 묶음 값, 종류별 마지막 회차 |
 | `tables` | `tables` :128 · `rowsOf` :317 | `TB_MDM_LGC_COL` | COLUMN_NAME 의 테이블 행, 대표 설명·타입과 다른지, 필터 전 건수 |
 | `view` | `view` :175 · `refsOf` :363 | `TB_MDM_LGC_COL`·`TB_MDM_TERM_REF`·`TB_MDM_COLUMN` | 설명별 묶음(행 많은 순), 대표 묶음, 참고 사전 최대 50건, 다음 할 일 |
 

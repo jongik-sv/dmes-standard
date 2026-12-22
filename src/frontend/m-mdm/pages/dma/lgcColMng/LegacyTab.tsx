@@ -99,6 +99,8 @@ import {
   SPLIT_FILTER_OPTIONS,
   SRC_SYS_OPTIONS,
   STAT_MIXED,
+  TERM_WAIT_SAVED,
+  termWaitLabel,
   TABLE_FILTERS,
   TYPE_SRC_OPTIONS,
   type LegacyColRow,
@@ -499,7 +501,10 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
     const withCount = (label: string, n: number | undefined) => (n == null ? label : `${label} ${n.toLocaleString()}`);
     return [
       { key: ALL_TAB, label: withCount("전체", counts.ALL) },
-      ...PROC_STATS.map((s) => ({ key: s, label: withCount(PROC_STAT_LABEL[s], counts[s]) })),
+      ...PROC_STATS.map((s) => ({
+        key: s,
+        label: s === "TERM_WAIT" ? termWaitLabel(PROC_STAT_LABEL[s], counts[s], counts[TERM_WAIT_SAVED]) : withCount(PROC_STAT_LABEL[s], counts[s]),
+      })),
       { key: STAT_MIXED, label: withCount("상태 섞임", counts[STAT_MIXED]) },
     ];
   }, [stateCounts]);

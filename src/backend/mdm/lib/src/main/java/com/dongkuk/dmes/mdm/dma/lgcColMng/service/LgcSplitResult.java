@@ -6,6 +6,8 @@ import com.dongkuk.dmes.mdm.dma.naming.MatchVia;
 import com.dongkuk.dmes.mdm.dma.naming.NameComposition;
 import com.dongkuk.dmes.mdm.dma.naming.NameToken;
 import com.dongkuk.dmes.mdm.dma.naming.TermCandidate;
+import com.dongkuk.dmes.mdm.dma.naming.TokenStatus;
+import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,14 +50,37 @@ public record LgcSplitResult(Map<String, Object> json, String logical, String ph
             m.put("numeric", isNumeric(t.surface()));
             tokens.add(m);
         }
+        boolean forward = c.direction() != Direction.REVERSE;
+        String phys = forward ? dedupPhys(c.tokens()) : c.physName();
+        // 등록 전 용어 대상(CANDIDATE)은 확인함 약어가 있어도 사전 용어가 아니다 — 행은 용어 대기로 남긴다(2026-12-22)
+        boolean placeholder = c.placeholder() || c.tokens().stream().anyMatch(t -> t.status() == TokenStatus.CANDIDATE);
         Map<String, Object> json = new LinkedHashMap<>();
-        json.put("mode", c.direction() == Direction.REVERSE ? "REVERSE" : "FORWARD");
+        json.put("mode", forward ? "FORWARD" : "REVERSE");
         json.put("input", c.input());
         json.put("logical", c.logicalName());
-        json.put("phys", c.physName());
-        json.put("placeholder", c.placeholder());
+        json.put("phys", phys);
+        json.put("placeholder", placeholder);
         json.put("tokens", tokens);
-        return new LgcSplitResult(json, c.logicalName(), c.physName(), c.placeholder());
+        return new LgcSplitResult(json, c.logicalName(), phys, placeholder);
+    }
+
+    /**
+     * 정방향 물리명 — 토큰 약어를 {@code _} 로 잇되, 바로 앞 토큰과 약어가 같으면 한 번만 쓴다(동음 반복 제거, 2026-12-22).
+     * 「ANN 소둔」 {@code ANN_ANN} → {@code ANN}, 「종류 구분」 {@code TP_TP} → {@code TP}. 자리 표시 {@code ***} 는 줄이지 않는다.
+     * 논리명·토큰은 그대로 둔다.
+     */
+    static String dedupPhys(List<NameToken> tokens) {
+        List<String> out = new ArrayList<>(tokens.size());
+        String prev = null;
+        for (NameToken t : tokens) {
+            String a = t.abbr();
+            if (a != null && a.equals(prev) && !NamingRules.PLACEHOLDER.equals(a)) {
+                continue;
+            }
+            out.add(a);
+            prev = a;
+        }
+        return String.join("_", out);
     }
 
     /** 숫자만 있는 토큰인지. */

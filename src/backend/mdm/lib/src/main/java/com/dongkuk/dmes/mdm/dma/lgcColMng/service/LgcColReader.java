@@ -260,6 +260,16 @@ public class LgcColReader {
         });
         out.put("ALL", all[0]);
         out.put(LgcColRules.MIXED, mixed[0]);
+        // 용어 대기 중 「저장만 남음」(2026-12-22) — 묶음의 용어 대기 행이 모두 *** 없이(남은 낱말이 확인함 약어로) 잘린 컬럼명
+        Integer saved = jdbc.queryForObject(f.withSql() + """
+                SELECT COUNT(*)
+                FROM   H B
+                WHERE  B.GRP_STAT = 'TERM_WAIT'
+                AND    NOT EXISTS (SELECT 1 FROM F A
+                                   WHERE  A.COLUMN_NAME = B.COLUMN_NAME
+                                   AND    A.PROC_STAT = 'TERM_WAIT'
+                                   AND    (A.PROP_PHYS IS NULL OR INSTR(A.PROP_PHYS, '***') > 0))""", f.params(), Integer.class);
+        out.put(LgcColRules.TERM_WAIT_SAVED, saved == null ? 0 : saved);
         return out;
     }
 
@@ -277,6 +287,14 @@ public class LgcColReader {
             all[0] += rs.getInt("CNT");
         });
         out.put("ALL", all[0]);
+        Integer saved = jdbc.queryForObject(f.withSql() + """
+                SELECT COUNT(*)
+                FROM   F A
+                WHERE  A.COLUMN_NAME IN (SELECT B.COLUMN_NAME FROM H B)
+                AND    A.PROC_STAT = 'TERM_WAIT'
+                AND    A.PROP_PHYS IS NOT NULL
+                AND    INSTR(A.PROP_PHYS, '***') = 0""", f.params(), Integer.class);
+        out.put(LgcColRules.TERM_WAIT_SAVED, saved == null ? 0 : saved);
         return out;
     }
 
