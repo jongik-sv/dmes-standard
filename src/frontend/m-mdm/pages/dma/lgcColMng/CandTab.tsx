@@ -2,7 +2,7 @@
 
 /**
  * 탭 ② 용어 대상·내용 유추(기능설계서 §4, 설계 §8·§9). 배치는 시안 `TermMatch` 를 따른다.
- * 위에서부터 목표 머리(§4.1 머리) → 진행 순서 ①~⑤ → 상태 탭·실행 단추 → [용어 대상 목록 | 대상 상세] → 추천 합성어(A-COMP).
+ * 위에서부터 목표 머리(§4.1 머리) → 진행 순서 ①~⑤ → 상태 탭·실행 단추 → [(용어 대상 목록 / 그 밑 추천 합성어(A-COMP)) | 대상 상세]. 진행 순서는 처음에 접혀 있다.
  *
  * - 목록은 `candSearch` 서버 쪽 나누기(200행). 상태 탭·낱말 찾기로 거른다. 행을 누르면 `candView` 로 상세를 연다.
  * - 유추는 `inferStart` 로 작업만 넣고, 도는 동안 `inferStatus` 를 2초마다 본다(설계 §9.2). 끝나면 목록·상세를 다시 읽는다.
@@ -996,7 +996,7 @@ export const CandTab = memo(
           ) : null}
 
           {/* 진행 순서 ①~⑤ */}
-          <CardGroup id="lgc-cand-steps" title="진행 순서" columns={5}>
+          <CardGroup id="lgc-cand-steps" title="진행 순서" columns={5} defaultOpen={false}>
             {CAND_STEPS.map((s) => (
               <CardFrame key={s.title} title={s.title}>
                 {s.body}
@@ -1064,8 +1064,9 @@ export const CandTab = memo(
           ) : null}
         </div>
 
-        <ContentBody root direction="column" resizable storageKey="mdm.dma.lgcColMng.cand.v2">
-          <ContentBody direction="row" resizable storageKey="mdm.dma.lgcColMng.cand.v2.main" flex={1}>
+        <ContentBody root direction="row" resizable storageKey="mdm.dma.lgcColMng.cand.v3">
+          {/* 왼쪽: 용어 대상 목록 → 그 밑 추천 합성어, 오른쪽: 대상 상세(전체 높이) */}
+          <ContentBody direction="column" resizable storageKey="mdm.dma.lgcColMng.cand.v3.left" flex={1}>
             <ContentPanel>
               <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
                 <div style={{ flex: 1, minHeight: 0 }}>
@@ -1109,60 +1110,60 @@ export const CandTab = memo(
                 />
               </div>
             </ContentPanel>
-            <ContentPanel width="40%" scrollY>
-              <CandDetail
-                view={view}
-                focusWord={missingWord ?? focusWord}
-                busy={busy}
-                perms={detailPerms}
-                kureAction={kureAction}
-                onReinfer={onReinfer}
-                onHold={() => setHoldOpen(true)}
-                onReject={() => void onReject()}
-                onRelease={onRelease}
-                onDelete={() => void onDelete()}
-                onSave={onSave}
-                onSaveHint={onSaveHint}
-                onHintReinfer={onHintReinfer}
-                onSplit={() => setSplitOpen(true)}
-                onRename={() => setRenameOpen(true)}
-              />
+            <ContentPanel height="30%">
+              <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "var(--spacing-xs)" }}>
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <GridPanel
+                    title="추천 합성어"
+                    count={compounds.length}
+                    titleExtra={<MutedText>분해는 되지만 기존 컬럼명이 다른 약어 묶음을 꾸준히 쓰는 낱말 → 합성어 대상으로 추천. 담당자가 직접 추가도 가능</MutedText>}
+                    headerExtra={
+                      <span style={ROW}>
+                        <Button size="sm" aiPress="direct" disabled={busy || !can.compoundSuggest} onClick={() => void findCompounds()}>
+                          추천 찾기 실행
+                        </Button>
+                        <Button size="sm" disabled={busy || !can.compoundAdd} onClick={() => openCompound(null)}>
+                          합성어 직접 추가
+                        </Button>
+                      </span>
+                    }
+                  >
+                    <AgDataGrid
+                      gridId="candCompound"
+                      columnSizing="fit"
+                      columns={COMP_COLUMNS}
+                      data={compoundRows}
+                      rowKey="word"
+                      onRowDoubleClick={(r) => can.compoundAdd && openCompound({ termName: String(r.word ?? ""), abbrGroup: String(r.abbrGroup ?? "") })}
+                      loading={isBusy("compound")}
+                    />
+                  </GridPanel>
+                </div>
+                <MutedText>
+                  추천 기준(안): 한 낱말이 든 기존 컬럼의 [70]% 이상이 같은 약어 묶음을 쓰고, 그 묶음의 조각이 모두 사전 용어 약어(예: SHT=시트, CNT=수)일 때. 직접 추가는 용어명과
+                  약어 묶음(SHT_CNT)만 넣으면 구성 용어를 사전에서 찾아 채움. 추천 행을 두 번 누르면 그 값으로 추가 창이 열림.
+                </MutedText>
+              </div>
             </ContentPanel>
           </ContentBody>
-          <ContentPanel height="30%">
-            <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: "var(--spacing-xs)" }}>
-              <div style={{ flex: 1, minHeight: 0 }}>
-                <GridPanel
-                  title="추천 합성어"
-                  count={compounds.length}
-                  titleExtra={<MutedText>분해는 되지만 기존 컬럼명이 다른 약어 묶음을 꾸준히 쓰는 낱말 → 합성어 대상으로 추천. 담당자가 직접 추가도 가능</MutedText>}
-                  headerExtra={
-                    <span style={ROW}>
-                      <Button size="sm" aiPress="direct" disabled={busy || !can.compoundSuggest} onClick={() => void findCompounds()}>
-                        추천 찾기 실행
-                      </Button>
-                      <Button size="sm" disabled={busy || !can.compoundAdd} onClick={() => openCompound(null)}>
-                        합성어 직접 추가
-                      </Button>
-                    </span>
-                  }
-                >
-                  <AgDataGrid
-                    gridId="candCompound"
-                    columnSizing="fit"
-                    columns={COMP_COLUMNS}
-                    data={compoundRows}
-                    rowKey="word"
-                    onRowDoubleClick={(r) => can.compoundAdd && openCompound({ termName: String(r.word ?? ""), abbrGroup: String(r.abbrGroup ?? "") })}
-                    loading={isBusy("compound")}
-                  />
-                </GridPanel>
-              </div>
-              <MutedText>
-                추천 기준(안): 한 낱말이 든 기존 컬럼의 [70]% 이상이 같은 약어 묶음을 쓰고, 그 묶음의 조각이 모두 사전 용어 약어(예: SHT=시트, CNT=수)일 때. 직접 추가는 용어명과
-                약어 묶음(SHT_CNT)만 넣으면 구성 용어를 사전에서 찾아 채움. 추천 행을 두 번 누르면 그 값으로 추가 창이 열림.
-              </MutedText>
-            </div>
+          <ContentPanel width="40%" scrollY>
+            <CandDetail
+              view={view}
+              focusWord={missingWord ?? focusWord}
+              busy={busy}
+              perms={detailPerms}
+              kureAction={kureAction}
+              onReinfer={onReinfer}
+              onHold={() => setHoldOpen(true)}
+              onReject={() => void onReject()}
+              onRelease={onRelease}
+              onDelete={() => void onDelete()}
+              onSave={onSave}
+              onSaveHint={onSaveHint}
+              onHintReinfer={onHintReinfer}
+              onSplit={() => setSplitOpen(true)}
+              onRename={() => setRenameOpen(true)}
+            />
           </ContentPanel>
         </ContentBody>
 
