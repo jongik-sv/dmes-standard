@@ -734,10 +734,12 @@
   "col|abbr|false",
   "col|abbr|false",
   "col|act|false",
+  "col|category|false",
   "col|engName|false",
   "col|reason|false",
   "col|score|false",
   "col|score|false",
+  "col|srcName|false",
   "col|termName|false",
   "col|termName|false"
  ],

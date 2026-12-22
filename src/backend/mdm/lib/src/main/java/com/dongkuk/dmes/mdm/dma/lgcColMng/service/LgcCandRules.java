@@ -1229,6 +1229,9 @@ public final class LgcCandRules {
     /** 참고 사전 머리 글자 → 칸. 「냉연 표준 단어 사전(제미나이)」 시트 MDM_Word_Dictionary 의 머리 글자를 받는다(기능설계서 §4.4). */
     static final Map<String, String> REF_HEADERS = Map.ofEntries(
             Map.entry("WORD", "WORD"), Map.entry("한글 단어명", "WORD"), Map.entry("단어", "WORD"),
+            // 유니업 용어집(TermsInfoList, 2026-12-22): 구분 = System(MES·ERP), 약어 = Identifier
+            Map.entry("Standard word", "WORD"), Map.entry("Full name", "ENG_NAME"), Map.entry("Identifier", "ABBR"),
+            Map.entry("System", "CATEGORY"), Map.entry("구분", "CATEGORY"),
             Map.entry("ENG_NAME", "ENG_NAME"), Map.entry("영문 풀네임", "ENG_NAME"), Map.entry("영문명", "ENG_NAME"),
             Map.entry("ABBR", "ABBR"), Map.entry("표준 약어", "ABBR"), Map.entry("약어", "ABBR"),
             Map.entry("CATEGORY", "CATEGORY"), Map.entry("도메인(카테고리)", "CATEGORY"), Map.entry("분류", "CATEGORY"),
@@ -1252,6 +1255,10 @@ public final class LgcCandRules {
         });
         if (out.get("WORD") == null) {
             return null;
+        }
+        // 유니업 ERP 행은 영문명 자리에 「Required」 만 있다 — 영문명이 아니다
+        if ("Required".equalsIgnoreCase(out.get("ENG_NAME"))) {
+            out.remove("ENG_NAME");
         }
         String yn = upper(out.get("CLASS_WORD_YN"));
         out.put("CLASS_WORD_YN", "Y".equals(yn) || "N".equals(yn) ? yn : null);

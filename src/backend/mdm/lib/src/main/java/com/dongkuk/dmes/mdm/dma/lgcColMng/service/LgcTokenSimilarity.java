@@ -130,7 +130,7 @@ public class LgcTokenSimilarity {
     }
 
     /** 참고 사전 단어 하나(KURE 참고 행, 2026-12-22). */
-    public record RefWord(long refId, String srcName, String word, String engName, String abbr) {
+    public record RefWord(long refId, String srcName, String word, String engName, String abbr, String category) {
     }
 
     /** 참고 사전 벡터 — 인코딩 입력 글 → 벡터. 처음에는 뒤에서 채운다({@link #warmRefs}). */
@@ -177,6 +177,7 @@ public class LgcTokenSimilarity {
             m.put("srcName", r.srcName());
             m.put("termName", r.word());
             m.put("engName", r.engName());
+            m.put("category", r.category());
             m.put("abbr", r.abbr());
             m.put("score", dot(q, v));
             out.add(m);

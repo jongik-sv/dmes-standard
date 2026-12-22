@@ -1106,11 +1106,11 @@ public class LgcTermCandStore {
     /** 참고 사전 단어 전체(KURE 참고 행) — 단어가 빈 행은 뺀다. */
     public List<LgcTokenSimilarity.RefWord> refWords() {
         return jdbc.query("""
-                SELECT A.REF_ID, A.SRC_NAME, A.WORD, A.ENG_NAME, A.ABBR
+                SELECT A.REF_ID, A.SRC_NAME, A.WORD, A.ENG_NAME, A.ABBR, A.CATEGORY
                 FROM   TB_MDM_TERM_REF A
                 WHERE  A.WORD IS NOT NULL
                 ORDER BY A.REF_ID""", new MapSqlParameterSource(),
-                (rs, i) -> new LgcTokenSimilarity.RefWord(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)));
+                (rs, i) -> new LgcTokenSimilarity.RefWord(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)));
     }
 
     public List<Map<String, Object>> refsMatching(String word) {
@@ -1119,13 +1119,16 @@ public class LgcTermCandStore {
                 SELECT A.REF_ID, A.SRC_NAME, A.WORD, A.ENG_NAME, A.ABBR, A.CATEGORY, A.CLASS_WORD_YN, A.SYNONYMS
                 FROM   TB_MDM_TERM_REF A
                 WHERE  UPPER(A.WORD) = UPPER(:w)
+                OR     UPPER(A.ABBR) = UPPER(:w)
                 OR     INSTR(UPPER(A.SYNONYMS), UPPER(:w)) > 0
                 ORDER BY A.SRC_NAME, A.REF_ID
                 FETCH FIRST 200 ROWS ONLY""", new MapSqlParameterSource("w", word), rs -> {
             String refWord = rs.getString("WORD");
             String syn = rs.getString("SYNONYMS");
+            String abbr = rs.getString("ABBR");
             String via = refWord != null && refWord.trim().equalsIgnoreCase(word) ? "WORD"
-                    : LgcCandRules.refSynonyms(syn).stream().anyMatch(s -> s.equalsIgnoreCase(word)) ? "SYNONYM" : null;
+                    : LgcCandRules.refSynonyms(syn).stream().anyMatch(s -> s.equalsIgnoreCase(word)) ? "SYNONYM"
+                    : abbr != null && abbr.trim().equalsIgnoreCase(word) ? "ABBR" : null;
             if (via == null || out.size() >= 50) {
                 return;
             }

@@ -258,6 +258,8 @@ export interface RefKureRow {
   termName: string;
   engName?: string | null;
   abbr?: string | null;
+  /** 용어집 안 구분 — 제미나이 = 도메인, 유니업 = MES·ERP. */
+  category?: string | null;
   score?: number | null;
 }
 
@@ -270,6 +272,8 @@ export interface CandRef {
   synonyms?: string | null;
   /** 표준어·유의어 중 무엇으로 맞았는가. */
   matchKind?: string | null;
+  /** 맞은 칸 — WORD(같은 단어)·SYNONYM(유의어)·ABBR(같은 약어). */
+  via?: string | null;
 }
 
 /** 자동 검사 한 줄(D-105). */

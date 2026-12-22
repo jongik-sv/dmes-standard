@@ -245,7 +245,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await openRow(1);
     expect(last("candView")).toEqual({ candId: 1 });
     const text = visibleText(detail());
-    for (const s of ["「매수」", "설명 38종 · 120행 · 유추 2026-12-21 10:00", "표준어 매수 · Sheet Count", "모델 qwen3"]) {
+    for (const s of ["「매수」", "설명 38종 · 120행 · 유추 2026-12-21 10:00", "참고 용어집", "모델 qwen3"]) {
       expect(text, s).toContain(s);
     }
     // 근거 — 설명 | 기존 컬럼명 표, LLM 근거 줄과 신뢰도 표지(상·중·하), 입력 항목 표지, 걸린 검사는 목록

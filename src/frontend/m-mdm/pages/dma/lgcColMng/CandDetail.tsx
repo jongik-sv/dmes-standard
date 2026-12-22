@@ -11,7 +11,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, Input, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
+import { Badge, Button, InfoTip, Input, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
 import { HIGHLIGHT_MARK_STYLE, HighlightText, MutedText } from "@dk-oasis/shared/card";
 import { TokenChipInput } from "@dk-oasis/shared/token-chip-input";
 import { uiCols } from "@/ui-meta";
@@ -59,7 +59,6 @@ import {
   type CandHintKind,
   type CandFixPayload,
   type CandListKey,
-  type CandRef,
   type RefKureRow,
   type CandTextKey,
   type CandView,
@@ -212,6 +211,8 @@ export interface CandDetailProps {
 
 /** 참고 사전 KURE 행(참고만) — 단어·영문명·약어·점수. */
 const REF_KURE_COLUMNS: GridColumn[] = uiCols([
+  { key: "srcName", header: "용어집", width: 2, minWidth: 100 },
+  { key: "category", header: "구분", width: 1, minWidth: 70 },
   { key: "termName", header: "단어", width: 2, minWidth: 100 },
   { key: "engName", header: "영문명", width: 2, minWidth: 100 },
   { key: "abbr", header: "약어(참고)", width: 1, minWidth: 70 },
@@ -219,13 +220,8 @@ const REF_KURE_COLUMNS: GridColumn[] = uiCols([
 ], []);
 
 const NO_REF_KURE: RefKureRow[] = [];
-
-function refLine(r: CandRef): string {
-  const head = [r.matchKind, r.word].filter(Boolean).join(" ");
-  const rest = [r.engName, r.category, r.synonyms ? `유의어 ${r.synonyms}` : null, r.abbr ? `약어 ${r.abbr}(참고)` : null].filter(Boolean);
-  const src = r.srcName ? `[${r.srcName}] ` : "";
-  return `${src}${head}${rest.length > 0 ? ` · ${rest.join(" · ")}` : ""}`;
-}
+/** 참고 용어집 표 높이 — 머리줄 + 5행(행 26px). 나머지 행은 표 안에서 스크롤한다. */
+const REF_KURE_HEIGHT = 32 + 5 * 26 + 2;
 
 export const CandDetail = memo(function CandDetail({
   view,
@@ -534,9 +530,15 @@ export const CandDetail = memo(function CandDetail({
           <section style={SECTION} data-testid="lgc-cand-kure">
             <div style={ROW}>
               <strong>KURE 비슷한 용어 → 바로 별칭 등록</strong>
-              <MutedText>
-                진하게 = 의미 점수 0.65 이상(기준 [0.65] 안) · 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장 · 「확인함」 = 등록 전 용어(별칭은 등록 때 함께 들어감)
-              </MutedText>
+              <InfoTip
+                label="KURE 비슷한 용어 설명"
+                testId="lgc-cand-kure-tip"
+                text={[
+                  "진하게 = 의미 점수 0.65 이상(기준 [0.65] 안)",
+                  "[별칭으로 등록]을 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장",
+                  "「확인함」 = 등록 전 용어(별칭은 등록 때 함께 들어감)",
+                ]}
+              />
             </div>
             <AgDataGrid gridId="candKure" height="auto" columnSizing="fit" columns={KURE_COLUMNS} data={kureData} rowKey="kureKey" acceptScreenApply={false} />
             {aliasName ? (
@@ -554,23 +556,18 @@ export const CandDetail = memo(function CandDetail({
           {/* D-103 참고사항 — 참고만 */}
           <section style={SECTION} data-testid="lgc-cand-ref">
             <div style={ROW}>
-              <strong>참고사항 — 냉연 표준 단어 사전(제미나이)</strong>
-              <MutedText>참고만 — 등록·분해·약어 판단에 쓰지 않음 · 약어는 가져오지 않음</MutedText>
+              <strong>참고 용어집</strong>
+              <InfoTip
+                label="참고 용어집 설명"
+                testId="lgc-cand-ref-tip"
+                text={[
+                  "참고만 — 등록·분해·약어 판단에 쓰지 않음, 약어는 가져오지 않음",
+                  "KURE 점수가 높은 단어 10개(5개씩 보이고 스크롤)",
+                  "용어집 = 올린 출처, 구분 = 용어집 안 분류(유니업 = MES·ERP)",
+                ]}
+              />
             </div>
-            <MutedText>같은 말</MutedText>
-            <NoticeBox>
-              {(view?.refs ?? []).length > 0 ? (
-                <div style={SECTION}>
-                  {(view?.refs ?? []).map((r, i) => (
-                    <span key={i}>{refLine(r)}</span>
-                  ))}
-                </div>
-              ) : (
-                "없음"
-              )}
-            </NoticeBox>
             <div style={ROW}>
-              <MutedText>뜻이 가까운 말(KURE)</MutedText>
               {view?.refKureTotal != null && view.refKureReady != null && view.refKureReady < view.refKureTotal ? (
                 <MutedText>
                   준비 중 {view.refKureReady.toLocaleString()} / {view.refKureTotal.toLocaleString()} — 다시 열면 더 많이 비교합니다
@@ -578,7 +575,7 @@ export const CandDetail = memo(function CandDetail({
               ) : null}
             </div>
             {refKure.length > 0 ? (
-              <AgDataGrid gridId="candRefKure" height="auto" columnSizing="fit" columns={REF_KURE_COLUMNS} data={refKureData} rowKey="refId" acceptScreenApply={false} />
+              <AgDataGrid gridId="candRefKure" height={REF_KURE_HEIGHT} columnSizing="fit" columns={REF_KURE_COLUMNS} data={refKureData} rowKey="refId" acceptScreenApply={false} />
             ) : (
               <NoticeBox>없음</NoticeBox>
             )}
@@ -695,7 +692,7 @@ export const CandDetail = memo(function CandDetail({
           <section style={SECTION} data-testid="lgc-cand-hint">
             <div style={ROW}>
               <strong>힌트(유추에 넣음)</strong>
-              <MutedText>낱말을 아는 사람의 설명 — LLM 이 자기 추측보다 앞세움</MutedText>
+              <InfoTip label="힌트 설명" text="낱말을 아는 사람의 설명 — LLM 이 자기 추측보다 앞세움" />
             </div>
             <Textarea
               value={hintDraft}

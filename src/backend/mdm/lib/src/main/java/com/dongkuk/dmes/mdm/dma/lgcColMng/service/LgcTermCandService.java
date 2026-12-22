@@ -806,7 +806,7 @@ public class LgcTermCandService {
     }
 
     /** 참고 사전 KURE 행 수. */
-    static final int KURE_REF_TOP = 5;
+    static final int KURE_REF_TOP = 10;
 
     /**
      * 참고 사전(제미나이) 단어 중 낱말과 뜻이 가까운 것(2026-12-22) — KURE 와 같은 계산, 점수 상위 {@value #KURE_REF_TOP}개.

@@ -371,6 +371,23 @@ class LgcCandRulesTest {
     }
 
     @Test
+    @DisplayName("참고 사전 행 — 유니업 용어집 머리 글자: 구분 = System, 약어 = Identifier, 영문명 「Required」 는 버림")
+    void refRowUniup() {
+        Map<String, Object> raw = new LinkedHashMap<>();
+        raw.put("System", "MES");
+        raw.put("Chain-Korean", "MES공통");
+        raw.put("Standard word", "전적재");
+        raw.put("Full name", "BeforeLoad");
+        raw.put("Identifier", "BF_LD");
+        raw.put("Word classification", "보조어");
+        Map<String, String> r = LgcCandRules.refRow(raw);
+        assertThat(r).containsEntry("WORD", "전적재").containsEntry("ENG_NAME", "BeforeLoad").containsEntry("CATEGORY", "MES");
+        assertThat(r.get("ABBR")).isEqualToIgnoringCase("BF_LD");
+        Map<String, Object> erp = new LinkedHashMap<>(Map.of("System", "ERP", "Standard word", "물리시험", "Full name", "Required"));
+        assertThat(LgcCandRules.refRow(erp)).doesNotContainKey("ENG_NAME").containsEntry("CATEGORY", "ERP");
+    }
+
+    @Test
     @DisplayName("덩어리 나누기 — 덮지 못한 조각만 모으고, 덮인 조각이 없으면 덩어리 그대로, 숫자는 무시")
     void uncoveredWords() {
         var p = (java.util.function.BiFunction<String, Boolean, com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer.ChunkPiece>)
