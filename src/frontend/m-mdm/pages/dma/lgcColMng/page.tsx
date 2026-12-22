@@ -14,6 +14,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { canDoButton, useUserButtonRbac, type PageButton } from "@dk-oasis/shared/layout";
 import { Badge } from "@dk-oasis/shared/form";
 import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
+import { DetailPopover } from "@dk-oasis/shared/detail-popover";
 import { MdmPageLayout } from "@/shell";
 
 import { CandTab } from "./CandTab";
@@ -80,28 +81,38 @@ export default function LgcColMngPage() {
 
   return (
     <MdmPageLayout group="dma" screenId={SCREEN_ID} title="기존 컬럼 관리" buttons={buttons}>
-      {/* A-HEAD — 최근 적재 회차·조회 결과 행 수·상태별 건수(탭 공통) */}
-      <div
-        data-testid="lgc-head"
-        style={{ padding: "var(--spacing-xs) 10px", display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" }}
-      >
-        <span style={{ color: "var(--color-text-secondary)" }}>{loadText}</span>
+      {/* A-HEAD — 조회 결과 행 수는 탭 줄 오른쪽에, 최근 적재 회차·상태별 건수는 [적재·상태] 를 눌러 본다(2026-12-22 — 자리를 줄인다) */}
+      <div style={{ padding: "0 10px", display: "flex", alignItems: "center", gap: "var(--spacing-sm)" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Tabs title="기존 컬럼 관리" items={TAB_ITEMS} activeKey={tab} onChange={(k) => setTab(k as TabKey)} />
+        </div>
         {resultText ? (
-          <span data-testid="lgc-head-result" style={{ fontWeight: 600 }}>
+          <span data-testid="lgc-head-result" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
             {resultText}
           </span>
         ) : null}
-        {HEAD_STATS.map((s) => (
-          <Badge
-            key={s}
-            label={s === "TERM_WAIT" ? termWaitLabel(PROC_STAT_LABEL[s], stateCounts?.[s] ?? 0, stateCounts?.[TERM_WAIT_SAVED]) : `${PROC_STAT_LABEL[s]} ${(stateCounts?.[s] ?? 0).toLocaleString()}`}
-            tone={procStatBadge(s).tone}
-          />
-        ))}
-      </div>
-
-      <div style={{ padding: "0 10px" }}>
-        <Tabs title="기존 컬럼 관리" items={TAB_ITEMS} activeKey={tab} onChange={(k) => setTab(k as TabKey)} />
+        <DetailPopover
+          title="최근 적재 · 상태별 건수"
+          triggerLabel="최근 적재 · 상태별 건수"
+          width={560}
+          testId="lgc-head"
+          content={
+            <div style={{ display: "flex", flexDirection: "column", gap: "var(--spacing-sm)" }}>
+              <span style={{ color: "var(--color-text-secondary)" }}>{loadText}</span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--spacing-xs)" }}>
+                {HEAD_STATS.map((s) => (
+                  <Badge
+                    key={s}
+                    label={s === "TERM_WAIT" ? termWaitLabel(PROC_STAT_LABEL[s], stateCounts?.[s] ?? 0, stateCounts?.[TERM_WAIT_SAVED]) : `${PROC_STAT_LABEL[s]} ${(stateCounts?.[s] ?? 0).toLocaleString()}`}
+                    tone={procStatBadge(s).tone}
+                  />
+                ))}
+              </div>
+            </div>
+          }
+        >
+          <span style={{ whiteSpace: "nowrap" }}>적재·상태</span>
+        </DetailPopover>
       </div>
 
       {/* 탭 ① 은 숨기기만 하고 내리지 않는다 — 탭을 오가도 조회 결과·진행 중인 작업이 남는다. */}

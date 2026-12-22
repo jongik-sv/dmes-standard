@@ -168,7 +168,10 @@ describe("LgcColMngPage", () => {
     const search = calls.find((c) => c.action === "search");
     expect(search?.params).toEqual({ page: 1, pageSize: 200 });
     expect(mocks.grids.legacyList.data).toEqual([ROW]);
-    const head = container.querySelector('[data-testid="lgc-head"]')!;
+    // 최근 적재·상태별 건수는 [적재·상태] 를 눌러야 보인다
+    expect(container.querySelector('[data-testid="lgc-head-panel"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLElement>('[data-testid="lgc-head-trigger"]')!.click());
+    const head = document.body.querySelector('[data-testid="lgc-head-body"]')!;
     expect(visibleText(head)).toContain("최근 적재: 컬럼 목록 회차 3 · cols.xlsx · 2행 · 2026-12-21 15:02");
     expect(visibleText(container.querySelector('[data-testid="lgc-head-result"]')!)).toBe("조회 결과 20,954행 · 컬럼명 7종");
     expect(visibleText(head)).toContain("미처리 5");
