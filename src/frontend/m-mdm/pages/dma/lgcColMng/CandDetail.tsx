@@ -2,8 +2,8 @@
 
 /**
  * 용어 대상 상세(A-CDETAIL, 기능설계서 §4.2). 시안 `TermMatch` 오른쪽 상자 순서대로 그린다.
- * 「낱말」 머리 → 항목 표(LLM 유추 / 확정 값(사람), D-101) → KURE 비슷한 용어(D-102) → 참고사항(D-103) → 근거(D-104)·검사(D-105) →
- * 사람 힌트(D-106) → 단추.
+ * 「낱말」 머리 → 항목 표(LLM 유추 / 확정 값(사람), D-101) → KURE 비슷한 용어(D-102) → 참고사항(D-103) → 검사(D-105) → 사람 힌트(D-106) → 근거(D-104) →
+ * 단추.
  * 확정 칸 초안·힌트 초안은 이 부품 안에 둔다(입력마다 탭 전체가 다시 그려지지 않게). 고른 대상·상세가 바뀌면 초안을 새로 채운다.
  * 대표 용어는 KURE 후보가 먼저 보이고, 「사전 찾기」 칸에 치면 잠시 뒤 사전 전체(`termLookup`)에서 찾아 선택지에 더한다.
  */
@@ -597,7 +597,49 @@ export const CandDetail = memo(function CandDetail({
             )}
           </section>
 
-          {/* D-104 근거 · D-105 검사 */}
+          {/* D-105 검사 — 근거보다 위(2026-12-22) */}
+          <NoticeBox testId="lgc-cand-checks" tone={checks.length === 0 ? undefined : checkSummary === "통과" ? "success" : "warning"}>
+            <strong>검사</strong> {checkSummary}
+            {failedChecks.length > 0 ? (
+              <ul style={CHECK_LIST}>
+                {failedChecks.map((c, i) => (
+                  <li key={i}>
+                    {c.code ? <code>{c.code}</code> : null} {c.message}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </NoticeBox>
+
+          {/* D-106 사람 힌트 — 다음 유추에 「담당자 힌트」로 넣는다 */}
+          <section style={SECTION} data-testid="lgc-cand-hint">
+            <div style={ROW}>
+              <strong>힌트(유추에 넣음)</strong>
+              <InfoTip label="힌트 설명" text="낱말을 아는 사람의 설명 — LLM 이 자기 추측보다 앞세움" />
+            </div>
+            <Textarea
+              value={hintDraft}
+              onChange={(v) => {
+                hintDirtyRef.current = true;
+                setHintDraft(v);
+              }}
+              rows={2}
+              disabled={hintOff}
+              placeholder={CAND_HINT_PLACEHOLDER}
+              aria-label="힌트(유추에 넣음)"
+            />
+            {hintTooLong ? <NoticeBox tone="warning">힌트는 {CAND_HINT_MAX.toLocaleString()}자까지 넣을 수 있습니다.</NoticeBox> : null}
+            <div style={{ ...ROW, justifyContent: "flex-end" }}>
+              <Button size="sm" disabled={hintOff || hintTooLong} onClick={settleHint(onSaveHint)}>
+                힌트 저장
+              </Button>
+              <Button size="sm" aiPress="confirm" disabled={hintOff || hintTooLong || !perms.infer} onClick={settleHint(onHintReinfer)}>
+                힌트 넣고 유추 다시
+              </Button>
+            </div>
+          </section>
+
+          {/* D-104 근거 */}
           <section style={SECTION} data-testid="lgc-cand-evidence">
             <strong>근거(유추 입력)</strong>
             <div style={CHIPS} data-testid="lgc-cand-abbr-hints">
@@ -690,47 +732,8 @@ export const CandDetail = memo(function CandDetail({
               <Badge label="약어 규칙" variant="outline" />
               {model ? <Badge label={`모델 ${model}`} variant="outline" mono /> : null}
             </div>
-            <NoticeBox testId="lgc-cand-checks" tone={checks.length === 0 ? undefined : checkSummary === "통과" ? "success" : "warning"}>
-              <strong>검사</strong> {checkSummary}
-              {failedChecks.length > 0 ? (
-                <ul style={CHECK_LIST}>
-                  {failedChecks.map((c, i) => (
-                    <li key={i}>
-                      {c.code ? <code>{c.code}</code> : null} {c.message}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </NoticeBox>
           </section>
 
-          {/* D-106 사람 힌트 — 다음 유추에 「담당자 힌트」로 넣는다 */}
-          <section style={SECTION} data-testid="lgc-cand-hint">
-            <div style={ROW}>
-              <strong>힌트(유추에 넣음)</strong>
-              <InfoTip label="힌트 설명" text="낱말을 아는 사람의 설명 — LLM 이 자기 추측보다 앞세움" />
-            </div>
-            <Textarea
-              value={hintDraft}
-              onChange={(v) => {
-                hintDirtyRef.current = true;
-                setHintDraft(v);
-              }}
-              rows={2}
-              disabled={hintOff}
-              placeholder={CAND_HINT_PLACEHOLDER}
-              aria-label="힌트(유추에 넣음)"
-            />
-            {hintTooLong ? <NoticeBox tone="warning">힌트는 {CAND_HINT_MAX.toLocaleString()}자까지 넣을 수 있습니다.</NoticeBox> : null}
-            <div style={{ ...ROW, justifyContent: "flex-end" }}>
-              <Button size="sm" disabled={hintOff || hintTooLong} onClick={settleHint(onSaveHint)}>
-                힌트 저장
-              </Button>
-              <Button size="sm" aiPress="confirm" disabled={hintOff || hintTooLong || !perms.infer} onClick={settleHint(onHintReinfer)}>
-                힌트 넣고 유추 다시
-              </Button>
-            </div>
-          </section>
 
         </div>
       </PanelFrame>
