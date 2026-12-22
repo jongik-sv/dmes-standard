@@ -13,6 +13,7 @@ import {
   type CandCounts,
   type CandDeleteResult,
   type CandDraft,
+  type RefKureRow,
   type CandEditKey,
   type CandFixPayload,
   type CandListKey,
@@ -760,4 +761,19 @@ export function renameWordsCheck(word: string, words: readonly string[]): string
 export function wordCutMessage(r: Pick<WordCutResult, "word" | "term" | "resplit" | "newCands">): string {
   const kind = r.term ? "사전 용어" : "용어 대상";
   return `「${r.word}」(${kind})로 ${r.resplit.toLocaleString()}행을 다시 잘랐습니다. 새 용어 대상 ${r.newCands.toLocaleString()}개.`;
+}
+
+/**
+ * 참고 용어집 행으로 확정 값 채우기(2026-12-22) — 용어명·약어·영문명을 옮긴다. 조치가 새 용어·합성어가 아니면 새 용어로 바꾼다.
+ * 약어는 대문자로, 영문명이 없으면 지금 값을 둔다. 정의·별칭·동의어는 그대로.
+ */
+export function refFillDraft(d: CandDraft, r: Pick<RefKureRow, "termName" | "abbr" | "engName">): CandDraft {
+  const keepAction = d.action === "NEW_TERM" || d.action === "COMPOUND";
+  return {
+    ...d,
+    action: keepAction ? d.action : "NEW_TERM",
+    termName: r.termName,
+    engAbbr: r.abbr ? r.abbr.trim().toUpperCase() : d.engAbbr,
+    engName: r.engName?.trim() ? r.engName.trim() : d.engName,
+  };
 }

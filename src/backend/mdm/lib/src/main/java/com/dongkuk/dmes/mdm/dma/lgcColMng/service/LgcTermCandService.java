@@ -702,7 +702,9 @@ public class LgcTermCandService {
         if (!store.isManual(cand.candId())) {
             throw invalid("「" + word + "」 는 합치거나 자른 낱말이 아닙니다(설명 분해가 모은 낱말)");
         }
-        if (!EDITABLE.contains(cand.stat())) {
+        // 나눔(SPLIT)도 바로 푼다 — 잘못 자른 낱말을 나눠 둔 경우(「사용유무」 → 「용유무」 → 용 / 유무, 2026-12-22)
+        boolean split = LgcCandRules.SPLIT.equals(cand.stat());
+        if (!EDITABLE.contains(cand.stat()) && !split) {
             throw invalid("「" + word + "」 는 " + cand.stat() + " 상태인 용어 대상입니다. 먼저 되돌리세요");
         }
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
@@ -712,10 +714,12 @@ public class LgcTermCandService {
         var composer = new com.dongkuk.dmes.mdm.dma.naming.ColumnNameComposer(dict);
         List<String> drop = store.rejectedWords();
         Map<String, List<String>> splits = store.splitRules();
+        Map<String, List<String>> nextSplits = new LinkedHashMap<>(splits);
+        nextSplits.keySet().removeIf(k -> k.equalsIgnoreCase(word));
         List<Map<String, Object>> sample = new ArrayList<>();
         for (String cmt : store.wordCutSample(word, WORD_CUT_SAMPLE)) {
             LgcSplitResult before = LgcColMngService.compose(composer, cmt, null, drop, splits, current);
-            LgcSplitResult after = LgcColMngService.compose(composer, cmt, null, drop, splits, next);
+            LgcSplitResult after = LgcColMngService.compose(composer, cmt, null, drop, nextSplits, next);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("cleanCmt", cmt);
             m.put("before", surfacesOf(before));
@@ -736,11 +740,26 @@ public class LgcTermCandService {
             out.put("resplit", 0);
             return out;
         }
+        List<String> splitParts = new ArrayList<>();
+        if (split) {
+            Map<String, Object> f = asMap(parseJson(cand.fixJson()));
+            if (f != null && f.get("parts") instanceof List<?> ps) {
+                ps.forEach(x -> splitParts.add(String.valueOf(x)));
+            }
+            Object prev = f == null ? null : f.get("prevFix");
+            store.restoreFixOfSplit(cand.candId(), prev == null ? null : toJson(prev));
+            store.restorePrev(List.of(cand.candId()), List.of(LgcCandRules.SPLIT));
+        }
         store.unmarkManual(cand.candId());
         LgcCandCollector.Resplit r = rows.isEmpty() ? new LgcCandCollector.Resplit(0, 0, 0, 0) : collector.resplit(new ArrayList<>(rows));
         int orphans = collector.deleteOrphans();
         boolean removed = store.find(cand.candId()).isPresent() && store.activeLinkCount(cand.candId()) == 0
                 && store.deleteCand(cand.candId()) > 0;
+        // 나눔 조각으로 생긴 대상(「용」) — 걸린 행이 없고 손대지 않았으면(유추 전) 같이 지운다
+        for (String part : splitParts) {
+            store.findByWord(part).filter(p -> LgcCandRules.NEW.equals(p.stat()) && p.fixJson() == null && store.activeLinkCount(p.candId()) == 0)
+                    .ifPresent(p -> store.deleteCand(p.candId()));
+        }
         log.info("[lgcColMng] wordUncut — word={} cand={} rows={} resplit={} newCands={} removed={}", word, cand.candId(), rows.size(),
                 r.rows(), r.newCands(), removed);
         out.put("resplit", r.rows());

@@ -44,6 +44,7 @@ import {
   registerTargets,
   renameWordsCheck,
   renameWordsOf,
+  refFillDraft,
   repTermOptions,
   rowChecksText,
   srcKindText,
@@ -539,5 +540,12 @@ describe("나누기 조치(SPLIT)", () => {
     expect(deleteResultMessage({ deleted: [], skipped: [{ candId: 9, reason: "없음" }, ...skipped] })).toBe(
       "용어 대상 0건을 지웠습니다. 건너뜀 8건: 「#9」 없음, 「w0」 등록 끝, 「w1」 등록 끝, 「w2」 등록 끝, 「w3」 등록 끝 외 3건",
     );
+  });
+
+  it("참고 용어집 [채우기] — 용어명·약어·영문명을 옮기고 조치는 새 용어로", () => {
+    const d = { action: "ALIAS", termName: "", engAbbr: "", engName: "Old", definition: "정의", repTermId: "7", partAbbrs: "", parts: "", aliases: ["a"], synonyms: [] };
+    const out = refFillDraft(d, { termName: "소둔", abbr: "anl", engName: "Annealing" });
+    expect(out).toMatchObject({ action: "NEW_TERM", termName: "소둔", engAbbr: "ANL", engName: "Annealing", definition: "정의", aliases: ["a"] });
+    expect(refFillDraft({ ...d, action: "COMPOUND" }, { termName: "전적재", abbr: null, engName: null })).toMatchObject({ action: "COMPOUND", engAbbr: "", engName: "Old" });
   });
 });

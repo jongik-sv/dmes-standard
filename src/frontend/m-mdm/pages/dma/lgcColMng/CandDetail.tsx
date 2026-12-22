@@ -7,7 +7,7 @@
  * 확정 칸 초안·힌트 초안은 이 부품 안에 둔다(입력마다 탭 전체가 다시 그려지지 않게). 고른 대상·상세가 바뀌면 초안을 새로 채운다.
  * 대표 용어는 KURE 후보가 먼저 보이고, 「사전 찾기」 칸에 치면 잠시 뒤 사전 전체(`termLookup`)에서 찾아 선택지에 더한다.
  */
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
@@ -39,6 +39,7 @@ import {
   isListKey,
   isStrongKure,
   mergeChecks,
+  refFillDraft,
   repTermOptions,
   repTermText,
   splitPartsOf,
@@ -213,7 +214,19 @@ export interface CandDetailProps {
   onUncut: () => void;
 }
 
-/** 참고 사전 KURE 행(참고만) — 단어·영문명·약어·점수. */
+/** 참고 용어집 [채우기] 문맥 — 열 정의가 모듈 상수라 처리 함수를 문맥으로 넘긴다. */
+const RefFillContext = createContext<{ disabled: boolean; onFill: (r: RefKureRow) => void }>({ disabled: true, onFill: () => {} });
+
+const RefFillCell = memo(function RefFillCell({ row }: { row: RefKureRow }) {
+  const ctx = useContext(RefFillContext);
+  return (
+    <Button size="mini" disabled={ctx.disabled} onClick={() => ctx.onFill(row)} title="용어명·약어·영문명을 확정 값(사람)에 채웁니다." data-testid={`lgc-cand-ref-fill-${row.refId}`}>
+      채우기
+    </Button>
+  );
+});
+
+/** 참고 사전 KURE 행(참고만) — 단어·영문명·약어·점수, [채우기]. */
 const REF_KURE_COLUMNS: GridColumn[] = uiCols([
   { key: "srcName", header: "용어집", width: 2, minWidth: 100 },
   { key: "category", header: "구분", width: 1, minWidth: 70 },
@@ -221,6 +234,7 @@ const REF_KURE_COLUMNS: GridColumn[] = uiCols([
   { key: "engName", header: "영문명", width: 2, minWidth: 100 },
   { key: "abbr", header: "약어(참고)", width: 1, minWidth: 70 },
   { key: "score", header: "점수", width: 1, minWidth: 60, align: "right", render: (v) => kureScoreText(v as number | null) },
+  { key: "fill", header: "", width: 1, minWidth: 70, render: (_v, row) => <RefFillCell row={row as unknown as RefKureRow} /> },
 ], []);
 
 const NO_REF_KURE: RefKureRow[] = [];
@@ -343,6 +357,17 @@ export const CandDetail = memo(function CandDetail({
   const parked = stat === "HOLD" || stat === "REJECTED" || splitDone;
   /** 나눔은 되돌리기 전까지 다른 단추를 막는다(분해 규칙이라 값을 고칠 일이 없다). */
   const locked = !view || busy || registered || splitDone;
+  const refFillOff = locked || !perms.save;
+  const refFill = useMemo(
+    () => ({
+      disabled: refFillOff,
+      onFill: (r: RefKureRow) => {
+        dirtyRef.current = true;
+        setDraft((p) => refFillDraft(p, r));
+      },
+    }),
+    [refFillOff],
+  );
   const splittable = stat === "NEW" || stat === "INFERRED" || stat === "CONFIRMED" || stat === "HOLD";
   const splitParts = splitDone ? (view?.suggestParts ?? []) : [];
   /** LLM 나누기 제안 조각 — 조치가 SPLIT 이고 조각이 2개 이상일 때. */
@@ -468,8 +493,8 @@ export const CandDetail = memo(function CandDetail({
             {cand?.manual ? (
               <Button
                 aiPress="confirm"
-                disabled={locked || !splittable || !perms.uncut}
-                title="낱말 합치기·낱말로 자르기로 만든 낱말을 빼고 걸린 설명을 다시 분해합니다."
+                disabled={!view || busy || registered || !perms.uncut}
+                title="낱말 합치기·낱말로 자르기로 만든 낱말을 빼고 걸린 설명을 다시 분해합니다. 나눔 상태여도 바로 풉니다."
                 onClick={settle(onUncut)}
                 data-testid="lgc-cand-uncut"
               >
@@ -591,7 +616,9 @@ export const CandDetail = memo(function CandDetail({
               ) : null}
             </div>
             {refKure.length > 0 ? (
+              <RefFillContext.Provider value={refFill}>
               <AgDataGrid gridId="candRefKure" height={REF_KURE_HEIGHT} columnSizing="fit" columns={REF_KURE_COLUMNS} data={refKureData} rowKey="refId" acceptScreenApply={false} />
+              </RefFillContext.Provider>
             ) : (
               <NoticeBox>없음</NoticeBox>
             )}

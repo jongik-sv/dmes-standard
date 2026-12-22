@@ -1025,6 +1025,24 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void C15d_잘못_자른_낱말을_나눠_둔_나눔도_합치기_취소로_바로_푼다() throws Exception {
+        insertTerm("사용", "USE");
+        insertTerm("유무", "YN");
+        load(row("A", "TB_A", "SPM_USE_YN", "SPM 사용유무"), row("A", "TB_A", "TEL_USE_YN", "전화번호사용유무"));
+        // 잘못 자름(용유무) → 나눔(용 / 유무)
+        result(post("wordCut", STEWARD, json.createObjectNode().put("word", "용유무")));
+        long cut = candIdOf("용유무");
+        result(post("candSplit", STEWARD, json.createObjectNode().put("candId", cut).set("parts", json.createArrayNode().add("용").add("유무"))));
+        assertEquals("SPLIT", candStat(cut));
+        // 지우기는 나눔이라 막힌다 — 합치기 취소는 바로 된다
+        JsonNode r = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "용유무").put("undo", true)));
+        assertTrue(r.path("removed").asBoolean(false), r.toString());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '용유무'", Integer.class));
+        assertEquals("USE_YN", jdbc.queryForObject("SELECT PROP_PHYS FROM TB_MDM_LGC_COL WHERE COLUMN_NAME = 'SPM_USE_YN'", String.class).replaceFirst("^\\*\\*\\*_", ""));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '용'", Integer.class), "나눔 조각 대상도 남지 않는다");
+    }
+
+    @Test
     void C15b_사전_용어로_자르기는_대상을_만들지_않고_낱말이_든_행만_다시_분해한다() throws Exception {
         load(row("A", "TB_A", "SHIP_QTY", "출고수량"), row("A", "TB_A", "COIL_X", "코일 기타"));
         JsonNode dry = result(post("wordCut", STEWARD, json.createObjectNode().put("word", "출고").put("dryRun", true)));

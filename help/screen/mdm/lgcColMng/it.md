@@ -405,6 +405,7 @@ flowchart TD
 - 분해: `manualOpenWords` 가 `repCandId` 를 그 대상 확정 약어로(등록 끝이면 그 용어 약어, `repCandAbbr`) 풉니다. `wordRows` 는 대표로 둔 대상(`dependents`)의 행도 더합니다. 저장·보류·되돌리기·반려가 함께 다시 분해합니다.
 - `candView` 의 `fix.repCandName`(「소둔 (ANN)」)·`repCandStat`.
 - 참고 사전(`TB_MDM_TERM_REF`) 단어도 KURE 로 비교하되 KURE 비슷한 용어와 섞지 않습니다. `candView.refKure`(`refKure`, 점수 상위 10개 `{refId, srcName, category, termName, engName, abbr, score}`)로 따로 돌려주고 화면은 「참고 용어집」 표(5행 높이, 스크롤)에 그립니다. 글자가 같은 항목 목록(`candView.refs`, `refsMatching` — 단어·유의어·약어)은 서버에 남아 있지만 화면은 그리지 않습니다.
+- 행 끝 [채우기]는 화면만 바꿉니다(서버 호출 없음, `CandHelpers.refFillDraft`). 단어 → 용어명, 약어(대문자) → 약어, 영문명 → 영문명. 조치가 `NEW_TERM`·`COMPOUND` 가 아니면 `NEW_TERM`. 잠김(등록 끝·나눔·작업 중)이나 `save` 권한 없음이면 비활성. 저장은 [확인 저장].
 - 유니업 용어집(`TermsInfoList`) 머리 글자: `Standard word` → 단어, `Full name` → 영문명(「Required」 는 버림), `Identifier` → 약어, `System` → 구분(`CATEGORY`). `LgcCandRules.REF_HEADERS`. 벡터는 `LgcTokenSimilarity.scoreRefs` 가 입력 글로 메모리에 두고, 없는 단어는 데몬 스레드 하나(`lgc-ref-kure-warm`)가 뒤에서 채웁니다. 그동안은 준비된 단어만 비교하고 `refKureReady`·`refKureTotal` 로 알립니다. 서버를 다시 켜면 다시 채웁니다(1,500단어 기준 몇십 초).
 
 ### 등록 순서·겹침 검사
@@ -431,7 +432,8 @@ flowchart TD
 ### 합치기 취소
 
 - `wordCut {word, undo: true, dryRun}`(`LgcTermCandService.wordUncut`, 2026-12-22). 권한은 `wordCut` 과 같습니다(확인 저장, 담당자도).
-- 대상이 없거나 `MANUAL_YN = 'N'`(분해가 모은 낱말)이면 `MDM021`. 상태가 `EDITABLE`(유추 전·유추됨·확인함·보류) 밖이면 `MDM021`.
+- 대상이 없거나 `MANUAL_YN = 'N'`(분해가 모은 낱말)이면 `MDM021`. 상태가 `EDITABLE`(유추 전·유추됨·확인함·보류) 밖이면 `MDM021`. 단 나눔(`SPLIT`)은 허용합니다(2026-12-22).
+- 나눔이면: 미리 보기·실행 모두 `splitRules()` 에서 이 낱말 규칙을 뺍니다. 실행 때 `restoreFixOfSplit`(prevFix) → `restorePrev`(SPLIT → 이전 상태)를 먼저 하고, 끝에 나눔 조각 대상 중 `NEW`·`FIX_JSON` 없음·걸린 행 0 인 것을 `deleteCand` 합니다.
 - 미리 보기는 `collector.manualWords()` 에서 낱말을 뺀 분해를 `sample.after` 로 보입니다.
 - 실행: `unmarkManual` → 낱말이 든 행(`wordCutRowIds`) + 걸린 행(`linkedRowIds`) 다시 분해 → `deleteOrphans` → 걸린 행이 없으면 `deleteCand`. 결과 `resplit`·`newCands`·`orphansRemoved`·`removed`.
 - `candView.cand.manual` 이 true 일 때만 화면에 [합치기 취소]가 보입니다.
