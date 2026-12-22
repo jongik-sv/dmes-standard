@@ -176,6 +176,7 @@ public class LgcTokenSimilarity {
             m.put("refId", r.refId());
             m.put("srcName", r.srcName());
             m.put("termName", r.word());
+            m.put("engName", r.engName());
             m.put("abbr", r.abbr());
             m.put("score", dot(q, v));
             out.add(m);

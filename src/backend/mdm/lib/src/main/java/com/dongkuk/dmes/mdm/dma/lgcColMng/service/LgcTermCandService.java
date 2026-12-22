@@ -288,12 +288,13 @@ public class LgcTermCandService {
         out.putAll(store.sourceCounts(cand.candId()));
         List<LgcCandRules.Peer> peers = store.confirmedPeers();
         Map<String, Object> kure = kure(cand.word(), cand.candId(), peers);
-        addRefKure(kure, cand.word());
+        Map<String, Object> refKure = refKure(cand.word());
         out.put("kure", kure.get("rows"));
         out.put("kureEnabled", kure.get("encoderEnabled"));
         out.put("kureModel", kure.get("model"));
-        out.put("kureRefReady", kure.get("kureRefReady"));
-        out.put("kureRefTotal", kure.get("kureRefTotal"));
+        out.put("refKure", refKure.get("rows"));
+        out.put("refKureReady", refKure.get("ready"));
+        out.put("refKureTotal", refKure.get("total"));
         out.put("refs", store.refsMatching(cand.word()));
         boolean split = LgcCandRules.SPLIT.equals(cand.stat());
         out.put("checks", split ? List.of()
@@ -804,40 +805,15 @@ public class LgcTermCandService {
         return out;
     }
 
-    /** KURE 참고 사전 행 수 — 용어·확인함 5개 뒤에 더한다. */
-    static final int KURE_REF_TOP = 3;
+    /** 참고 사전 KURE 행 수. */
+    static final int KURE_REF_TOP = 5;
 
     /**
-     * KURE 에 참고 사전(제미나이) 단어를 더한다(2026-12-22) — 점수 상위 {@value #KURE_REF_TOP}개를 용어·확인함 행 뒤에 섞어 점수 순으로 둔다. 참고만이라
-     * [별칭으로 등록] 은 없다. 사전·확인함 행과 이름·약어가 같으면 뺀다. 벡터가 다 준비되지 않았으면 {@code kureRefReady}·{@code kureRefTotal} 로 알린다.
+     * 참고 사전(제미나이) 단어 중 낱말과 뜻이 가까운 것(2026-12-22) — KURE 와 같은 계산, 점수 상위 {@value #KURE_REF_TOP}개.
+     * 참고만이라 KURE 비슷한 용어와 섞지 않고 참고사항에 따로 둔다. 벡터가 다 준비되지 않았으면 {@code ready} < {@code total}.
      */
-    @SuppressWarnings("unchecked")
-    private void addRefKure(Map<String, Object> out, String word) {
-        List<LgcTokenSimilarity.RefWord> refs = store.refWords();
-        Map<String, Object> scored = tokenSimilarity.scoreRefs(word, refs, KURE_REF_TOP + KURE_TOP);
-        out.put("kureRefReady", scored.get("ready"));
-        out.put("kureRefTotal", scored.get("total"));
-        List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) out.get("rows"));
-        Set<String> seen = new java.util.HashSet<>();
-        rows.forEach(r -> seen.add(r.get("termName") + "\u0000" + r.get("abbr")));
-        int n = 0;
-        for (Map<String, Object> r : (List<Map<String, Object>>) scored.get("rows")) {
-            if (n >= KURE_REF_TOP || !seen.add(r.get("termName") + "\u0000" + r.get("abbr")) || word.equals(r.get("termName"))) {
-                continue;
-            }
-            Map<String, Object> k = new LinkedHashMap<>();
-            k.put("termId", null);
-            k.put("refId", r.get("refId"));
-            k.put("ref", true);
-            k.put("srcName", r.get("srcName"));
-            k.put("termName", r.get("termName"));
-            k.put("abbr", r.get("abbr"));
-            k.put("score", r.get("score"));
-            rows.add(k);
-            n++;
-        }
-        rows.sort(Comparator.comparing((Map<String, Object> m) -> m.get("score") instanceof Number x ? -x.doubleValue() : 0.0));
-        out.put("rows", rows);
+    private Map<String, Object> refKure(String word) {
+        return tokenSimilarity.scoreRefs(word, store.refWords(), KURE_REF_TOP);
     }
 
     /** KURE 비슷한 용어 수. */

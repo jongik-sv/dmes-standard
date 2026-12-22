@@ -732,9 +732,13 @@
  ],
  "m-mdm/pages/dma/lgcColMng/CandDetail.tsx": [
   "col|abbr|false",
+  "col|abbr|false",
   "col|act|false",
+  "col|engName|false",
   "col|reason|false",
   "col|score|false",
+  "col|score|false",
+  "col|termName|false",
   "col|termName|false"
  ],
  "m-mdm/pages/dma/lgcColMng/CandTab.tsx": [

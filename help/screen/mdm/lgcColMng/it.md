@@ -404,7 +404,7 @@ flowchart TD
 - 대표: 확정 값 `repCandId`(별칭·동의어, `repTermId` 가 없을 때만, `normalizeFix`). `candAliasQuick {candId, repCandId}` 는 사전을 바꾸지 않고 `{action: ALIAS, termName, repCandId, quick}` 로 `saveFix`(확인함)한 뒤 `wordRows` 를 다시 분해합니다. `candAliasCancel` 은 확인함·`quick`·`repCandId` 면 `clearFixToOpen`(유추 값 있으면 유추됨, 없으면 유추 전).
 - 분해: `manualOpenWords` 가 `repCandId` 를 그 대상 확정 약어로(등록 끝이면 그 용어 약어, `repCandAbbr`) 풉니다. `wordRows` 는 대표로 둔 대상(`dependents`)의 행도 더합니다. 저장·보류·되돌리기·반려가 함께 다시 분해합니다.
 - `candView` 의 `fix.repCandName`(「소둔 (ANN)」)·`repCandStat`.
-- 참고 사전(`TB_MDM_TERM_REF`) 단어도 KURE 에 섞습니다(`addRefKure`, 점수 상위 3개, `ref` = true·`refId`·`srcName`). 사전·확인함 행과 이름·약어가 같거나 낱말 자신이면 뺍니다. 벡터는 `LgcTokenSimilarity.scoreRefs` 가 입력 글로 메모리에 두고, 없는 단어는 데몬 스레드 하나(`lgc-ref-kure-warm`)가 뒤에서 채웁니다. 그동안은 준비된 단어만 비교하고 `kureRefReady`·`kureRefTotal` 로 알립니다. 서버를 다시 켜면 다시 채웁니다(1,500단어 기준 몇십 초).
+- 참고 사전(`TB_MDM_TERM_REF`) 단어도 KURE 로 비교하되 KURE 비슷한 용어와 섞지 않습니다. `candView.refKure`(`refKure`, 점수 상위 5개 `{refId, srcName, termName, engName, abbr, score}`)로 따로 돌려주고 화면은 「참고사항」에 그립니다. 벡터는 `LgcTokenSimilarity.scoreRefs` 가 입력 글로 메모리에 두고, 없는 단어는 데몬 스레드 하나(`lgc-ref-kure-warm`)가 뒤에서 채웁니다. 그동안은 준비된 단어만 비교하고 `refKureReady`·`refKureTotal` 로 알립니다. 서버를 다시 켜면 다시 채웁니다(1,500단어 기준 몇십 초).
 
 ### 등록 순서·겹침 검사
 
