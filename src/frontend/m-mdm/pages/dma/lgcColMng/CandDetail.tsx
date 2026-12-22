@@ -11,7 +11,8 @@ import { createContext, memo, useContext, useEffect, useMemo, useRef, useState }
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, InfoTip, Input, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
+import { Badge, Button, InfoTip, Input, LinkButton, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
+import { openMdmPage } from "@/shell";
 import { HIGHLIGHT_MARK_STYLE, HighlightText, MutedText } from "@dk-oasis/shared/card";
 import { TokenChipInput } from "@dk-oasis/shared/token-chip-input";
 import { uiCols } from "@/ui-meta";
@@ -68,6 +69,8 @@ import {
 } from "./CandTypes";
 
 const EMPTY_TEXT = "—";
+/** 용어 관리 화면(componentPath) — KURE 용어명 링크가 연다. */
+const TERM_MNG_PAGE = "dma/termMng";
 
 /** D-102 KURE 후보. 점수 0.65 이상(의미 일치)은 진하게, 행마다 [별칭으로 등록](GB-101)·등록한 행은 [등록 취소](GB-102). */
 export const KURE_COLUMNS: GridColumn[] = uiCols([
@@ -77,15 +80,33 @@ export const KURE_COLUMNS: GridColumn[] = uiCols([
     width: 2,
     minWidth: 100,
     render: (v, row) => {
-      const name = isStrongKure(row, KURE_STRONG_SCORE) ? <strong>{String(v ?? "")}</strong> : String(v ?? "");
-      if (!row.provisional) return name;
-      // 확인함 대상(등록 전 용어) — 등록한 용어처럼 쓰되 표시를 붙인다
+      const text = String(v ?? "");
+      const name = isStrongKure(row, KURE_STRONG_SCORE) || row.sameBy ? <strong>{text}</strong> : text;
+      if (row.provisional || row.termId == null) return <span title={`확인함 대상 「${String(row.word ?? "")}」 — 등록 전`}>{name}</span>;
+      // 등록 용어 — 누르면 용어 관리에서 이 용어를 조회한다(2026-12-22)
       return (
-        <span title={`확인함 대상 「${String(row.word ?? "")}」 — 등록 전`}>
-          {name} <Badge tone="primary" label="확인함" />
-        </span>
+        <LinkButton
+          title={`용어 관리에서 「${text}」 조회`}
+          data-testid={`lgc-cand-kure-term-${String(row.termId)}`}
+          onClick={() => openMdmPage(TERM_MNG_PAGE, { keyword: text, termId: String(row.termId) })}
+        >
+          {name}
+        </LinkButton>
       );
     },
+  },
+  {
+    key: "kind",
+    header: "구분",
+    width: 1,
+    minWidth: 76,
+    // 등록 = 용어 관리에 있음, 등록 대상 = 확인함 대상(등록 전 용어)
+    render: (_v, row) =>
+      row.provisional || row.termId == null ? (
+        <Badge tone="primary" label="등록 대상" title="확인함 대상 — 아직 용어 관리에 없음" />
+      ) : (
+        <Badge tone="success" label="등록" title="용어 관리에 등록된 용어" />
+      ),
   },
   { key: "abbr", header: "약어", width: 1, minWidth: 70 },
   { key: "score", header: "점수", width: 1, minWidth: 60, align: "right", render: (v) => kureScoreText(v as number | null) },
@@ -594,7 +615,9 @@ export const CandDetail = memo(function CandDetail({
                 text={[
                   "진하게 = 의미 점수 0.65 이상(기준 [0.65] 안)",
                   "[별칭으로 등록]을 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장",
-                  "「확인함」 = 등록 전 용어(별칭은 등록 때 함께 들어감)",
+                  "구분 「등록」 = 용어 관리에 있는 용어, 「등록 대상」 = 확인함 대상(등록 전, 별칭은 등록 때 함께 들어감)",
+                  "낱말과 용어명·약어·별칭·동의어가 같은 등록 용어는 점수와 상관없이 맨 위(찾은 근거: 같은 용어명·같은 약어·별칭·동의어)",
+                  "등록 용어 이름을 누르면 용어 관리에서 그 용어를 조회",
                 ]}
               />
             </div>

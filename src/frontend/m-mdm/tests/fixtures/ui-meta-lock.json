@@ -737,6 +737,7 @@
   "col|category|false",
   "col|engName|false",
   "col|fill|false",
+  "col|kind|false",
   "col|reason|false",
   "col|score|false",
   "col|score|false",

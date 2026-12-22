@@ -225,6 +225,13 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(cnt, rowOf(result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))), "개수").path("candId").asLong());
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WH"))).path("rows").size());
 
+        // KURE — 낱말이 별칭인 등록 용어(수 ALIASES ["개수"])는 점수와 상관없이 맨 위(같은 말)
+        jdbc.update("INSERT INTO TB_MDM_TERM (TERM_NAME, SENSE_NO, DEFINITION, ENG_ABBR, ALIASES, VER) VALUES ('수', 1, '수 정의', 'CNT', '[\"횟수\",\"개수\"]', 0)");
+        JsonNode k0 = result(post("candView", STEWARD, json.createObjectNode().put("candId", cnt))).path("kure").path(0);
+        assertEquals("수", k0.path("termName").asText(), k0.toString());
+        assertEquals("ALIAS", k0.path("sameBy").asText());
+        assertEquals("별칭", k0.path("reason").asText());
+
         // 영문·숫자·_ 밖은 막는다
         JsonNode bad = post("candHint", STEWARD, json.createObjectNode().put("candId", cnt).put("target", "oldAbbr").put("oldAbbr", "개수"));
         assertFalse(bad.path("meta").path("success").asBoolean(true), bad.toString());

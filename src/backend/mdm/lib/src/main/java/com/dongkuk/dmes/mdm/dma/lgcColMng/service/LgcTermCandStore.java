@@ -306,7 +306,7 @@ public class LgcTermCandStore {
     }
 
     /** 목록 조건 — 상태·검색어(낱말·유추·확정 용어명). */
-    private static String where(String stat, String keyword, MapSqlParameterSource p) {
+    private String where(String stat, String keyword, MapSqlParameterSource p) {
         List<String> cond = new ArrayList<>();
         if (stat != null) {
             cond.add("A.CAND_STAT = :stat");
@@ -322,11 +322,20 @@ public class LgcTermCandStore {
             c.append(" OR UPPER(A.OLD_ABBR) LIKE :kw ESCAPE '\\'");
             String piece = abbrPiece(keyword);
             if (piece != null) {
-                // 걸린 기존 컬럼명 조각이 그 약어와 같다(예 CNT → CSM_CNT·WHS_CNT 의 낱말) — 옛 약어 계산 값도 여기서 잡힌다
-                c.append(" OR EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC KS JOIN TB_MDM_LGC_COL KL ON KL.LGC_COL_ID = KS.LGC_COL_ID")
-                        .append(" WHERE KS.CAND_ID = A.CAND_ID AND KL.PROC_STAT <> 'EXCLUDED'")
-                        .append(" AND '_' || UPPER(KL.COLUMN_NAME) || '_' LIKE :kwPiece ESCAPE '\\')");
-                p.addValue("kwPiece", piece);
+                // 걸린 기존 컬럼명 조각이 그 약어와 같다(예 CNT → CSM_CNT·WHS_CNT 의 낱말) — 옛 약어 계산 값도 여기서 잡힌다.
+                // 대상 ID 를 먼저 한 번 모은다 — OR 안의 상관 EXISTS 는 대상마다 기존 컬럼을 다시 훑어 43초 걸렸다(H2SO, 2026-12-22)
+                List<Long> ids = jdbc.queryForList("""
+                        SELECT DISTINCT KS.CAND_ID
+                        FROM   TB_MDM_TERM_CAND_SRC KS
+                        JOIN   TB_MDM_LGC_COL KL ON KL.LGC_COL_ID = KS.LGC_COL_ID
+                        WHERE  KL.PROC_STAT <> 'EXCLUDED'
+                        AND    '_' || UPPER(KL.COLUMN_NAME) || '_' LIKE :kwPiece ESCAPE '\\'""",
+                        new MapSqlParameterSource("kwPiece", piece), Long.class);
+                List<List<Long>> chunks = LgcColWriter.chunks(ids);
+                for (int i = 0; i < chunks.size(); i++) {
+                    c.append(" OR A.CAND_ID IN (:kwIds").append(i).append(")");
+                    p.addValue("kwIds" + i, chunks.get(i));
+                }
             }
             cond.add(c.append(")").toString());
             p.addValue("kw", LgcColRules.likeUpper(keyword));
@@ -651,6 +660,36 @@ public class LgcTermCandStore {
             m.put("termName", rs.getString("TERM_NAME"));
             m.put("engAbbr", rs.getString("ENG_ABBR"));
             m.put("engName", rs.getString("ENG_NAME"));
+            return m;
+        });
+    }
+
+    /**
+     * 낱말과 같은 말인 사전 용어(2026-12-22) — 용어명·약어가 같거나 별칭·동의어 배열에 그 말이 그대로 있다(대소문자 무시). 같은 용어명 → 약어 →
+     * 별칭 → 동의어 순, 최대 {@code limit}건. {@code sameBy} = NAME·ABBR·ALIAS·SYNONYM.
+     */
+    public List<Map<String, Object>> sameTerms(String word, int limit) {
+        if (word == null || word.isBlank()) {
+            return List.of();
+        }
+        String eq = word.trim().toUpperCase(Locale.ROOT);
+        String q = "%\"" + eq.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "\"%";
+        MapSqlParameterSource p = new MapSqlParameterSource("eq", eq).addValue("q", q).addValue("lim", limit);
+        return jdbc.query("""
+                SELECT * FROM (
+                  SELECT A.TERM_ID, A.TERM_NAME, A.ENG_ABBR
+                       , CASE WHEN UPPER(A.TERM_NAME) = :eq THEN 'NAME' WHEN UPPER(A.ENG_ABBR) = :eq THEN 'ABBR'
+                              WHEN UPPER(A.ALIASES) LIKE :q ESCAPE '\\' THEN 'ALIAS' ELSE 'SYNONYM' END SAME_BY
+                  FROM   TB_MDM_TERM A
+                  WHERE  UPPER(A.TERM_NAME) = :eq OR UPPER(A.ENG_ABBR) = :eq
+                  OR     UPPER(A.ALIASES) LIKE :q ESCAPE '\\' OR UPPER(A.SYNONYMS) LIKE :q ESCAPE '\\')
+                ORDER BY DECODE(SAME_BY, 'NAME', 0, 'ABBR', 1, 'ALIAS', 2, 3), TERM_NAME, TERM_ID
+                FETCH FIRST :lim ROWS ONLY""", p, (rs, i) -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("termId", rs.getLong("TERM_ID"));
+            m.put("termName", rs.getString("TERM_NAME"));
+            m.put("abbr", rs.getString("ENG_ABBR"));
+            m.put("sameBy", rs.getString("SAME_BY"));
             return m;
         });
     }

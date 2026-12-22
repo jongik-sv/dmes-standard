@@ -873,6 +873,55 @@ public class LgcTermCandService {
 
     /** KURE 비슷한 용어 5개 — {@link LgcTokenSimilarity}(용어 관리 2차 의미 추천과 같은 계산). 인코더가 꺼지면 빈 목록. */
     private Map<String, Object> kure(String word, long selfCandId, List<LgcCandRules.Peer> peers) {
+        Map<String, Object> out = withSame(kureMixed(word, selfCandId, peers), store.sameTerms(word, KURE_TOP));
+        return out;
+    }
+
+    /** 같은 말 표시 — NAME 용어명, ABBR 약어, ALIAS 별칭, SYNONYM 동의어. */
+    private static final Map<String, String> SAME_LABEL = Map.of("NAME", "같은 용어명", "ABBR", "같은 약어", "ALIAS", "별칭", "SYNONYM", "동의어");
+
+    /**
+     * 같은 말인 등록 용어를 KURE 맨 위에 둔다(2026-12-22 「이미 용어관리에 등록된 용어를 조회하면 KURE 에서는 나와야지」) — 점수가 낮아 상위 5개에
+     * 못 들어도 넣는다. 이미 있으면 그 행을 위로 올리고 {@code sameBy}·{@code reason} 을 붙인다. 행 수는 같은 말 수가 5개를 넘지 않는 한 5개.
+     */
+    static Map<String, Object> withSame(Map<String, Object> out, List<Map<String, Object>> same) {
+        if (same.isEmpty()) {
+            return out;
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) out.get("rows"));
+        List<Map<String, Object>> head = new ArrayList<>();
+        for (Map<String, Object> s : same) {
+            Object id = s.get("termId");
+            Map<String, Object> hit = null;
+            for (java.util.Iterator<Map<String, Object>> it = rows.iterator(); it.hasNext(); ) {
+                Map<String, Object> r = it.next();
+                if (r.get("termId") != null && String.valueOf(r.get("termId")).equals(String.valueOf(id))) {
+                    hit = new LinkedHashMap<>(r);
+                    it.remove();
+                    break;
+                }
+            }
+            if (hit == null) {
+                hit = new LinkedHashMap<>();
+                hit.put("termId", id);
+                hit.put("termName", s.get("termName"));
+                hit.put("abbr", s.get("abbr"));
+                hit.put("score", null);
+            }
+            hit.put("sameBy", s.get("sameBy"));
+            hit.put("reason", SAME_LABEL.getOrDefault(String.valueOf(s.get("sameBy")), "같은 말"));
+            head.add(hit);
+        }
+        head.addAll(rows);
+        int max = Math.max(KURE_TOP, same.size());
+        Map<String, Object> o = new LinkedHashMap<>(out);
+        o.put("rows", head.size() > max ? new ArrayList<>(head.subList(0, max)) : head);
+        return o;
+    }
+
+    /** KURE 사전 용어 + 확인함 대상 섞어 점수 상위 5개. */
+    private Map<String, Object> kureMixed(String word, long selfCandId, List<LgcCandRules.Peer> peers) {
         Map<String, Object> out = kure(word);
         // 확인함 대상(등록 전 용어)도 용어처럼 — 같은 점수 계산으로 섞어 상위 5개(2026-12-22). 자기 자신·같은 낱말은 뺀다
         List<LgcCandRules.Peer> others = peers.stream().filter(p -> p.candId() != selfCandId && !p.word().equals(word)).toList();

@@ -37,7 +37,7 @@ import { AgDataGrid, GridLimitNotice, GridPanel, type GridColumn } from "@dk-oas
 import { ProgressBar } from "@dk-oasis/shared/form";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { FIRST_SEARCH_LIMIT } from "@/oasis-screen";
-import { MdmPageLayout } from "@/shell";
+import { MdmPageLayout, useMdmPageParams } from "@/shell";
 
 import { addAliasTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
 import {
@@ -89,7 +89,10 @@ const TERM_COLUMNS: GridColumn[] = [
   { key: "synonymsText", header: "동의어", meta: "SYNONYMOUS_LIST", width: 220, align: "left" },
 ];
 
-export default function TermMngPage() {
+/** 용어 관리 화면 경로(넘김 규약 `openMdmPage`). */
+const COMPONENT_PATH = "dma/termMng";
+
+export default function TermMngPage({ tabId }: { tabId?: string } = {}) {
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·조회 결과(bulky)·건수·전체 보기 여부·선택 행(selectedTermId).
   // 선택 행의 상세 폼(입력 값은 TermDetailPane 이 가진다)은 이어받지 않는다. 선택 키만 남으면 같은 행을 눌러도 폼이 안 채워지므로
   // (`handleRowClick` 이 같은 행이면 빠져나간다) 새 창에서 이어받은 행으로 폼 적재 함수(`loadForm`)를 직접 한 번 부른다.
@@ -152,10 +155,11 @@ export default function TermMngPage() {
 
   // [조회] 는 첫 조회 상한(R1)을 걸고, [전체 보기] 는 상한 없이 받는다. 저장·삭제 뒤 재조회는 지금 모드를 따른다.
   // keepTermId 는 행 없이 복원돼 재조회할 때만 준다 — 받은 목록에 그 행이 있으면 선택을 비우지 않고 폼을 다시 채운다.
-  const handleSearch = useCallback(async (all = false, keepTermId: number | null = null) => {
+  const handleSearch = useCallback(async (all = false, keepTermId: number | null = null, override?: TermMngFilters) => {
     setIsBusy(true);
     try {
-      const payload = await searchTerms(filters.keyword, filters.systems, filters.context, all ? undefined : FIRST_SEARCH_LIMIT);
+      const f = override ?? filters;
+      const payload = await searchTerms(f.keyword, f.systems, f.context, all ? undefined : FIRST_SEARCH_LIMIT);
       const list = payload.list ?? [];
       setRows(list);
       setRowsTotal(payload.truncated ? (payload.totalCount ?? null) : null);
@@ -169,6 +173,14 @@ export default function TermMngPage() {
       setIsBusy(false);
     }
   }, [filters, loadForm, setRows, setRowsTotal, setShowAll, setSelectedTermId]);
+
+  // 다른 화면에서 넘겨받은 검색어·용어(예: 기존 컬럼 관리 KURE 용어명 링크, 2026-12-22) — 그 검색어로 조회하고 그 용어를 고른다
+  useMdmPageParams(COMPONENT_PATH, tabId, (params) => {
+    if (!params.keyword) return;
+    const next = { ...initialFilters(), keyword: params.keyword };
+    setFilters(next);
+    void handleSearch(false, params.termId ? Number(params.termId) : null, next);
+  });
 
   // 첫 진입 자동 조회 없음 — [조회] 버튼으로만 조회(2026-10-02 사용자 요청)
   // 분리 창이 조회 결과(행)를 못 받았을 때만 이어받은 조건으로 한 번 다시 조회한다(조회 안 한 탭은 재조회하지 않는다).
