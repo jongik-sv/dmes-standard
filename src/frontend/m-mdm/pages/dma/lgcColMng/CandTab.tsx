@@ -454,6 +454,7 @@ export const CandTab = memo(
     const [splitOpen, setSplitOpen] = useState(false);
     const [renameOpen, setRenameOpen] = useState(false);
     const [wordCutOpen, setWordCutOpen] = useState(false);
+    const [wordMergeOpen, setWordMergeOpen] = useState(false);
     const inferChecked = useCallback(() => {
       if (checked.length === 0) {
         showMessage({ message: "유추할 낱말을 목록에서 체크하세요.", alertType: "warning" });
@@ -960,6 +961,9 @@ export const CandTab = memo(
                 <Button size="sm" disabled={busy || !can.wordCut} onClick={() => setWordCutOpen(true)}>
                   낱말로 자르기
                 </Button>
+                <Button size="sm" disabled={busy || !can.wordCut} title="따로 잘린 낱말(상 + 하차)을 한 낱말로 붙임" onClick={() => setWordMergeOpen(true)}>
+                  낱말 합치기
+                </Button>
                 <Button size="sm" aiPress="never" disabled={busy || !can.refUpload} onClick={() => setRefOpen(true)}>
                   참고 사전 올리기
                 </Button>
@@ -1175,6 +1179,18 @@ export const CandTab = memo(
           onClose={() => setSplitOpen(false)}
           onPreview={onSplitPreview}
           onSubmit={onSplitSubmit}
+        />
+        <WordCutModal
+          mode="merge"
+          open={wordMergeOpen}
+          initialWord=""
+          canRun={can.wordCut}
+          onClose={() => setWordMergeOpen(false)}
+          onDone={(r) => {
+            setWordMergeOpen(false);
+            onWordCutDone(r);
+          }}
+          onError={fail}
         />
         <WordCutModal
           open={wordCutOpen}

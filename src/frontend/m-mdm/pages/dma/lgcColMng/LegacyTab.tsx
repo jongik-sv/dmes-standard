@@ -335,6 +335,7 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   const canWordCut = canDoButton(rbac, "lgcColMng", "wordCut");
   const canCleanSuggest = canDoButton(rbac, "lgcColMng", "cleanSuggest");
   const [wordCutOpen, setWordCutOpen] = useState(false);
+  const [wordMergeOpen, setWordMergeOpen] = useState(false);
 
   // ── 조회조건·목록 ─────────────────────────────────────────────────────
   const [filter, setFilter] = useState<LegacyFilter>(EMPTY_FILTER);
@@ -1019,6 +1020,9 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
           <Button size="sm" disabled={busy || !canWordCut} title="모든 설명에서 낱말 하나를 한 번에 잘라 냄" onClick={() => setWordCutOpen(true)}>
             낱말로 자르기
           </Button>
+          <Button size="sm" disabled={busy || !canWordCut} title="따로 잘린 낱말(상 + 하차)을 한 낱말로 붙임" onClick={() => setWordMergeOpen(true)}>
+            낱말 합치기
+          </Button>
           <Button size="sm" disabled={busy} onClick={() => void exportList()}>
             엑셀 내려받기
           </Button>
@@ -1202,6 +1206,18 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         />
       </Modal>
 
+      <WordCutModal
+        mode="merge"
+        open={wordMergeOpen}
+        initialWord=""
+        canRun={canWordCut}
+        onClose={() => setWordMergeOpen(false)}
+        onDone={(r) => {
+          setWordMergeOpen(false);
+          onWordCutDone(r);
+        }}
+        onError={fail}
+      />
       <WordCutModal
         open={wordCutOpen}
         initialWord={wordCutDefault(filter.keyword)}

@@ -51,7 +51,7 @@ import {
   toListRow,
   wordCutMessage,
 } from "../../../pages/dma/lgcColMng/CandHelpers";
-import { wordCutDefault, wordCutWordOf } from "../../../pages/dma/lgcColMng/WordCutModal";
+import { wordCutDefault, wordCutMultiProblem, wordCutWordOf, wordMergeWordOf } from "../../../pages/dma/lgcColMng/WordCutModal";
 import type { CandRow } from "../../../pages/dma/lgcColMng/CandTypes";
 
 const ROW: CandRow = {
@@ -462,6 +462,12 @@ describe("낱말 바꾸기·낱말로 자르기 도우미", () => {
     expect(wordCutDefault("ABS_")).toBe("");
     expect(wordCutDefault(null)).toBe("");
     expect(wordCutWordOf("주 문")).toBe("주문");
+    // 합치기 — 빈칸·+·/ 를 떼고 잇는다
+    expect(wordMergeWordOf("상 + 하차")).toBe("상하차");
+    expect(wordMergeWordOf("상/하차")).toBe("상하차");
+    // 자르기 창에 낱말 여럿을 넣으면 안내
+    expect(wordCutMultiProblem("소둔/적입")).toContain("「적입」 만 자르면");
+    expect(wordCutMultiProblem("적입")).toBeNull();
     expect(wordCutMessage({ word: "주문", term: false, resplit: 1234, newCands: 2 })).toBe("「주문」(용어 대상)로 1,234행을 다시 잘랐습니다. 새 용어 대상 2개.");
   });
 
