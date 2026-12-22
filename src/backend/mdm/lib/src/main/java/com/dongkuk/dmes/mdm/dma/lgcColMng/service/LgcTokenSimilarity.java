@@ -129,6 +129,101 @@ public class LgcTokenSimilarity {
         return result;
     }
 
+    /** 참고 사전 단어 하나(KURE 참고 행, 2026-12-22). */
+    public record RefWord(long refId, String srcName, String word, String engName, String abbr) {
+    }
+
+    /** 참고 사전 벡터 — 인코딩 입력 글 → 벡터. 처음에는 뒤에서 채운다({@link #warmRefs}). */
+    private final Map<String, float[]> refVectors = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicBoolean refWarming = new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.ExecutorService refWarmer = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "lgc-ref-kure-warm");
+        t.setDaemon(true);
+        return t;
+    });
+
+    @jakarta.annotation.PreDestroy
+    void stopRefWarmer() {
+        refWarmer.shutdownNow();
+    }
+
+    /**
+     * 참고 사전 단어와 낱말의 유사도(참고만, 2026-12-22 사용자 「KURE 에 제미나이 용어도 나오게」) — 용어와 같은 계산(입력 단어 + 영문명, 내적).
+     * 벡터가 아직 없는 단어는 뒤에서 인코딩을 시작하고 이번 결과에서는 뺀다(화면이 기다리지 않게). 인코더가 꺼지면 빈 목록.
+     *
+     * @return {@code rows}({@code [{refId, srcName, termName, abbr, score}]} 점수 높은 순 최대 {@code top}), {@code ready}·{@code total}(준비된 단어 수)
+     */
+    public Map<String, Object> scoreRefs(String word, List<RefWord> refs, int top) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("rows", List.of());
+        res.put("ready", 0);
+        res.put("total", refs == null ? 0 : refs.size());
+        if (!encoder.isEnabled() || !scorable(word) || refs == null || refs.isEmpty()) {
+            return res;
+        }
+        float[] q = encoder.encode(TermWriter.buildEncodingInput(word.trim(), null));
+        List<RefWord> missing = new ArrayList<>();
+        List<Map<String, Object>> out = new ArrayList<>();
+        int ready = 0;
+        for (RefWord r : refs) {
+            float[] v = refVectors.get(refInput(r));
+            if (v == null) {
+                missing.add(r);
+                continue;
+            }
+            ready++;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("refId", r.refId());
+            m.put("srcName", r.srcName());
+            m.put("termName", r.word());
+            m.put("abbr", r.abbr());
+            m.put("score", dot(q, v));
+            out.add(m);
+        }
+        if (!missing.isEmpty()) {
+            warmRefs(missing);
+        }
+        out.sort(Comparator.comparing((Map<String, Object> m) -> -((Double) m.get("score"))).thenComparing(m -> (Long) m.get("refId")));
+        res.put("rows", out.size() > top ? new ArrayList<>(out.subList(0, top)) : out);
+        res.put("ready", ready);
+        return res;
+    }
+
+    /** 참고 사전 단어 벡터를 뒤에서 채운다 — 한 번에 하나만 돈다. */
+    public void warmRefs(List<RefWord> refs) {
+        if (!encoder.isEnabled() || refs == null || refs.isEmpty() || !refWarming.compareAndSet(false, true)) {
+            return;
+        }
+        List<RefWord> todo = List.copyOf(refs);
+        try {
+            refWarmer.submit(() -> {
+                try {
+                    for (RefWord r : todo) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+                        String in = refInput(r);
+                        if (!refVectors.containsKey(in)) {
+                            try {
+                                refVectors.put(in, encoder.encode(in));
+                            } catch (RuntimeException e) {
+                                // 한 단어 실패는 건너뛴다(다음 조회가 다시 시도)
+                            }
+                        }
+                    }
+                } finally {
+                    refWarming.set(false);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            refWarming.set(false);
+        }
+    }
+
+    private static String refInput(RefWord r) {
+        return TermWriter.buildEncodingInput(r.word(), r.engName());
+    }
+
     /** 확인함 대상 벡터 — 인코딩 입력 글 → 벡터. 같은 확정 값이면 다시 인코딩하지 않는다. 넘치면 비운다. */
     private final Map<String, float[]> peerVectors = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PEER_CACHE_MAX = 5000;

@@ -307,7 +307,8 @@ export function repTermText(id: string | number | null | undefined, kure: readon
 }
 
 /** KURE 행 대표 칸 값 — 사전 용어는 ID, 확인함 대상은 「cand:ID」. */
-export function kureRepValue(k: Pick<KureRow, "termId" | "candId">): string {
+export function kureRepValue(k: Pick<KureRow, "termId" | "candId" | "refId">): string {
+  if (k.termId == null && k.refId != null) return `ref:${k.refId}`;
   return k.termId == null && k.candId != null ? repCandValue(k.candId) : String(k.termId);
 }
 
@@ -330,7 +331,8 @@ export function repTermOptions(
   currentName?: string | null,
   found: readonly TermLookupRow[] = [],
 ): Array<{ value: string; label: string }> {
-  const opts = kure.map((k) => ({ value: kureRepValue(k), label: k.provisional ? `${kureLabel(k)} · 확인함` : kureLabel(k) }));
+  // 참고 사전 행은 대표 용어가 될 수 없다(사전에 없음)
+  const opts = kure.filter((k) => !k.ref).map((k) => ({ value: kureRepValue(k), label: k.provisional ? `${kureLabel(k)} · 확인함` : kureLabel(k) }));
   for (const r of found) {
     const v = String(r.termId);
     if (!opts.some((o) => o.value === v)) opts.push({ value: v, label: `${lookupLabel(r)} · 사전` });

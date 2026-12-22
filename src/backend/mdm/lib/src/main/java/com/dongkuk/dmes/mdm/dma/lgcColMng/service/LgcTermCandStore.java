@@ -1103,6 +1103,16 @@ public class LgcTermCandStore {
      * 참고 사전에서 낱말이 단어이거나 유의어에 든 항목(최대 50). 유의어는 쉼표로 나누고 괄호 주석을 떼어 맞춘다. {@code via} 는 {@code WORD} 또는
      * {@code SYNONYM}. 약어는 참고만 한다(설계 §8.1).
      */
+    /** 참고 사전 단어 전체(KURE 참고 행) — 단어가 빈 행은 뺀다. */
+    public List<LgcTokenSimilarity.RefWord> refWords() {
+        return jdbc.query("""
+                SELECT A.REF_ID, A.SRC_NAME, A.WORD, A.ENG_NAME, A.ABBR
+                FROM   TB_MDM_TERM_REF A
+                WHERE  A.WORD IS NOT NULL
+                ORDER BY A.REF_ID""", new MapSqlParameterSource(),
+                (rs, i) -> new LgcTokenSimilarity.RefWord(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)));
+    }
+
     public List<Map<String, Object>> refsMatching(String word) {
         List<Map<String, Object>> out = new ArrayList<>();
         jdbc.query("""

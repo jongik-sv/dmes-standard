@@ -540,4 +540,13 @@ describe("나누기 조치(SPLIT)", () => {
       "용어 대상 0건을 지웠습니다. 건너뜀 8건: 「#9」 없음, 「w0」 등록 끝, 「w1」 등록 끝, 「w2」 등록 끝, 「w3」 등록 끝 외 3건",
     );
   });
+
+  it("참고 사전 행은 대표 용어 고르기에 없고 행 키는 ref: 로 따로 둔다", () => {
+    const rows = [
+      { termId: 7, termName: "케미컬", abbr: "CHM", score: 0.7 },
+      { termId: null, refId: 31, ref: true, srcName: "냉연", termName: "소둔", abbr: "ANL", score: 0.9 },
+    ];
+    expect(repTermOptions(rows, "")).toEqual([{ value: "7", label: "케미컬 (CHM)" }]);
+    expect(kureRepValue(rows[1])).toBe("ref:31");
+  });
 });

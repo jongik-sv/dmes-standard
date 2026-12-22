@@ -243,6 +243,10 @@ export interface KureRow {
   candId?: number | null;
   provisional?: boolean | null;
   word?: string | null;
+  /** 참고 사전(제미나이) 단어 행 — 참고만, [별칭으로 등록]·대표 고르기 없음. */
+  ref?: boolean | null;
+  refId?: number | null;
+  srcName?: string | null;
   termName: string;
   abbr?: string | null;
   score?: number | null;
@@ -280,6 +284,9 @@ export interface CandView {
   sources?: CandSource[] | null;
   descCount?: number | null;
   kure?: KureRow[] | null;
+  /** KURE 참고 사전 단어 중 벡터가 준비된 수·전체 수 — 처음에는 뒤에서 채운다. */
+  kureRefReady?: number | null;
+  kureRefTotal?: number | null;
   refs?: CandRef[] | null;
   checks?: CandCheck[] | null;
   /** 근거 표 묶음 — 없으면 `sources` 로 묶는다. */
