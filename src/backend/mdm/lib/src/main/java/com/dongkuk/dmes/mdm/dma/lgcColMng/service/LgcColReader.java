@@ -77,9 +77,16 @@ public class LgcColReader {
             p.addValue("tableLike", LgcColRules.likeUpper(req.getTableName()));
         }
         if (req.getKeyword() != null && !req.getKeyword().isBlank()) {
+            // 컬럼명·설명 원문·다듬은 설명·새 논리명·새 물리명. 설명·논리명은 빈칸을 빼고도 비교한다
+            // (예: 「소모 수 량 단위」(논리명 가안)로 찾아도 설명 「소모수량단위」 행이 나온다).
             existCond.add("(B.COLUMN_NAME LIKE :kw ESCAPE '\\' OR UPPER(B.COMMENTS) LIKE :kw ESCAPE '\\'"
-                    + " OR UPPER(B.CLEAN_CMT) LIKE :kw ESCAPE '\\')");
+                    + " OR UPPER(B.CLEAN_CMT) LIKE :kw ESCAPE '\\' OR UPPER(B.PROP_LOGICAL) LIKE :kw ESCAPE '\\'"
+                    + " OR B.PROP_PHYS LIKE :kw ESCAPE '\\'"
+                    + " OR REPLACE(UPPER(B.COMMENTS), ' ') LIKE :kwNs ESCAPE '\\'"
+                    + " OR REPLACE(UPPER(B.CLEAN_CMT), ' ') LIKE :kwNs ESCAPE '\\'"
+                    + " OR REPLACE(UPPER(B.PROP_LOGICAL), ' ') LIKE :kwNs ESCAPE '\\')");
             p.addValue("kw", LgcColRules.likeUpper(req.getKeyword()));
+            p.addValue("kwNs", LgcColRules.likeUpper(req.getKeyword().replace(" ", "")));
         }
         String split = code(req.getSplitFilter());
         if (split != null) {

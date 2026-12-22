@@ -305,6 +305,9 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         JsonNode byKeyword = result(post("search", STEWARD, json.createObjectNode().put("keyword", "편차")));
         assertEquals(1, byKeyword.path("totalCount").asInt());
         assertEquals(3, byKeyword.path("rows").get(0).path("tableCnt").asInt(), "검색어는 그 행이 있는 묶음 — 묶음 값은 전체 행");
+        // 띄어 쓴 검색어(논리명 가안 모양)도 붙여 쓴 설명을 찾는다
+        JsonNode spaced = result(post("search", STEWARD, json.createObjectNode().put("keyword", "코일 두께")));
+        assertTrue(spaced.path("rows").findValuesAsText("columnName").contains("COIL_THK"), spaced.toString());
         JsonNode unknown = result(post("search", STEWARD, json.createObjectNode().put("splitFilter", "UNKNOWN")));
         assertEquals(1, unknown.path("totalCount").asInt());
         JsonNode paged = result(post("search", STEWARD, json.createObjectNode().put("page", 2).put("pageSize", 1)));
