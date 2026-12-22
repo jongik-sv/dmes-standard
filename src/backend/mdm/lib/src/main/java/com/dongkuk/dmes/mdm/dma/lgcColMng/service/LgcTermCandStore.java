@@ -313,11 +313,31 @@ public class LgcTermCandStore {
             p.addValue("stat", stat);
         }
         if (keyword != null) {
-            cond.add("(UPPER(A.WORD) LIKE :kw ESCAPE '\\' OR UPPER(JSON_VALUE(A.AI_JSON, '$.termName')) LIKE :kw ESCAPE '\\'"
-                    + " OR UPPER(JSON_VALUE(A.FIX_JSON, '$.termName')) LIKE :kw ESCAPE '\\')");
+            // 낱말·용어명·약어·영문명·사람 옛 약어(2026-12-22 「CNT 를 넣으면 다 나오게」)
+            StringBuilder c = new StringBuilder("(UPPER(A.WORD) LIKE :kw ESCAPE '\\'");
+            for (String f : List.of("termName", "engAbbr", "engName")) {
+                c.append(" OR UPPER(JSON_VALUE(A.AI_JSON, '$.").append(f).append("')) LIKE :kw ESCAPE '\\'");
+                c.append(" OR UPPER(JSON_VALUE(A.FIX_JSON, '$.").append(f).append("')) LIKE :kw ESCAPE '\\'");
+            }
+            c.append(" OR UPPER(A.OLD_ABBR) LIKE :kw ESCAPE '\\'");
+            String piece = abbrPiece(keyword);
+            if (piece != null) {
+                // 걸린 기존 컬럼명 조각이 그 약어와 같다(예 CNT → CSM_CNT·WHS_CNT 의 낱말) — 옛 약어 계산 값도 여기서 잡힌다
+                c.append(" OR EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC KS JOIN TB_MDM_LGC_COL KL ON KL.LGC_COL_ID = KS.LGC_COL_ID")
+                        .append(" WHERE KS.CAND_ID = A.CAND_ID AND KL.PROC_STAT <> 'EXCLUDED'")
+                        .append(" AND '_' || UPPER(KL.COLUMN_NAME) || '_' LIKE :kwPiece ESCAPE '\\')");
+                p.addValue("kwPiece", piece);
+            }
+            cond.add(c.append(")").toString());
             p.addValue("kw", LgcColRules.likeUpper(keyword));
         }
         return cond.isEmpty() ? "" : "WHERE  " + String.join(" AND ", cond);
+    }
+
+    /** 약어 모양 찾기 글(영문·숫자만, {@code _} 없음)이면 컬럼명 조각 LIKE 글({@code %\_CNT\_%}), 아니면 null. */
+    static String abbrPiece(String keyword) {
+        String k = keyword == null ? "" : keyword.trim().toUpperCase(Locale.ROOT);
+        return k.matches("[A-Z0-9]{1,30}") ? "%\\_" + k + "\\_%" : null;
     }
 
     /** 목록 한 쪽 — 걸린 행 많은 순, 같으면 낱말 순. */

@@ -429,6 +429,11 @@ flowchart TD
 - 두 동작 모두 확인 저장 권한이라 담당자도 부릅니다(서버 역할 검사 없음). 기존 컬럼 행을 다시 분해합니다.
 - 덩어리 조각 자르기는 배포 뒤 [용어 대조 실행]으로 `split` `restart` 를 한 번 돌려야 이미 분해한 행에 반영됩니다.
 
+### 낱말 찾기
+
+- `candSearch {keyword}`(`LgcTermCandStore.where`, 2026-12-22): `WORD`, `AI_JSON`·`FIX_JSON` 의 `termName`·`engAbbr`·`engName`, `OLD_ABBR` 를 대문자 LIKE.
+- 찾기 글이 `[A-Z0-9]{1,30}`(대소문자 무시)이면 걸린 기존 컬럼(`TB_MDM_TERM_CAND_SRC` → `TB_MDM_LGC_COL`, 제외 행 빼고)의 `'_'||COLUMN_NAME||'_'` 에 `%\_<글>\_%` 가 맞는 대상도 넣습니다(`abbrPiece`). 조각 전체가 같아야 합니다(`WH` 는 `WHS_CNT` 에 안 맞음).
+
 ### 옛 약어 직접 정하기
 
 - `candHint {candIds, target: "oldAbbr", oldAbbr}`(`LgcTermCandService.candHint`·`oldAbbrOf`, 2026-12-22). 권한은 힌트와 같습니다. 대문자로 바꾸고 `[A-Z0-9_]{1,60}` 밖이면 `MDM021`. 빈 값은 지웁니다.

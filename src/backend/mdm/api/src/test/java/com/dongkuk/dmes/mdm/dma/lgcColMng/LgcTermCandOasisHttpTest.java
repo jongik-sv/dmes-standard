@@ -220,6 +220,11 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("MANUAL", row.path("abbrHintKind").asText());
         assertEquals("CNT", result(post("candView", STEWARD, json.createObjectNode().put("candId", cnt))).path("cand").path("oldAbbr").asText());
 
+        // 낱말 찾기 — 약어로도 찾는다: 사람 옛 약어(CNT), 걸린 기존 컬럼명 조각(WHS → 개수), 조각이 아니면 안 잡힌다(WH)
+        assertEquals(cnt, rowOf(result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "cnt"))), "개수").path("candId").asLong());
+        assertEquals(cnt, rowOf(result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))), "개수").path("candId").asLong());
+        assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WH"))).path("rows").size());
+
         // 영문·숫자·_ 밖은 막는다
         JsonNode bad = post("candHint", STEWARD, json.createObjectNode().put("candId", cnt).put("target", "oldAbbr").put("oldAbbr", "개수"));
         assertFalse(bad.path("meta").path("success").asBoolean(true), bad.toString());
