@@ -571,7 +571,7 @@ export const CAND_SURFACES_MAX = 10;
 export const KURE_STRONG_SCORE = 0.65;
 
 /** 참고 사전 기본 출처 이름(시안). */
-export const DEFAULT_REF_SRC = "냉연 표준 단어 사전(제미나이)";
+export const DEFAULT_REF_SRC = "제미나이";
 
 /** 추천 합성어 기준 비율(설계 §8.2 [70]%). */
 export const COMPOUND_MIN_RATIO = 0.7;

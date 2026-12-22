@@ -73,7 +73,7 @@ const VIEW_1 = {
     { termId: 70, termName: "수", abbr: "CNT", score: 0.5, reason: "글자" },
     { termId: 71, termName: "시트", abbr: "SHT", score: 0.7, reason: "의미" },
   ],
-  refs: [{ srcName: "냉연 표준 단어 사전(제미나이)", word: "매수", engName: "Sheet Count", category: "03. 제품·소재", matchKind: "표준어" }],
+  refs: [{ srcName: "제미나이", word: "매수", engName: "Sheet Count", category: "03. 제품·소재", matchKind: "표준어" }],
   checks: [{ code: "XV-105", ok: true, message: "구성 용어 등록됨" }],
 };
 
