@@ -213,6 +213,31 @@ class LgcCandCluesTest {
     }
 
     @Test
+    void 설명이_빠뜨린_끝말_조각은_낱말_단서가_아니다() {
+        // 「주간실행계획고정」 EXE_CFM_YN — 설명에 「여부」·「확정」이 없다. 사전을 모르면 끝 조각 YN 이 고정 자리에 붙는다
+        Row exe = new Row("EXE_CFM_YN", "주간실행계획고정", 4,
+                List.of(u(1, "주간"), k(2, "실행", "EXEC"), k(3, "계획", "PLN"), u(4, "고정")), 2);
+        assertEquals("YN", LgcCandClues.clue(exe, "고정", null).abbr());
+        // 사전이 YN = 여부, CFM = 확정이라 알면 설명에 없는 끝말 조각으로 보고 뺀다 → 자리 불확실
+        java.util.Map<String, java.util.Set<String>> owners = java.util.Map.of("YN", java.util.Set.of("여부"), "CFM", java.util.Set.of("확정"),
+                "USE", java.util.Set.of("사용"));
+        RowClue c = LgcCandClues.clue(exe, "고정", null, owners);
+        assertEquals(HintKind.LEFTOVER, c.kind());
+        assertEquals(List.of("CFM", "YN"), c.leftover());
+        // 「고정 여부」 PINNED_YN — 여부가 설명에 있어 고정점, 고정 = PINNED 그대로
+        Row pin = new Row("PINNED_YN", "고정 여부", 1, List.of(u(1, "고정"), k(2, "여부", "YN")), 1);
+        assertEquals("PINNED", LgcCandClues.clue(pin, "고정", null, owners).abbr());
+        // 「사용」 USE_YN — 끝 YN 만 빼고 USE 가 사용 자리(낱말 자신의 약어 조각은 빼지 않는다)
+        assertEquals("USE", LgcCandClues.clue(new Row("USE_YN", "사용", 1, List.of(u(1, "사용")), 1), "사용", null, owners).abbr());
+        // 낱말이 그 용어 자신이면 빼지 않는다
+        assertEquals("YN", LgcCandClues.clue(new Row("FIX_YN", "고정여부", 2, List.of(u(1, "고정"), u(2, "여부")), 1), "여부", null, owners)
+                .abbr());
+        // 옛 약어 단서 — 자리 맞춘 PINNED 가 앞, YN 은 사라진다
+        assertEquals(List.of("ALIGNED:PINNED(1)"), LgcCandClues.abbrHints(List.of(exe, pin), "고정", null, 5, owners).stream()
+                .map(h -> h.kind() + ":" + h.abbr() + "(" + h.rows() + ")").toList());
+    }
+
+    @Test
     void 주변_말은_앞뒤_토큰을_이은_설명_글_중_행이_가장_많은_것() {
         assertEquals("내경링", LgcCandClues.context(ringRows(), "링"), "내경링 10행 > 링중량 5행");
         // 띄어쓰기는 설명 그대로, 숫자 토큰은 이웃으로 보지 않는다

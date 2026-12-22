@@ -129,8 +129,9 @@ public class LgcInferJdbcStore implements LgcInferStore {
         TermDictionary pieceDict = TermDictionaryLoader.load(termRepository);
         Map<Long, Hints> hints = new HashMap<>();
         Set<String> allHints = new LinkedHashSet<>();
+        Map<String, Set<String>> owners = LgcCandClues.abbrOwners(pieceDict);
         for (Map.Entry<Long, String> e : words.entrySet()) {
-            Hints h = abbrHints(sources.getOrDefault(e.getKey(), List.of()), e.getValue(), wordAbbr(pieceDict, e.getValue()));
+            Hints h = abbrHints(sources.getOrDefault(e.getKey(), List.of()), e.getValue(), wordAbbr(pieceDict, e.getValue()), owners);
             hints.put(e.getKey(), h);
             allHints.addAll(h.sure());
         }
@@ -277,13 +278,18 @@ public class LgcInferJdbcStore implements LgcInferStore {
      * @param wordAbbr 낱말이 이미 사전 용어면 그 약어(없으면 null)
      */
     static Hints abbrHints(List<SrcRow> rows, String word, String wordAbbr) {
+        return abbrHints(rows, word, wordAbbr, Map.of());
+    }
+
+    /** {@link #abbrHints(List, String, String)} 에 사전 약어 주인({@link LgcCandClues#abbrOwners})을 더한 것 — 설명이 빠뜨린 끝말 조각을 뺀다. */
+    static Hints abbrHints(List<SrcRow> rows, String word, String wordAbbr, Map<String, Set<String>> owners) {
         List<LgcCandClues.Row> in = new ArrayList<>(rows.size());
         for (SrcRow r : rows) {
             in.add(new LgcCandClues.Row(r.columnName(), r.desc(), r.wordSeq(), LgcCandClues.tokensOf(r.splitJson()), 1));
         }
         List<String> sure = new ArrayList<>();
         List<String> uncertain = new ArrayList<>();
-        for (LgcCandClues.AbbrHint h : LgcCandClues.abbrHints(in, word, wordAbbr, MAX_HINTS)) {
+        for (LgcCandClues.AbbrHint h : LgcCandClues.abbrHints(in, word, wordAbbr, MAX_HINTS, owners)) {
             (h.kind() == LgcCandClues.HintKind.LEFTOVER ? uncertain : sure).add(h.abbr());
         }
         return new Hints(List.copyOf(sure), List.copyOf(uncertain));

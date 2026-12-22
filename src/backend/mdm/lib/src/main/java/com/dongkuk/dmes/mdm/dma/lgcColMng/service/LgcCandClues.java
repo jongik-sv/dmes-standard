@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
+import com.dongkuk.dmes.mdm.dma.naming.TermDictionary;
+import com.dongkuk.dmes.mdm.dma.naming.TermEntry;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -8,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 용어 대상 단서(순수) — 옛 약어 단서·주변 말·설명 안 낱말 자리. LLM 유추 입력({@code infer/LgcInferJdbcStore.abbrHints})과 화면
@@ -179,6 +182,17 @@ public final class LgcCandClues {
      * @param wordAbbr 낱말이 이미 용어일 때 그 약어(분해가 몰라도 이것으로 본다). 없으면 null
      */
     public static RowClue clue(Row r, String word, String wordAbbr) {
+        return clue(r, word, wordAbbr, Map.of());
+    }
+
+    /**
+     * {@link #clue(Row, String, String)} 에 사전 약어 주인({@link #abbrOwners})을 더한 것 — 틈이 컬럼명 끝까지일 때, 끝 조각이 다른 사전 용어의
+     * 약어이고 그 용어가 설명에 없으면 설명이 빠뜨린 끝말(분류어) 조각으로 보고 낱말 자리에서 뺀다(예 「주간실행계획고정」 {@code EXE_CFM_YN} 의
+     * {@code YN} = 여부 → 고정 단서 아님). 뺀 조각만 남으면 {@code LEFTOVER}.
+     *
+     * @param owners 약어(대문자) → 그 약어를 쓰는 사전 용어명. 없으면 빈 지도
+     */
+    public static RowClue clue(Row r, String word, String wordAbbr, Map<String, Set<String>> owners) {
         List<String> ps = pieces(r.columnName());
         if (ps.isEmpty()) {
             return RowClue.NONE;
@@ -187,9 +201,9 @@ public final class LgcCandClues {
         int wi = wordIndex(toks, r.wordSeq(), word);
         if (wi < 0) {
             int[] run = wordRun(toks, r.wordSeq(), word);
-            return run != null ? runClue(r, ps, toks, run) : leftoverClue(ps, leftoverAt(r));
+            return run != null ? runClue(r, ps, toks, run, owners) : leftoverClue(ps, leftoverAt(r));
         }
-        return clueAt(ps, toks, wi, wordAbbr);
+        return clueAt(ps, toks, wi, wordAbbr, word, owners);
     }
 
     /**
@@ -197,11 +211,11 @@ public final class LgcCandClues {
      * 모두 자리가 맞고 조각이 이어지면 {@code ALIGNED}(예 「전체분위기압력」 {@code ALL_ATM_PRS} → 분위기압력 = {@code ATM_PRS}). 하나라도
      * 못 맞추면 옛 계산의 {@code LEFTOVER}.
      */
-    private static RowClue runClue(Row r, List<String> ps, List<Tok> toks, int[] run) {
+    private static RowClue runClue(Row r, List<String> ps, List<Tok> toks, int[] run, Map<String, Set<String>> owners) {
         List<String> abbrs = new ArrayList<>();
         List<Integer> at = new ArrayList<>();
         for (int i = run[0]; i < run[0] + run[1]; i++) {
-            RowClue c = clueAt(ps, toks, i, null);
+            RowClue c = clueAt(ps, toks, i, null, toks.get(i).surface(), owners);
             boolean placed = c.kind() == HintKind.ALIGNED || c.kind() == HintKind.MATCHES_TERM;
             if (!placed || c.at().isEmpty() || (!at.isEmpty() && c.at().get(0) != at.get(at.size() - 1) + 1)) {
                 return leftoverClue(ps, leftoverAt(r));
@@ -237,7 +251,8 @@ public final class LgcCandClues {
     }
 
     /** 토큰 {@code wi} 를 낱말로 보고 자리를 맞춘다({@link #clue} 의 본체). */
-    private static RowClue clueAt(List<String> ps, List<Tok> toks, int wi, String wordAbbr) {
+    private static RowClue clueAt(List<String> ps, List<Tok> toks, int wi, String wordAbbr, String word,
+            Map<String, Set<String>> owners) {
         String wAbbr = toks.get(wi).knownAbbr() != null ? toks.get(wi).knownAbbr() : blankToNull(wordAbbr);
 
         // 고정점 후보 {토큰, 조각 시작, 조각 수, 점수}
@@ -310,8 +325,15 @@ public final class LgcCandClues {
             gapAt.add(j);
             gapPs.add(stripNumber(p, nums));
         }
+        // 설명이 빠뜨린 끝말 — 틈이 컬럼명 끝까지면 끝 조각부터, 다른 사전 용어 약어이고 그 용어가 설명에 없는 조각을 뺀다
+        List<Integer> elidedAt = new ArrayList<>();
+        List<String> elided = new ArrayList<>();
+        while (pj1 == ps.size() && !gapAt.isEmpty() && elided(gapPs.get(gapPs.size() - 1), word, toks, owners)) {
+            elidedAt.add(0, gapAt.remove(gapAt.size() - 1));
+            elided.add(0, gapPs.remove(gapPs.size() - 1));
+        }
         if (gapAt.isEmpty()) {
-            return RowClue.NONE;
+            return elided.isEmpty() ? RowClue.NONE : new RowClue(HintKind.LEFTOVER, null, elidedAt, elided);
         }
         if (!unknown.contains(wi)) {
             return new RowClue(HintKind.LEFTOVER, null, gapAt, gapPs);
@@ -329,6 +351,36 @@ public final class LgcCandClues {
             return new RowClue(HintKind.LEFTOVER, null, gapAt, gapPs);
         }
         return new RowClue(HintKind.ALIGNED, gapPs.get(mine), List.of(gapAt.get(mine)), List.of());
+    }
+
+    /** 조각이 다른 사전 용어의 약어이고, 그 용어가 낱말도 아니고 설명 토큰에도 없는가. */
+    private static boolean elided(String piece, String word, List<Tok> toks, Map<String, Set<String>> owners) {
+        Set<String> names = owners.get(piece.toUpperCase(Locale.ROOT));
+        if (names == null || names.isEmpty() || (word != null && names.contains(word.trim()))) {
+            return false;
+        }
+        for (Tok t : toks) {
+            String s = t.surface() == null ? "" : t.surface().trim();
+            if (names.contains(s) || (t.knownAbbr() != null && abbrParts(t.knownAbbr()).contains(piece.toUpperCase(Locale.ROOT)))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 사전 약어 주인 — 조각 하나인 약어(대문자) → 그 약어를 쓰는 용어명. 사전이 없으면 빈 지도. */
+    public static Map<String, Set<String>> abbrOwners(TermDictionary dict) {
+        Map<String, Set<String>> out = new java.util.HashMap<>();
+        if (dict == null) {
+            return out;
+        }
+        for (TermEntry t : dict.all()) {
+            if (t.engAbbr() == null || t.termName() == null || t.engAbbr().contains("_")) {
+                continue;
+            }
+            out.computeIfAbsent(t.engAbbr().trim().toUpperCase(Locale.ROOT), k -> new LinkedHashSet<>()).add(t.termName().trim());
+        }
+        return out;
     }
 
     private static RowClue leftoverClue(List<String> ps, List<Integer> at) {
@@ -437,10 +489,15 @@ public final class LgcCandClues {
      * @param wordAbbr 낱말이 이미 용어일 때 그 약어. 없으면 null
      */
     public static List<AbbrHint> abbrHints(List<Row> rows, String word, String wordAbbr, int max) {
+        return abbrHints(rows, word, wordAbbr, max, Map.of());
+    }
+
+    /** {@link #abbrHints(List, String, String, int)} 에 사전 약어 주인({@link #abbrOwners})을 더한 것 — 설명이 빠뜨린 끝말 조각을 낱말 단서에서 뺀다. */
+    public static List<AbbrHint> abbrHints(List<Row> rows, String word, String wordAbbr, int max, Map<String, Set<String>> owners) {
         Map<String, Integer> count = new LinkedHashMap<>();
         Map<String, LinkedHashSet<String>> samples = new LinkedHashMap<>();
         for (Row r : rows) {
-            RowClue c = clue(r, word, wordAbbr);
+            RowClue c = clue(r, word, wordAbbr, owners);
             if (c.kind() == null) {
                 continue;
             }

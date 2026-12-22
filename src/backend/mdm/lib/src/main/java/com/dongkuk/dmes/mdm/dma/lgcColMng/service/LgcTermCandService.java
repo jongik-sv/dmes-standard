@@ -194,6 +194,7 @@ public class LgcTermCandService {
         Map<Long, List<LgcCandClues.Row>> clues = raw.isEmpty() ? Map.of()
                 : store.clueRows(raw.stream().map(r -> (Long) r.get("candId")).toList(), CLUE_GROUP_LIMIT);
         Map<Long, String> abbrById = termAbbrs(dict);
+        Map<String, java.util.Set<String>> owners = LgcCandClues.abbrOwners(dict);
         List<Map<String, Object>> rows = new ArrayList<>(raw.size());
         for (Map<String, Object> r : raw) {
             Map<String, Object> ai = asMap(parseJson((String) r.get("aiJson")));
@@ -220,7 +221,7 @@ public class LgcTermCandService {
             m.put("hasHint", r.get("hint") != null);
             List<LgcCandClues.Row> cr = clues.getOrDefault(candId, List.of());
             String word = (String) r.get("word");
-            List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(cr, word, wordAbbr(word, (Number) r.get("termId"), dict, abbrById), 1);
+            List<LgcCandClues.AbbrHint> top = LgcCandClues.abbrHints(cr, word, wordAbbr(word, (Number) r.get("termId"), dict, abbrById), 1, owners);
             m.put("abbrHint", top.isEmpty() ? null : top.get(0).abbr());
             m.put("abbrHintRows", top.isEmpty() ? null : top.get(0).rows());
             m.put("abbrHintKind", top.isEmpty() ? null : top.get(0).kind().name());
@@ -276,10 +277,12 @@ public class LgcTermCandService {
         TermDictionary dict = TermDictionaryLoader.load(termRepository);
         String wAbbr = c.get("termAbbr") instanceof String a && !a.isBlank() ? a : wordAbbr(cand.word(), null, dict, Map.of());
         List<LgcCandClues.Row> clues = store.clueRows(List.of(cand.candId()), CLUE_GROUP_LIMIT).getOrDefault(cand.candId(), List.of());
-        out.put("abbrHints", LgcCandClues.abbrHints(clues, cand.word(), wAbbr, LgcCandClues.MAX_HINTS).stream()
+        Map<String, java.util.Set<String>> owners = LgcCandClues.abbrOwners(dict);
+        out.put("abbrHints", LgcCandClues.abbrHints(clues, cand.word(), wAbbr, LgcCandClues.MAX_HINTS, owners).stream()
                 .map(LgcCandClues.AbbrHint::toMap).toList());
         out.put("wordContext", LgcCandClues.context(clues, cand.word()));
-        out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word(), wAbbr));
+        out.put("sourceGroups", withClues(store.sourceGroups(cand.candId(), SOURCE_GROUP_LIMIT, SOURCE_GROUP_ROWS), clues, cand.word(), wAbbr,
+                owners));
         out.putAll(store.sourceCounts(cand.candId()));
         Map<String, Object> kure = kure(cand.word());
         out.put("kure", kure.get("rows"));
@@ -300,6 +303,12 @@ public class LgcTermCandService {
      * LEFTOVER, 없으면 null). 단서 계산 밖 묶음이면 빈 목록·null.
      */
     static List<Map<String, Object>> withClues(List<Map<String, Object>> groups, List<LgcCandClues.Row> clues, String word, String wordAbbr) {
+        return withClues(groups, clues, word, wordAbbr, Map.of());
+    }
+
+    /** {@link #withClues(List, List, String, String)} 에 사전 약어 주인({@link LgcCandClues#abbrOwners})을 더한 것. */
+    static List<Map<String, Object>> withClues(List<Map<String, Object>> groups, List<LgcCandClues.Row> clues, String word, String wordAbbr,
+            Map<String, java.util.Set<String>> owners) {
         Map<String, LgcCandClues.Row> byKey = new HashMap<>();
         for (LgcCandClues.Row r : clues) {
             byKey.putIfAbsent(r.columnName() + "\u0000" + r.desc(), r);
@@ -310,7 +319,7 @@ public class LgcTermCandService {
             LgcCandClues.Row r = byKey.get(col + "\u0000" + cmt);
             int[] at = r == null ? LgcCandClues.wordSpan(cmt, List.of(), 0, word) : LgcCandClues.wordSpan(cmt, r.tokens(), r.wordSeq(), word);
             g.put("wordAt", at == null ? null : List.of(at[0], at[1]));
-            LgcCandClues.RowClue rc = r == null ? null : LgcCandClues.clue(r, word, wordAbbr);
+            LgcCandClues.RowClue rc = r == null ? null : LgcCandClues.clue(r, word, wordAbbr, owners);
             g.put("hintAt", rc == null ? List.of() : rc.at());
             g.put("hintKind", rc == null || rc.kind() == null ? null : rc.kind().name());
         }
