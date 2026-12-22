@@ -1085,7 +1085,7 @@ export const CandTab = memo(
             <span style={ROW}>
               <Tabs title="용어 대상 상태" items={tabs} activeKey={stat} onChange={onStatChange} />
               <span style={{ width: 160 }}>
-                <Input value={keyword} onChange={setKeyword} placeholder="옛 약어·낱말·용어명 찾기" title="옛 약어·낱말·용어명(유추·확정)으로 찾습니다. 예: CNT, 개수" aria-label="낱말 찾기" onKeyDown={(e) => e.key === "Enter" && searchNow()} />
+                <Input value={keyword} onChange={setKeyword} placeholder="낱말·용어명·약어·영문명 찾기" title="옛 약어, 낱말, 용어명·약어·영문명(유추·확정)으로 찾습니다. 예: CNT, 개수" aria-label="낱말 찾기" onKeyDown={(e) => e.key === "Enter" && searchNow()} />
               </span>
               <Button size="sm" aiPress="direct" disabled={listLoading} onClick={searchNow}>
                 조회

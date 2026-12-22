@@ -313,10 +313,12 @@ public class LgcTermCandStore {
             p.addValue("stat", stat);
         }
         if (keyword != null) {
-            // 옛 약어·낱말·용어명(유추·확정)만 — 유추 약어·영문명은 보지 않는다(2026-12-22 사용자)
+            // 옛 약어·낱말과 유추·확정의 용어명·약어·영문명(2026-12-22 사용자)
             StringBuilder c = new StringBuilder("(UPPER(A.WORD) LIKE :kw ESCAPE '\\'");
-            c.append(" OR UPPER(JSON_VALUE(A.AI_JSON, '$.termName')) LIKE :kw ESCAPE '\\'");
-            c.append(" OR UPPER(JSON_VALUE(A.FIX_JSON, '$.termName')) LIKE :kw ESCAPE '\\'");
+            for (String f : List.of("termName", "engAbbr", "engName")) {
+                c.append(" OR UPPER(JSON_VALUE(A.AI_JSON, '$.").append(f).append("')) LIKE :kw ESCAPE '\\'");
+                c.append(" OR UPPER(JSON_VALUE(A.FIX_JSON, '$.").append(f).append("')) LIKE :kw ESCAPE '\\'");
+            }
             c.append(" OR UPPER(A.OLD_ABBR) LIKE :kw ESCAPE '\\'");
             // 계산한 옛 약어가 찾기 글과 맞는 대상 — 서비스가 단서를 계산해 ID 로 준다(hintCands)
             List<List<Long>> chunks = LgcColWriter.chunks(List.copyOf(hintIds));
@@ -337,6 +339,7 @@ public class LgcTermCandStore {
     /**
      * 걸린 기존 컬럼명에 찾기 글 조각이 있는 대상(제외 행 뺌, 사람 옛 약어가 있는 대상 뺌 — 그 값은 {@link #where} 가 본다). 조각이 다른 낱말 것일 수
      * 있어 그대로 찾기 결과로 쓰지 않는다. 서비스가 옛 약어를 계산해 거른다. 약어 모양이 아니면 빈 목록.
+     * 대상 ID 를 먼저 한 번 모은다(NO_MERGE) — {@code IN (하위 조회)} 는 대상마다 기존 컬럼을 다시 훑어 13초 걸렸다(2026-12-22).
      */
     public List<HintCand> hintCands(String keyword) {
         String piece = abbrPiece(keyword);
@@ -345,13 +348,13 @@ public class LgcTermCandStore {
         }
         return jdbc.query("""
                 SELECT A.CAND_ID, A.WORD, A.TERM_ID
-                FROM   TB_MDM_TERM_CAND A
-                WHERE  A.OLD_ABBR IS NULL
-                AND    A.CAND_ID IN (SELECT S.CAND_ID
-                                     FROM   TB_MDM_TERM_CAND_SRC S
-                                     JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
-                                     WHERE  L.PROC_STAT <> 'EXCLUDED'
-                                     AND    '_' || UPPER(L.COLUMN_NAME) || '_' LIKE :piece ESCAPE '\\')""",
+                FROM  (SELECT /*+ NO_MERGE */ DISTINCT S.CAND_ID
+                       FROM   TB_MDM_TERM_CAND_SRC S
+                       JOIN   TB_MDM_LGC_COL L ON L.LGC_COL_ID = S.LGC_COL_ID
+                       WHERE  L.PROC_STAT <> 'EXCLUDED'
+                       AND    '_' || UPPER(L.COLUMN_NAME) || '_' LIKE :piece ESCAPE '\\') K
+                JOIN   TB_MDM_TERM_CAND A ON A.CAND_ID = K.CAND_ID
+                WHERE  A.OLD_ABBR IS NULL""",
                 new MapSqlParameterSource("piece", piece),
                 (rs, i) -> new HintCand(rs.getLong("CAND_ID"), rs.getString("WORD"), rs.getObject("TERM_ID", Long.class)));
     }
