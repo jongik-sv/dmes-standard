@@ -785,6 +785,13 @@ public class LgcTermCandStore {
                 WHERE  A.CAND_ID = :id""".formatted(AUDIT_SET), audit(new MapSqlParameterSource("id", candId)));
     }
 
+    /** 사람이 넣은 대상인지({@code MANUAL_YN = 'Y'}). 없는 대상이면 false. */
+    public boolean isManual(long candId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND A WHERE A.CAND_ID = :id AND A.MANUAL_YN = 'Y'",
+                new MapSqlParameterSource("id", candId), Integer.class);
+        return n != null && n > 0;
+    }
+
     /** 대상에 걸린 행 수. */
     public int linkCount(long candId) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = :id",
@@ -805,6 +812,43 @@ public class LgcTermCandStore {
                 AND    C.FIX_JSON IS NULL
                 AND    C.HINT IS NULL
                 AND    C.MEMO IS NULL
+                AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""".formatted(OPEN_CAND),
+                new MapSqlParameterSource("id", candId));
+    }
+
+    /**
+     * 낱말 바꾸기 값 옮기기(2026-12-22) — 옛 대상의 유추 값·확정 값·힌트·메모·상태(그 전 상태 포함)를 새 낱말 대상에 통째로 쓴다. 새 대상에
+     * 유추 값·확정 값이 없고 열린 상태일 때만 쓴다(칸마다 섞지 않는다). 힌트·메모는 옛 대상 값이 있으면 그 값, 없으면 새 대상 값을 둔다.
+     * 상태는 옛 대상이 유추됨·확인함·보류일 때만 옮긴다. 옛 대상은 그대로다(지우기는 {@link #deleteCarried}). 바뀐 수(0 또는 1).
+     */
+    public int carryFrom(long oldCandId, long newCandId) {
+        return jdbc.update("""
+                UPDATE TB_MDM_TERM_CAND A
+                SET    (A.AI_JSON, A.FIX_JSON, A.HINT, A.MEMO, A.CAND_STAT, A.PREV_STAT) = (
+                           SELECT O.AI_JSON, O.FIX_JSON, NVL(O.HINT, A.HINT), NVL(O.MEMO, A.MEMO)
+                                , CASE WHEN O.CAND_STAT IN ('INFERRED','CONFIRMED','HOLD') THEN O.CAND_STAT ELSE A.CAND_STAT END
+                                , CASE WHEN O.CAND_STAT IN ('INFERRED','CONFIRMED','HOLD') THEN O.PREV_STAT ELSE A.PREV_STAT END
+                           FROM   TB_MDM_TERM_CAND O
+                           WHERE  O.CAND_ID = :oldId)
+                     , %s
+                WHERE  A.CAND_ID = :newId
+                AND    A.CAND_ID <> :oldId
+                AND    A.AI_JSON IS NULL
+                AND    A.FIX_JSON IS NULL
+                AND    A.CAND_STAT IN %s
+                AND    EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND O WHERE O.CAND_ID = :oldId)""".formatted(AUDIT_SET, OPEN_IN),
+                audit(new MapSqlParameterSource("oldId", oldCandId).addValue("newId", newCandId)));
+    }
+
+    /**
+     * 값을 옮긴 옛 대상 지우기(2026-12-22, 낱말 바꾸기) — 걸린 행이 없고 열린 상태면 지운다. 확정 값·힌트·사람이 넣음은 보지 않는다(이미 새
+     * 낱말로 옮겼다). 다른 대상 삭제({@link #deleteIfUntouched}·{@link #deleteOrphans})와 같이 감사 기록 없이 지운다. 지운 수(0 또는 1).
+     */
+    public int deleteCarried(long candId) {
+        return jdbc.update("""
+                DELETE FROM TB_MDM_TERM_CAND C
+                WHERE  C.CAND_ID = :id
+                AND    %s
                 AND    NOT EXISTS (SELECT 1 FROM TB_MDM_TERM_CAND_SRC S WHERE S.CAND_ID = C.CAND_ID)""".formatted(OPEN_CAND),
                 new MapSqlParameterSource("id", candId));
     }

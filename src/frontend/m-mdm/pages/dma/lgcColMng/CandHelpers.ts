@@ -538,7 +538,9 @@ export function registerLines(items: readonly CandRegisterItem[], words: Readonl
       candId: it.candId,
       word: it.word ?? words.get(it.candId) ?? `#${it.candId}`,
       ok: it.ok === true,
-      message: [added.length > 0 ? `${base} · ${added.join(" · ")}` : base, it.ok && it.wordInTerm ? it.wordInTerm : null].filter(Boolean).join(" · "),
+      message: [added.length > 0 ? `${base} · ${added.join(" · ")}` : base, it.ok && it.wordInTerm ? it.wordInTerm : null, it.ok && it.wordFragment ? it.wordFragment : null]
+        .filter(Boolean)
+        .join(" · "),
     };
   });
 }

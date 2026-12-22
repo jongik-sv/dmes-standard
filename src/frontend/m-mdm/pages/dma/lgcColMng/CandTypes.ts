@@ -311,6 +311,12 @@ export interface RenamePreview {
   problem: string | null;
   newWords: string[];
   chunks: RenameChunkPreview[];
+  /** 옛 낱말의 유추 값·확정 값·힌트·메모를 옮길(일부 바꾸기면 복사할) 새 낱말 — 옮기지 않으면 null. */
+  carryTo?: string | null;
+  /** 값 옮기기·옛 낱말 지우기 안내 글(「확정 값을 새 낱말 「사용자」로 옮깁니다. 옛 낱말 「용자」는 지웁니다.」). 새 낱말이 없으면 null. */
+  carryNote?: string | null;
+  /** 옛 낱말을 지운다. */
+  oldRemove?: boolean;
 }
 
 /** `candRename` 결과. */
@@ -322,6 +328,15 @@ export interface RenameResult {
   oldLeft?: number;
   /** 새 낱말 대상 ID(사전에 있는 말은 빠짐). */
   candIds?: number[];
+  /** 옛 낱말 값을 새 낱말 대상(`carriedTo`)으로 옮겼다(일부 바꾸기면 복사). */
+  carried?: boolean;
+  carriedTo?: number | null;
+  /** 옮긴 값 이름 — 유추 값·확정 값·힌트·메모. */
+  carriedFields?: string[];
+  /** 새 낱말 대상에 이미 값이 있어 그 값을 뒀다. */
+  newKept?: boolean;
+  /** 값 옮기기·옛 낱말 안내 글. */
+  carryNote?: string | null;
 }
 
 /** `wordCut` 미리 보기 설명 한 줄 — 지금 분해·자른 뒤 분해(토큰 표기). */
@@ -431,6 +446,8 @@ export interface CandRegisterItem {
   /** 용어명이 낱말을 품은 더 긴 말일 때(「재」 → 재처리) — 낱말에 남은 행 수와 안내. */
   wordLeft?: number | null;
   wordInTerm?: string | null;
+  /** 낱말이 용어명·별칭·동의어의 일부라 별칭에 넣지 않았을 때의 안내(「낱말 「용자」는 용어명 「사용자」 일부라 …」). */
+  wordFragment?: string | null;
 }
 
 export interface CandRegisterResult {

@@ -465,6 +465,14 @@ describe("낱말 바꾸기·낱말로 자르기 도우미", () => {
     const lines = registerLines([{ candId: 6, ok: true, message: "재처리 등록 — 「재」 는 남은 4행에 대상으로 남음", wordInTerm: "낱말 「재」 와 용어명 「재처리」 가 다릅니다." }], new Map([[6, "재"]]));
     expect(lines[0].message).toBe("재처리 등록 — 「재」 는 남은 4행에 대상으로 남음 · 낱말 「재」 와 용어명 「재처리」 가 다릅니다.");
   });
+
+  it("등록 결과 — 낱말이 별칭 일부라 넣지 않았다는 안내를 붙인다", () => {
+    const lines = registerLines(
+      [{ candId: 7, ok: true, aliases: ["사용자"], wordFragment: "낱말 「용자」는 별칭 「사용자」 일부라 별칭에 넣지 않았습니다." }],
+      new Map([[7, "용자"]]),
+    );
+    expect(lines[0].message).toBe("등록함 · 별칭 사용자 · 낱말 「용자」는 별칭 「사용자」 일부라 별칭에 넣지 않았습니다.");
+  });
 });
 
 describe("나누기 조치(SPLIT)", () => {

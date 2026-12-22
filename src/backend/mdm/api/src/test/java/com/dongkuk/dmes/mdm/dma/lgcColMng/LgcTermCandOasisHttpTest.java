@@ -662,13 +662,137 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(lgcId("TB_B", "NU_LOAD"), jdbc.queryForObject("SELECT LGC_COL_ID FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?",
                 Long.class, nu));
 
-        // 힌트가 있는 옛 대상은 걸린 행이 없어져도 지우지 않는다
+        // 힌트가 있는 옛 대상은 걸린 행이 없어지면 힌트를 새 낱말로 옮기고 지운다(2026-12-22)
         jdbc.update("UPDATE TB_MDM_TERM_CAND SET HINT = '누적' WHERE CAND_ID = ?", nu);
         JsonNode r2 = result(post("candRename", STEWARD, json.createObjectNode().put("candId", nu)
                 .set("newWords", json.createArrayNode().add("누적"))));
         assertEquals(0, r2.path("oldLeft").asInt(), r2.toString());
-        assertFalse(r2.path("oldRemoved").asBoolean(true), "힌트가 있는 대상은 남긴다");
-        assertEquals("NEW", candStat(nu));
+        assertTrue(r2.path("carried").asBoolean(false), r2.toString());
+        assertTrue(r2.path("oldRemoved").asBoolean(false), "값을 옮긴 옛 대상은 지운다");
+        long nujeok = candIdOf("누적");
+        assertEquals(nujeok, r2.path("carriedTo").asLong());
+        assertEquals("누적", jdbc.queryForObject("SELECT HINT FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, nujeok));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '누'", Integer.class));
+    }
+
+    @Test
+    void C13c_낱말_바꾸기는_옛_대상의_유추_값_확정_값_힌트_상태를_새_낱말로_옮기고_옛_대상을_지운다() throws Exception {
+        insertTerm("사", "CMP");
+        load(row("A", "TB_A", "COIL_USER", "코일 사용자"), row("A", "TB_B", "USER_THK", "사용자 두께"));
+        long yong = candIdOf("용자");
+        jdbc.update("UPDATE TB_MDM_TERM_CAND SET MANUAL_YN = 'Y', AI_JSON = ?, HINT = '사용자 로 낱말을 정하자.' WHERE CAND_ID = ?",
+                "{\"word\":\"용자\",\"action\":\"NEW_TERM\",\"termName\":\"사용자\",\"engAbbr\":\"USER\"}", yong);
+        result(post("candSave", STEWARD, saveParams(yong, fix("NEW_TERM").put("termName", "사용자").put("engAbbr", "USER")
+                .put("engName", "USER").put("definition", "시스템을 쓰는 사람"))));
+        assertEquals("CONFIRMED", candStat(yong));
+
+        // 미리 보기 — 값을 옮기고 옛 낱말을 지운다고 알린다
+        JsonNode dry = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong).put("dryRun", true)
+                .set("newWords", json.createArrayNode().add("사용자"))));
+        assertTrue(dry.path("carry").asBoolean(false), dry.toString());
+        assertTrue(dry.path("oldRemove").asBoolean(false), dry.toString());
+        assertEquals(0, dry.path("oldLeft").asInt());
+        assertEquals("사용자", dry.path("carryTo").asText());
+        assertEquals("유추 값·확정 값·힌트를 새 낱말 「사용자」로 옮깁니다. 옛 낱말 「용자」는 지웁니다.", dry.path("carryNote").asText());
+        assertEquals("CONFIRMED", candStat(yong), "미리 보기는 쓰지 않는다");
+
+        JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong)
+                .set("newWords", json.createArrayNode().add("사용자"))));
+        long user = candIdOf("사용자");
+        assertTrue(r.path("carried").asBoolean(false), r.toString());
+        assertEquals(user, r.path("carriedTo").asLong());
+        assertEquals("[\"유추 값\",\"확정 값\",\"힌트\"]", r.path("carriedFields").toString());
+        assertFalse(r.path("newKept").asBoolean(true));
+        assertTrue(r.path("oldRemoved").asBoolean(false));
+        assertEquals("유추 값·확정 값·힌트를 새 낱말 「사용자」로 옮겼습니다. 옛 낱말 「용자」는 지웠습니다.", r.path("carryNote").asText());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND WHERE WORD = '용자'", Integer.class));
+        assertEquals("CONFIRMED", candStat(user));
+        String fixJson = jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user);
+        assertTrue(fixJson.contains("\"termName\":\"사용자\"") && fixJson.contains("USER"), fixJson);
+        assertTrue(jdbc.queryForObject("SELECT AI_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user).contains("USER"));
+        assertEquals("사용자 로 낱말을 정하자.", jdbc.queryForObject("SELECT HINT FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, user));
+
+        // 확인함 일괄 등록 — 옮긴 새 낱말이 사용자(USER)로 등록되고, 「용자」 는 별칭에 들지 않는다
+        JsonNode reg = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(user))));
+        assertEquals(1, reg.path("okCount").asInt(), reg.toString());
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, termId("사용자"));
+        assertTrue(aliases == null || !aliases.contains("용자"), "조각 낱말은 별칭에 없다: " + aliases);
+        assertEquals("SPLIT", statOf("COIL_USER"));
+    }
+
+    @Test
+    void C13d_일부_바꾸기는_값을_새_낱말에_복사하고_옛_대상을_그대로_둔다() throws Exception {
+        insertTerm("사", "CMP");
+        load(row("A", "TB_A", "COIL_USER", "코일 사용자"), row("A", "TB_B", "YONG_THK", "용자 두께"));
+        long yong = candIdOf("용자");
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, yong));
+        result(post("candSave", STEWARD, saveParams(yong, fix("NEW_TERM").put("termName", "사용자").put("engAbbr", "USER")
+                .put("definition", "시스템을 쓰는 사람"))));
+
+        JsonNode dry = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong).put("dryRun", true)
+                .set("newWords", json.createArrayNode().add("사용자"))));
+        assertTrue(dry.path("carry").asBoolean(false), dry.toString());
+        assertFalse(dry.path("oldRemove").asBoolean(true));
+        assertEquals(1, dry.path("oldLeft").asInt());
+        assertEquals("확정 값을 새 낱말 「사용자」에 복사합니다. 「용자」는 남은 1행에 그대로 둡니다.", dry.path("carryNote").asText());
+
+        JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong)
+                .set("newWords", json.createArrayNode().add("사용자"))));
+        long user = candIdOf("사용자");
+        assertTrue(r.path("carried").asBoolean(false), r.toString());
+        assertFalse(r.path("oldRemoved").asBoolean(true));
+        assertEquals(1, r.path("oldLeft").asInt());
+        assertEquals("CONFIRMED", candStat(yong), "옛 대상은 그대로");
+        assertTrue(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, yong).contains("사용자"));
+        assertEquals("CONFIRMED", candStat(user));
+        assertTrue(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user).contains("USER"));
+    }
+
+    @Test
+    void C13e_새_낱말_대상에_값이_있으면_그_값을_두고_옛_대상은_남긴다() throws Exception {
+        insertTerm("사", "CMP");
+        load(row("A", "TB_A", "COIL_USER", "코일 사용자"));
+        long yong = candIdOf("용자");
+        result(post("candSave", STEWARD, saveParams(yong, fix("NEW_TERM").put("termName", "사용자").put("engAbbr", "USER")
+                .put("definition", "시스템을 쓰는 사람"))));
+        long user = result(post("candAdd", STD_ADMIN, json.createObjectNode().set("words", json.createArrayNode().add("사용자"))))
+                .path("candIds").get(0).asLong();
+        result(post("candSave", STEWARD, saveParams(user, fix("NEW_TERM").put("termName", "사용자").put("engAbbr", "USR")
+                .put("definition", "쓰는 사람"))));
+
+        JsonNode dry = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong).put("dryRun", true)
+                .set("newWords", json.createArrayNode().add("사용자"))));
+        assertFalse(dry.path("carry").asBoolean(true), dry.toString());
+        assertTrue(dry.path("newKept").asBoolean(false));
+        assertFalse(dry.path("oldRemove").asBoolean(true));
+
+        JsonNode r = result(post("candRename", STEWARD, json.createObjectNode().put("candId", yong)
+                .set("newWords", json.createArrayNode().add("사용자"))));
+        assertFalse(r.path("carried").asBoolean(true), r.toString());
+        assertTrue(r.path("newKept").asBoolean(false));
+        assertFalse(r.path("oldRemoved").asBoolean(true));
+        assertTrue(r.path("carryNote").asText().contains("그 값을 뒀습니다"), r.toString());
+        assertTrue(jdbc.queryForObject("SELECT FIX_JSON FROM TB_MDM_TERM_CAND WHERE CAND_ID = ?", String.class, user).contains("USR"),
+                "새 대상 값은 그대로");
+        assertEquals("CONFIRMED", candStat(yong), "옛 값은 섞지 않고 옛 대상에 남는다");
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM TB_MDM_TERM_CAND_SRC WHERE CAND_ID = ?", Integer.class, yong));
+    }
+
+    @Test
+    void C14c_낱말이_사람이_넣은_별칭의_일부면_별칭에_넣지_않고_안내한다() throws Exception {
+        insertTerm("사", "CMP");
+        load(row("A", "TB_A", "COIL_USER", "코일 사용자"));
+        long yong = candIdOf("용자");
+        ObjectNode f = fix("NEW_TERM").put("termName", "회원").put("engAbbr", "MBR").put("definition", "가입한 사람");
+        f.putArray("aliases").add("사용자");
+        result(post("candSave", STEWARD, saveParams(yong, f)));
+        JsonNode one = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(yong)))).path("results").get(0);
+        assertTrue(one.path("ok").asBoolean(false), one.toString());
+        assertEquals("낱말 「용자」는 별칭 「사용자」 일부라 별칭에 넣지 않았습니다.", one.path("wordFragment").asText(), one.toString());
+        assertEquals("[\"사용자\"]", one.path("aliases").toString());
+        String aliases = jdbc.queryForObject("SELECT ALIASES FROM TB_MDM_TERM WHERE TERM_ID = ?", String.class, termId("회원"));
+        assertTrue(aliases.contains("사용자") && !aliases.contains("\"용자\""), aliases);
     }
 
     @Test

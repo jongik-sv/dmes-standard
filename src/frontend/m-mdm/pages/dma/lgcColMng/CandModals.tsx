@@ -245,6 +245,11 @@ export const CandRenameModal = memo(function CandRenameModal({
         붙여 쓴 덩어리에서 이 낱말이 들어간 바른 낱말을 적습니다. 예: 누 → 누계량. 두 낱말이면 「{SPLIT_SEPARATOR}」 로 나눕니다(누계{SPLIT_SEPARATOR}량). 바꾼 낱말은
         용어 대상이 되고, 그 낱말이 든 걸린 컬럼을 다시 자릅니다.
       </MutedText>
+      {preview?.carryNote && problem == null ? (
+        <div data-testid="lgc-cand-rename-carry">
+          <MutedText>{preview.carryNote}</MutedText>
+        </div>
+      ) : null}
       {chunks.length > 0 ? (
         <table style={RENAME_TABLE} data-testid="lgc-cand-rename-preview">
           <thead>

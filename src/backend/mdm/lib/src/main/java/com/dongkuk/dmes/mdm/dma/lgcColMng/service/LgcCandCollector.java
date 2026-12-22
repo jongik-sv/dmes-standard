@@ -181,12 +181,19 @@ public class LgcCandCollector {
      * 대소문자·빈칸은 무시하고 찾는다.
      */
     public Moved moveToWords(long oldCandId, List<String> newWords) {
-        List<String> keys = newWords.stream().map(LgcCandCollector::matchKey).filter(k -> !k.isEmpty()).toList();
-        List<Long> rows = store.linkedRows(oldCandId).stream()
-                .filter(r -> r.cleanCmt() != null && keys.stream().anyMatch(matchKey(r.cleanCmt())::contains))
-                .map(LgcTermCandStore.LinkedRow::lgcColId).toList();
+        List<Long> rows = rowsWithWords(store.linkedRows(oldCandId), newWords);
         Resplit r = resplit(rows);
         return new Moved(rows, r, store.linkCount(oldCandId));
+    }
+
+    /**
+     * 걸린 행 중 다듬은 설명에 새 낱말 하나라도 든 행 ID — {@link #moveToWords} 가 옮길 행. 낱말 바꾸기 미리 보기가 남을 행 수를 셀 때도 쓴다.
+     * 빈칸·대소문자 무시.
+     */
+    static List<Long> rowsWithWords(List<LgcTermCandStore.LinkedRow> linked, List<String> newWords) {
+        List<String> keys = newWords.stream().map(LgcCandCollector::matchKey).filter(k -> !k.isEmpty()).toList();
+        return linked.stream().filter(r -> r.cleanCmt() != null && keys.stream().anyMatch(matchKey(r.cleanCmt())::contains))
+                .map(LgcTermCandStore.LinkedRow::lgcColId).toList();
     }
 
     /** 찾기 열쇠 — 빈칸을 빼고 대문자. */

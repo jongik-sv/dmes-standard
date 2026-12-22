@@ -89,6 +89,9 @@ export async function candRenamePreview(candId: number, newWords: string[]): Pro
       after: c.after ?? [],
       afterUnknown: c.afterUnknown ?? [],
     })),
+    carryTo: typeof res.carryTo === "string" && res.carryTo !== "" ? res.carryTo : null,
+    carryNote: typeof res.carryNote === "string" && res.carryNote !== "" ? res.carryNote : null,
+    oldRemove: res.oldRemove === true,
   };
 }
 

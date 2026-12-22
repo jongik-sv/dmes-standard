@@ -267,6 +267,132 @@ public final class LgcCandRules {
         return List.copyOf(uniq.values());
     }
 
+    // ── 낱말 바꾸기 값 옮기기(2026-12-22) ─────────────────────────────
+
+    /** 값 옮기기를 하지 않는 까닭 — 옮길 값 없음·옮길 새 대상 없음(새 낱말이 모두 사전에 있음)·새 대상을 하나로 못 정함·나누기 값. */
+    public static final String CARRY_NO_VALUES = "NO_VALUES";
+    public static final String CARRY_NO_TARGET = "NO_TARGET";
+    public static final String CARRY_AMBIGUOUS = "AMBIGUOUS";
+    public static final String CARRY_SPLIT = "SPLIT";
+
+    /**
+     * 낱말 바꾸기의 값 옮기기 계획 — 옮길 새 낱말({@code target}), 옮길 값 이름({@code fields}: 유추 값·확정 값·힌트·메모), 옮기지 않는 까닭
+     * ({@code skip}, 옮기면 null).
+     */
+    public record CarryPlan(String target, List<String> fields, String skip) {
+        public boolean willCarry() {
+            return skip == null;
+        }
+    }
+
+    /**
+     * 값 옮기기 계획(2026-12-22) — 옛 대상의 유추 값·확정 값·힌트·메모를 새 낱말 대상 하나로 옮긴다.
+     * <ul>
+     *   <li>새 대상은 사전에 없는 새 낱말({@code newCandWords}) 중 옛 낱말을 품은 말 하나, 없으면 새 낱말이 하나뿐일 때 그 말이다. 그 밖(둘 이상이
+     *       옛 낱말을 품음, 품은 말 없이 여럿)은 정하지 못한다({@link #CARRY_AMBIGUOUS}). 새 낱말이 모두 사전에 있으면 {@link #CARRY_NO_TARGET}.</li>
+     *   <li>유추 값·확정 값이 나누기 조치면 옮기지 않는다({@link #CARRY_SPLIT}) — 조각을 이은 글자가 새 낱말과 다르다.</li>
+     * </ul>
+     * 새 대상에 이미 유추 값·확정 값이 있는지는 쓰기({@code carryFrom})가 본다.
+     */
+    public static CarryPlan carryPlan(String oldWord, List<String> newCandWords, String aiJson, String fixJson, String hint, String memo,
+                                      boolean splitValue) {
+        List<String> fields = new ArrayList<>();
+        if (aiJson != null && !aiJson.isBlank()) {
+            fields.add("유추 값");
+        }
+        if (fixJson != null && !fixJson.isBlank()) {
+            fields.add("확정 값");
+        }
+        if (hint != null && !hint.isBlank()) {
+            fields.add("힌트");
+        }
+        if (memo != null && !memo.isBlank()) {
+            fields.add("메모");
+        }
+        if (fields.isEmpty()) {
+            return new CarryPlan(null, List.of(), CARRY_NO_VALUES);
+        }
+        List<String> words = newCandWords == null ? List.of() : newCandWords;
+        if (words.isEmpty()) {
+            return new CarryPlan(null, List.copyOf(fields), CARRY_NO_TARGET);
+        }
+        String oldKey = oldWord == null ? "" : oldWord.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        List<String> holding = words.stream().filter(w -> !oldKey.isEmpty() && w.replaceAll("\\s+", "").toUpperCase(Locale.ROOT)
+                .contains(oldKey)).toList();
+        String target = holding.size() == 1 ? holding.get(0) : holding.isEmpty() && words.size() == 1 ? words.get(0) : null;
+        if (target == null) {
+            return new CarryPlan(null, List.copyOf(fields), CARRY_AMBIGUOUS);
+        }
+        if (splitValue) {
+            return new CarryPlan(target, List.copyOf(fields), CARRY_SPLIT);
+        }
+        return new CarryPlan(target, List.copyOf(fields), null);
+    }
+
+    /**
+     * 값 옮기기 안내 글(2026-12-22) — 미리 보기({@code done = false}, 「…옮기고 지웁니다」)와 결과({@code done = true}, 「…옮겼습니다」)에 같이 쓴다.
+     *
+     * @param carried 새 대상에 값을 썼다(쓴다)
+     * @param newKept 새 대상에 이미 유추 값·확정 값이 있어 그 값을 뒀다(둔다)
+     * @param oldRemoved 옛 대상을 지웠다(지운다)
+     * @param oldLeft 옛 대상에 남은(남을) 행 수
+     */
+    public static String carryNote(String oldWord, CarryPlan plan, boolean carried, boolean newKept, boolean oldRemoved, int oldLeft,
+                                   boolean done) {
+        String old = "「" + oldWord + "」";
+        String fields = plan == null ? "" : String.join("·", plan.fields());
+        String fieldsObj = fields + josa(fields, "을", "를");
+        String fieldsTop = fields + josa(fields, "은", "는");
+        String target = plan == null || plan.target() == null ? "" : "「" + plan.target() + "」";
+        String oldTop = old + josa(oldWord, "은", "는");
+        List<String> out = new ArrayList<>();
+        if (carried) {
+            if (oldLeft > 0) {
+                out.add(fieldsObj + " 새 낱말 " + target + "에 " + (done ? "복사했습니다." : "복사합니다."));
+            } else {
+                String ro = plan.target() != null && endsWithBatchimNotRieul(plan.target()) ? "으로" : "로";
+                out.add(fieldsObj + " 새 낱말 " + target + ro + " " + (done ? "옮겼습니다." : "옮깁니다."));
+            }
+        } else if (newKept) {
+            out.add("새 낱말 " + target + "에 이미 유추 값·확정 값이 있어 그 값을 " + (done ? "뒀습니다" : "둡니다") + ". 옛 낱말 " + old + "의 "
+                    + fieldsTop + " 옮기지 " + (done ? "않았습니다." : "않습니다."));
+        } else if (plan != null && plan.skip() != null && !CARRY_NO_VALUES.equals(plan.skip())) {
+            String why = switch (plan.skip()) {
+                case CARRY_NO_TARGET -> "새 낱말이 모두 사전에 있어";
+                case CARRY_AMBIGUOUS -> "옮길 새 낱말을 하나로 정하지 못해";
+                default -> "나누기 값이라";
+            };
+            out.add(why + " 옛 낱말 " + old + "의 " + fieldsTop + " 옮기지 " + (done ? "않았습니다." : "않습니다."));
+        }
+        if (oldRemoved) {
+            out.add("옛 낱말 " + oldTop + " " + (done ? "지웠습니다." : "지웁니다."));
+        } else if (oldLeft > 0) {
+            out.add(oldTop + " 남은 " + oldLeft + "행에 그대로 " + (done ? "뒀습니다." : "둡니다."));
+        } else if (plan != null && !CARRY_NO_VALUES.equals(plan.skip()) || carried) {
+            out.add("옛 낱말 " + oldTop + " " + (done ? "남겼습니다" : "남깁니다") + ". 필요 없으면 반려하세요.");
+        }
+        return String.join(" ", out);
+    }
+
+    /** 앞말 끝 글자에 받침이 있으면 {@code withBatchim}, 없으면(한글 아닌 글자 포함) {@code without}. */
+    static String josa(String word, String withBatchim, String without) {
+        if (word == null || word.isEmpty()) {
+            return without;
+        }
+        char c = word.charAt(word.length() - 1);
+        return c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 != 0 ? withBatchim : without;
+    }
+
+    /** 끝 글자에 ㄹ 아닌 받침이 있는지 — 「으로」·「로」 고르기. */
+    static boolean endsWithBatchimNotRieul(String word) {
+        char c = word.charAt(word.length() - 1);
+        if (c < 0xAC00 || c > 0xD7A3) {
+            return false;
+        }
+        int jong = (c - 0xAC00) % 28;
+        return jong != 0 && jong != 8;
+    }
+
     /** {@code text} 안에서 {@code a} 가 나온 자리와 {@code b} 가 나온 자리가 한 글자라도 겹치는지. */
     static boolean overlapsIn(String text, String a, String b) {
         if (a.isEmpty() || b.isEmpty()) {
@@ -512,25 +638,37 @@ public final class LgcCandRules {
         return word != null && HANGUL.matcher(word).find();
     }
 
-    /** 새 용어·합성어 등록 때 넣을 별칭·동의어. */
-    public record SurfaceLists(List<String> aliases, List<String> synonyms) {
+    /** 새 용어·합성어 등록 때 넣을 별칭·동의어와 안내({@code warnings}, 낱말을 넣지 않은 까닭). */
+    public record SurfaceLists(List<String> aliases, List<String> synonyms, List<String> warnings) {
+        public SurfaceLists(List<String> aliases, List<String> synonyms) {
+            this(aliases, synonyms, List.of());
+        }
     }
 
     /**
      * 새 용어·합성어 등록의 별칭·동의어(설계 §8.4) — 확정 값 목록에 낱말을 합친다. 낱말이 용어명과 다르고 쉼표가 없고 두 목록에 아직 없으면,
      * 한글이 든 말이면 별칭 앞에, 아니면(영문·옛 시스템 말) 동의어 앞에 넣는다. 용어명과 같은 말·겹친 말을 빼고, 동의어 중 별칭에 있는 말도
      * 뺀다. {@code word} 가 null 이면(합성어 직접 추가) 목록만 다듬는다.
+     *
+     * <p>조각 막기(2026-12-22): 한글이 든 낱말이 용어명이나 사람이 넣은 별칭·동의어의 일부(더 짧은 말)면 넣지 않고 {@code warnings} 에 까닭을
+     * 적는다 — 「사용자」 를 사/용자 로 잘못 잘라 생긴 「용자」 를 별칭으로 남기지 않는다. 영문 낱말은 그대로 넣는다(ANN 처럼 긴 영문명의 앞
+     * 글자인 옛 약어가 많다).
      */
     public static SurfaceLists registerLists(String word, String termName, List<String> aliases, List<String> synonyms) {
         Set<String> nameKey = keySet(termName == null ? List.of() : List.of(termName));
         List<String> a = new ArrayList<>(aliases == null ? List.of() : aliases);
         List<String> s = new ArrayList<>(synonyms == null ? List.of() : synonyms);
+        List<String> warnings = new ArrayList<>();
         String w = word == null ? null : word.trim();
         if (w != null && !w.isEmpty() && !w.contains(",")) {
             String k = TermSurfaces.key(w);
             boolean known = nameKey.contains(k) || keySet(a).contains(k) || keySet(s).contains(k);
             if (!known) {
-                if (hasHangul(w)) {
+                String host = hasHangul(w) ? fragmentHost(k, termName, a, s) : null;
+                if (host != null) {
+                    warnings.add(fragmentMessage(w, host, termName != null && TermSurfaces.key(termName).equals(TermSurfaces.key(host))
+                            ? "용어명" : keySet(a).contains(TermSurfaces.key(host)) ? "별칭" : "동의어"));
+                } else if (hasHangul(w)) {
                     a.add(0, w);
                 } else {
                     s.add(0, w);
@@ -540,7 +678,29 @@ public final class LgcCandRules {
         List<String> outA = dedupe(a, nameKey);
         Set<String> skipS = new LinkedHashSet<>(nameKey);
         skipS.addAll(keySet(outA));
-        return new SurfaceLists(outA, dedupe(s, skipS));
+        return new SurfaceLists(outA, dedupe(s, skipS), List.copyOf(warnings));
+    }
+
+    /** 낱말 열쇠 {@code k} 를 품은 더 긴 말 — 용어명, 별칭, 동의어 순으로 처음 찾은 말. 없으면 null. */
+    private static String fragmentHost(String k, String termName, List<String> aliases, List<String> synonyms) {
+        List<String> all = new ArrayList<>();
+        if (termName != null) {
+            all.add(termName);
+        }
+        all.addAll(aliases);
+        all.addAll(synonyms);
+        for (String x : all) {
+            String xk = x == null ? "" : TermSurfaces.key(x);
+            if (xk.length() > k.length() && xk.contains(k)) {
+                return x.trim();
+            }
+        }
+        return null;
+    }
+
+    /** 조각 막기 안내 — 「낱말 「용자」는 용어명 「사용자」 일부라 별칭에 넣지 않았습니다」. */
+    static String fragmentMessage(String word, String host, String where) {
+        return "낱말 「" + word + "」" + josa(word, "은", "는") + " " + where + " 「" + host + "」 일부라 별칭에 넣지 않았습니다.";
     }
 
     private static List<String> dedupe(List<String> words, Set<String> skip) {

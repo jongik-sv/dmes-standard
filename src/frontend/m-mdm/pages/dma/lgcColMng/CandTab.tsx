@@ -685,9 +685,16 @@ export const CandTab = memo(
           try {
             const r = await candRename(candId, words);
             if (!aliveRef.current) return;
-            const next = r.candIds?.[0];
+            const next = r.carriedTo ?? r.candIds?.[0];
             if (next != null) selectedRef.current = next;
-            const left = r.oldRemoved ? "옛 낱말은 지웠습니다." : (r.oldLeft ?? 0) > 0 ? `「${word}」 는 남은 ${(r.oldLeft ?? 0).toLocaleString()}행에 남습니다.` : "";
+            // 값 옮기기 안내(서버 글)가 있으면 그 글, 없으면 옛 낱말 지움·남은 행
+            const left = r.carryNote
+              ? r.carryNote
+              : r.oldRemoved
+                ? "옛 낱말은 지웠습니다."
+                : (r.oldLeft ?? 0) > 0
+                  ? `「${word}」 는 남은 ${(r.oldLeft ?? 0).toLocaleString()}행에 남습니다.`
+                  : "";
             showMessage({
               message: `「${word}」 을 ${words.join(" / ")} 로 바꿨습니다. 다시 자른 행 ${(r.resplit ?? 0).toLocaleString()}개. ${left}`.trim(),
               alertType: "success",

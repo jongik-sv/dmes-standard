@@ -382,7 +382,7 @@ flowchart TD
 
 | 동작 | 하는 일 |
 |---|---|
-| `candRename` | `{candId, newWords[], dryRun}`. 검사는 `LgcCandRules.renameWords`(「/」 로 나눔, 지금 낱말과 같음·숫자만·`{N}`·200자 넘음·걸린 설명에 없음·지금 낱말을 품거나 겹치는 말 없음 → `MDM021`). 사전 낱말은 건너뛰고, 나머지는 `ensureCands` + `MANUAL_YN = 'Y'`. `LgcCandCollector.moveToWords` 가 새 낱말이 든 걸린 행만 다시 분해·다시 잇습니다. 옛 대상은 걸린 행이 0 이고 `deleteIfUntouched` 조건(열린 상태·`MANUAL_YN = 'N'`·`FIX_JSON`·`HINT`·`MEMO` 없음)이면 지웁니다. 결과 `created`·`linked`·`resplit`·`oldRemoved`·`oldLeft`·`candIds`. `dryRun` 은 쓰지 않고 `problem`·`parts`·`chunks`(최대 30) |
+| `candRename` | `{candId, newWords[], dryRun}`. 검사는 `LgcCandRules.renameWords`(「/」 로 나눔, 지금 낱말과 같음·숫자만·`{N}`·200자 넘음·걸린 설명에 없음·지금 낱말을 품거나 겹치는 말 없음 → `MDM021`). 사전 낱말은 건너뛰고, 나머지는 `ensureCands` + `MANUAL_YN = 'Y'`. `LgcCandCollector.moveToWords` 가 새 낱말이 든 걸린 행만 다시 분해·다시 잇습니다. 옛 대상 처리·값 옮기기는 아래 「낱말 바꾸기 값 옮기기」를 보세요. 결과 `created`·`linked`·`resplit`·`oldRemoved`·`oldLeft`·`candIds`. `dryRun` 은 쓰지 않고 `problem`·`parts`·`chunks`(최대 30) |
 | `wordCut` | `{word, dryRun}`. 빈칸을 뗀 낱말, 빈 값·숫자만·`{N}`·200자 넘음 → `MDM021`. 사전 용어면(`TermDictionary.candidates`, 영문자만이면 `byLatinWord`) 대상을 만들지 않습니다(`term` = true). 아니면 `ensureCands` + `MANUAL_YN = 'Y'`. 대상 행 = `INSTR(UPPER(CLEAN_CMT), UPPER(word)) > 0` 이고 `PROC_STAT IN ('NEW','TERM_WAIT','SPLIT')`(`LgcTermCandStore.wordCutRowIds`). `collector.resplit` 뒤 `deleteOrphans`. 결과 `rows`·`resplit`·`newCands`·`orphansRemoved`·`created`·`candId`·`sample`(설명 20개, `before`·`after` 토큰·`afterPhys`) |
 | `candRegister`(긴 용어명) | 새 용어·합성어이고 용어명이 낱말보다 길며 낱말을 품으면(`LgcCandRules.wordInLongerTerm`, 빈칸·대소문자 무시) 낱말을 별칭·동의어로 넣지 않습니다. `moveToWords(용어명 + 넣은 별칭·동의어)` 로 그 행만 다시 분해합니다. 남은 행이 있으면 `resetToNew`(`PREV_STAT` 남김, `CAND_STAT = NEW`, `FIX_JSON`·`AI_JSON`·`HINT`·`INFER_ERR`·`TERM_ID` 비움), 없으면 `REGISTERED`. 결과 행 `stat`·`wordLeft`·`wordInTerm` |
 
@@ -390,6 +390,20 @@ flowchart TD
 - 유추 프롬프트(`LgcInferPrompt`)에 「뜻이 여럿인 낱말」 안내가 있습니다. 긴 말을 용어명으로 내지 말고 `reason` 에 「낱말 바꾸기 제안: 재 → 재처리」를 쓰게 합니다.
 - 두 동작 모두 확인 저장 권한이라 담당자도 부릅니다(서버 역할 검사 없음). 기존 컬럼 행을 다시 분해합니다.
 - 덩어리 조각 자르기는 배포 뒤 [용어 대조 실행]으로 `split` `restart` 를 한 번 돌려야 이미 분해한 행에 반영됩니다.
+
+### 낱말 바꾸기 값 옮기기
+
+2026-12-22 부터 `candRename` 이 옛 대상 값을 새 낱말 대상으로 옮깁니다(「용자」 → 사용자).
+
+- `LgcCandRules.carryPlan` 이 옮길 새 대상을 정합니다. 사전에 없는 새 낱말 중 옛 낱말을 품은 말 하나, 없으면 하나뿐인 새 낱말입니다.
+- 옮기지 않는 까닭: 값 없음 `NO_VALUES`, 새 낱말이 모두 사전에 있음 `NO_TARGET`, 하나로 못 정함 `AMBIGUOUS`, 유추 값·확정 값이 나누기 조치 `SPLIT`.
+- `LgcTermCandStore.carryFrom` 이 한 UPDATE 로 `AI_JSON`·`FIX_JSON`·`HINT`·`MEMO`(옛 값 우선, 없으면 새 값)·`CAND_STAT`·`PREV_STAT`(옛 상태가 INFERRED·CONFIRMED·HOLD 일 때)를 씁니다.
+- 새 대상에 `AI_JSON`·`FIX_JSON` 이 있거나 열린 상태가 아니면 0행이고 `newKept` = true 입니다. 옛 값은 옛 대상에 남습니다.
+- 옛 대상에 걸린 행이 0 이면: 옮겼을 때 `deleteCarried`(열린 상태·걸린 행 없음), 아니면 `deleteIfUntouched`(열린 상태·`MANUAL_YN = 'N'`·`FIX_JSON`·`HINT`·`MEMO` 없음). 다른 대상 삭제처럼 감사 기록 없는 DELETE 입니다.
+- 걸린 행이 남으면(일부 바꾸기) `carryFrom` 이 복사만 하고 옛 대상은 그대로 둡니다.
+- 결과에 `carried`·`carriedTo`·`carriedFields`·`newKept`·`carryNote`(`LgcCandRules.carryNote`)를 더합니다.
+- `dryRun` 에 `carry`·`carryTo`·`carryFields`·`newKept`·`oldLeft`(`LgcCandCollector.rowsWithWords` 로 셈)·`oldRemove`·`carryNote` 를 더합니다.
+- 조각 막기: `LgcCandRules.registerLists` 는 한글 낱말이 용어명·확정 값 별칭·동의어의 일부면 넣지 않고 `SurfaceLists.warnings` 에 안내를 둡니다. `candRegister` 결과 행 `wordFragment` 로 나갑니다. 영문 낱말(ANN 처럼 옛 약어)은 그대로 넣습니다.
 
 ## LLM 나누기 제안
 

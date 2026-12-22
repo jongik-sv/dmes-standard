@@ -151,6 +151,66 @@ class LgcCandRulesTest {
         assertThat(LgcCandRules.registerLists(null, "매수", List.of(), List.of()).aliases()).isEmpty();
         assertThat(LgcCandRules.hasHangul("C형강")).isTrue();
         assertThat(LgcCandRules.hasHangul("Coil-2")).isFalse();
+        assertThat(latin.warnings()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("등록 목록 조각 막기 — 한글 낱말이 용어명·사람이 넣은 별칭·동의어의 일부면 넣지 않고 안내, 영문 낱말은 그대로")
+    void registerListsFragment() {
+        LgcCandRules.SurfaceLists name = LgcCandRules.registerLists("용자", "사용자", List.of(), List.of());
+        assertThat(name.aliases()).isEmpty();
+        assertThat(name.warnings()).containsExactly("낱말 「용자」는 용어명 「사용자」 일부라 별칭에 넣지 않았습니다.");
+
+        LgcCandRules.SurfaceLists alias = LgcCandRules.registerLists("용자", "USER", List.of("사용자"), List.of());
+        assertThat(alias.aliases()).containsExactly("사용자");
+        assertThat(alias.warnings()).containsExactly("낱말 「용자」는 별칭 「사용자」 일부라 별칭에 넣지 않았습니다.");
+
+        LgcCandRules.SurfaceLists syn = LgcCandRules.registerLists("계량", "측정", List.of(), List.of("누계량"));
+        assertThat(syn.aliases()).isEmpty();
+        assertThat(syn.synonyms()).containsExactly("누계량");
+        assertThat(syn.warnings()).singleElement().asString().contains("동의어 「누계량」");
+
+        // 일부가 아닌 말·같은 말은 그대로(같은 말은 이미 있는 말이라 안내 없음), 영문 낱말은 긴 영문명의 앞 글자라도 동의어로 넣는다
+        LgcCandRules.SurfaceLists other = LgcCandRules.registerLists("소둔처리", "소둔", List.of("풀림"), List.of());
+        assertThat(other.aliases()).containsExactly("소둔처리", "풀림");
+        assertThat(other.warnings()).isEmpty();
+        assertThat(LgcCandRules.registerLists("사용자", "사용자", List.of(), List.of()).warnings()).isEmpty();
+        assertThat(LgcCandRules.registerLists("ANN", "소둔", List.of(), List.of("Annealing")).synonyms()).containsExactly("ANN", "Annealing");
+    }
+
+    @Test
+    @DisplayName("낱말 바꾸기 값 옮기기 계획 — 옛 낱말을 품은 새 낱말 하나, 없으면 하나뿐인 새 낱말, 값 없음·사전 낱말뿐·못 정함·나누기 값은 옮기지 않는다")
+    void carryPlan() {
+        LgcCandRules.CarryPlan p = LgcCandRules.carryPlan("용자", List.of("사용자"), "{\"a\":1}", "{\"b\":1}", "힌트", null, false);
+        assertThat(p.willCarry()).isTrue();
+        assertThat(p.target()).isEqualTo("사용자");
+        assertThat(p.fields()).containsExactly("유추 값", "확정 값", "힌트");
+
+        assertThat(LgcCandRules.carryPlan("누", List.of("누계", "량"), null, "{}", null, null, false).target()).isEqualTo("누계");
+        assertThat(LgcCandRules.carryPlan("누", List.of("계량"), null, "{}", null, null, false).target()).isEqualTo("계량");
+        assertThat(LgcCandRules.carryPlan("누", List.of("누계", "누적"), null, "{}", null, null, false).skip())
+                .isEqualTo(LgcCandRules.CARRY_AMBIGUOUS);
+        assertThat(LgcCandRules.carryPlan("누", List.of("계", "량"), null, "{}", null, null, false).skip())
+                .isEqualTo(LgcCandRules.CARRY_AMBIGUOUS);
+        assertThat(LgcCandRules.carryPlan("누", List.of(), null, "{}", null, null, false).skip()).isEqualTo(LgcCandRules.CARRY_NO_TARGET);
+        assertThat(LgcCandRules.carryPlan("누", List.of("누계량"), null, null, " ", null, false).skip()).isEqualTo(LgcCandRules.CARRY_NO_VALUES);
+        assertThat(LgcCandRules.carryPlan("누", List.of("누계량"), null, "{}", null, null, true).skip()).isEqualTo(LgcCandRules.CARRY_SPLIT);
+    }
+
+    @Test
+    @DisplayName("값 옮기기 안내 글 — 미리 보기는 「옮깁니다」, 결과는 「옮겼습니다」, 일부 바꾸기는 복사, 새 낱말 값이 있으면 둔다")
+    void carryNote() {
+        LgcCandRules.CarryPlan p = LgcCandRules.carryPlan("용자", List.of("사용자"), null, "{}", null, null, false);
+        assertThat(LgcCandRules.carryNote("용자", p, true, false, true, 0, false)).isEqualTo("확정 값을 새 낱말 「사용자」로 옮깁니다. 옛 낱말 「용자」는 지웁니다.");
+        assertThat(LgcCandRules.carryNote("용자", p, true, false, true, 0, true)).isEqualTo("확정 값을 새 낱말 「사용자」로 옮겼습니다. 옛 낱말 「용자」는 지웠습니다.");
+        LgcCandRules.CarryPlan q = LgcCandRules.carryPlan("누", List.of("누계량"), null, null, "누적", null, false);
+        assertThat(LgcCandRules.carryNote("누", q, true, false, false, 2, true)).isEqualTo("힌트를 새 낱말 「누계량」에 복사했습니다. 「누」는 남은 2행에 그대로 뒀습니다.");
+        assertThat(LgcCandRules.carryNote("누", q, true, false, true, 0, false)).contains("「누계량」으로 옮깁니다");
+        assertThat(LgcCandRules.carryNote("용자", p, false, true, false, 0, true))
+                .isEqualTo("새 낱말 「사용자」에 이미 유추 값·확정 값이 있어 그 값을 뒀습니다. 옛 낱말 「용자」의 확정 값은 옮기지 않았습니다. 옛 낱말 「용자」는 남겼습니다. 필요 없으면 반려하세요.");
+        LgcCandRules.CarryPlan none = LgcCandRules.carryPlan("누", List.of("누계량"), null, null, null, null, false);
+        assertThat(LgcCandRules.carryNote("누", none, false, false, true, 0, true)).isEqualTo("옛 낱말 「누」는 지웠습니다.");
+        assertThat(LgcCandRules.carryNote("누", none, false, false, false, 0, true)).isEmpty();
     }
 
     @Test

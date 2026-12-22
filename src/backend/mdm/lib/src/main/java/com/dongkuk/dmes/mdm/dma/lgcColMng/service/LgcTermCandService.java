@@ -426,8 +426,14 @@ public class LgcTermCandService {
      *   <li>사전에 있는 말은 그대로 둔다. 나머지는 용어 대상으로 만들고(있으면 그대로) 사람이 넣은 대상({@code MANUAL_YN = 'Y'})으로 둔다 —
      *       이관 분해가 이 낱말을 추가 낱말로 최장 일치에 넣는다(약어 {@code ***}, 용어 대기 유지). 반려·나눔·등록 끝 대상인 말은 막는다.</li>
      *   <li>걸린 행 중 다듬은 설명에 새 낱말이 든 행만 다시 분해하고 다시 잇는다({@link LgcCandCollector#moveToWords}). 옛 대상은 그 행에서 빠진다.</li>
-     *   <li>옛 대상에 남은 행이 없고 사람이 손대지 않았으면(확정 값·힌트·메모 없음, 사람이 넣지 않음) 지운다. 아니면 남긴다.</li>
+     *   <li>값 옮기기(2026-12-22, 「용자」 → 사용자) — 옛 대상의 유추 값·확정 값·힌트·메모·상태(유추됨·확인함·보류)를 새 낱말 대상 하나로 옮긴다
+     *       ({@link LgcCandRules#carryPlan}: 옛 낱말을 품은 새 낱말, 없으면 하나뿐인 새 낱말). 새 대상에 유추 값·확정 값이 이미 있으면 그 값을
+     *       두고 옮기지 않는다({@code newKept}). 칸마다 섞지 않는다. 나누기 값은 옮기지 않는다.</li>
+     *   <li>옛 대상에 남은 행이 없으면 — 값을 옮겼으면 지운다. 옮기지 않았으면 사람이 손대지 않은 대상(확정 값·힌트·메모 없음, 사람이 넣지
+     *       않음)만 지운다. 남은 행이 있으면(일부 바꾸기) 값은 새 대상에 복사하고 옛 대상은 그대로 둔다.</li>
      * </ul>
+     * 결과 {@code carried, carriedTo, carriedFields, newKept, oldRemoved, oldLeft, carryNote}(안내 글). 미리 보기는 {@code carry, carryTo,
+     * carryFields, newKept, oldLeft, oldRemove, carryNote} 로 같은 판단을 쓰지 않고 돌려준다.
      * {@code dryRun} 이면 쓰지 않고 덩어리마다 지금 자름·바꾼 뒤 자름({@code chunks[{chunk, rows, before, after, afterUnknown}]})을 돌려준다.
      * 낱말 검사가 걸리면 막지 않고 {@code problem} 에 적는다. 권한은 확인 저장과 같다(담당자도).
      */
@@ -456,10 +462,28 @@ public class LgcTermCandService {
         out.put("candId", cand.candId());
         out.put("word", cand.word());
         out.put("newWords", words);
+        LgcCandRules.CarryPlan plan = LgcCandRules.carryPlan(cand.word(), words.stream().filter(w -> dict.candidates(w).isEmpty()).toList(),
+                cand.aiJson(), cand.fixJson(), cand.hint(), cand.memo(), splitValue(cand));
         if (dry) {
             out.put("problem", problem);
             out.put("parts", partPreview(words, dict));
             out.put("chunks", renamePreview(cand.word(), words, cmts, dict));
+            // 값 옮기기·옛 낱말 지우기 미리 보기(2026-12-22) — 남을 행 수는 바꾸기가 옮길 행({@link LgcCandCollector#rowsWithWords})으로 센다
+            int left = words.isEmpty() ? linked.size() : linked.size() - LgcCandCollector.rowsWithWords(linked, words).size();
+            boolean newKept = false;
+            if (plan.willCarry()) {
+                java.util.Optional<LgcTermCandStore.Cand> t = store.findByWord(plan.target());
+                newKept = t.isPresent() && (t.get().aiJson() != null || t.get().fixJson() != null);
+            }
+            boolean carry = plan.willCarry() && !newKept && !words.isEmpty();
+            boolean remove = left == 0 && !words.isEmpty() && (carry || untouched(cand));
+            out.put("carry", carry);
+            out.put("carryTo", plan.target());
+            out.put("carryFields", plan.fields());
+            out.put("newKept", newKept);
+            out.put("oldLeft", left);
+            out.put("oldRemove", remove);
+            out.put("carryNote", words.isEmpty() ? null : LgcCandRules.carryNote(cand.word(), plan, carry, newKept, remove, left, false));
             return out;
         }
         List<String> want = new ArrayList<>();
@@ -479,16 +503,39 @@ public class LgcTermCandService {
         LgcCandCollector.Moved m = collector.moveToWords(cand.candId(), words);
         Set<Long> moved = Set.copyOf(m.rows());
         int linkedRows = newIds.isEmpty() ? 0 : (int) store.linkedRowIds(newIds).stream().filter(moved::contains).count();
-        boolean removed = m.oldLeft() == 0 && store.deleteIfUntouched(cand.candId()) > 0;
-        log.info("[lgcColMng] candRename — cand={} {} -> {} created={} linked={} resplit={} oldRemoved={} oldLeft={}", cand.candId(),
-                cand.word(), words, e.created(), linkedRows, m.resplit().rows(), removed, m.oldLeft());
+        // 값 옮기기(2026-12-22) — 옛 대상의 유추 값·확정 값·힌트·메모·상태를 새 낱말 대상 하나로. 새 대상에 유추 값·확정 값이 있으면 그 값을 둔다
+        Long carryTo = plan.target() == null ? null : e.ids().get(plan.target().toUpperCase(java.util.Locale.ROOT));
+        boolean carried = plan.willCarry() && carryTo != null && store.carryFrom(cand.candId(), carryTo) > 0;
+        boolean newKept = plan.willCarry() && carryTo != null && !carried;
+        // 옛 대상에 남은 행이 없으면 — 값을 옮겼으면 지우고, 아니면 손대지 않은 대상만 지운다(새 대상이 값을 둔 경우 옛 값은 남긴다)
+        boolean removed = m.oldLeft() == 0
+                && (carried ? store.deleteCarried(cand.candId()) > 0 : store.deleteIfUntouched(cand.candId()) > 0);
+        log.info("[lgcColMng] candRename — cand={} {} -> {} created={} linked={} resplit={} oldRemoved={} oldLeft={} carried={}->{} newKept={}",
+                cand.candId(), cand.word(), words, e.created(), linkedRows, m.resplit().rows(), removed, m.oldLeft(), carried, carryTo, newKept);
         out.put("created", e.created());
         out.put("linked", linkedRows);
         out.put("resplit", m.resplit().rows());
         out.put("oldRemoved", removed);
         out.put("oldLeft", m.oldLeft());
         out.put("candIds", newIds);
+        out.put("carried", carried);
+        out.put("carriedTo", carried ? carryTo : null);
+        out.put("carriedFields", carried ? plan.fields() : List.of());
+        out.put("newKept", newKept);
+        out.put("carryNote", LgcCandRules.carryNote(cand.word(), plan, carried, newKept, removed, m.oldLeft(), true));
         return out;
+    }
+
+    /** 유추 값·확정 값이 나누기 조치인지 — 낱말 바꾸기가 그 값은 옮기지 않는다(조각을 이은 글자가 새 낱말과 다르다). */
+    private static boolean splitValue(LgcTermCandStore.Cand c) {
+        Map<String, Object> fix = asMap(parseJson(c.fixJson()));
+        Map<String, Object> ai = asMap(parseJson(c.aiJson()));
+        return fix != null && LgcCandRules.SPLIT_ACTION.equals(fix.get("action")) || ai != null && LgcCandRules.SPLIT_ACTION.equals(ai.get("action"));
+    }
+
+    /** {@link LgcTermCandStore#deleteIfUntouched} 와 같은 조건(걸린 행 빼고) — 확정 값·힌트·메모 없음, 사람이 넣지 않음. 미리 보기용. */
+    private boolean untouched(LgcTermCandStore.Cand c) {
+        return c.fixJson() == null && c.hint() == null && c.memo() == null && !store.isManual(c.candId());
     }
 
     /**
@@ -973,6 +1020,12 @@ public class LgcTermCandService {
         }
         if (!saved.isSaved() || saved.getTermId() == null) {
             throw invalid("용어를 저장하지 못했습니다(영향 확인 필요): " + cand.word());
+        }
+        // 조각 막기(2026-12-22) — 낱말이 용어명·별칭·동의어의 일부라 별칭에 넣지 않았다는 안내({@code wordFragment}, 등록 결과 창)
+        String fragment = added.warnings().isEmpty() ? null : String.join(" ", added.warnings());
+        if (fragment != null) {
+            extraWarnings.addAll(added.warnings());
+            out.put("wordFragment", fragment);
         }
         int resplit;
         String leftText = null;

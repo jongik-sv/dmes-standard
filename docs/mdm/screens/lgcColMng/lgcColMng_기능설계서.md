@@ -215,7 +215,7 @@ moduleGroup: dma
 | B-109 | ① | 용어 대상으로(고른 낱말) | `candAdd` | 편집 |
 | B-114 | ① | LLM 띄어쓰기 제안(상세 「설명 고치기」) — 누르면 `retry` 로 넣고 1.5초마다 같은 글로 다시 묻는다(약 2분까지). 끝나면 제안 글과 [칸에 넣기], 실패면 까닭. 저장은 [고친 설명 저장](`editClean`) | `cleanSuggest` | 조회(담당자도) |
 | B-111 | ② | 나누기(상세 D-100) — 창: 조각 입력(「/」, 처음 값 `candView.suggestParts`), 입력이 멈추면 조각마다 사전 있음(용어명·약어)·용어 대상·숫자(무시) 미리 보기, [나누기 저장] | `candSplit`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
-| B-112 | ② | 낱말 바꾸기(상세 D-100) — 창: 「바꿀 낱말」(처음 값 = 지금 낱말, 「/」 로 둘까지), 입력이 멈추면 덩어리마다 행 수·지금 → 바꾼 뒤 분해 미리 보기(모르는 조각은 「모름」), [바꾸기]. 끝나면 새 대상을 연다 | `candRename`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
+| B-112 | ② | 낱말 바꾸기(상세 D-100) — 창: 「바꿀 낱말」(처음 값 = 지금 낱말, 「/」 로 둘까지), 입력이 멈추면 덩어리마다 행 수·지금 → 바꾼 뒤 분해 미리 보기(모르는 조각은 「모름」)와 값 옮기기 안내(`carryNote`), [바꾸기]. 끝나면 새 대상(값을 옮겼으면 옮긴 대상)을 열고 안내를 알린다 | `candRename`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
 | B-113 | ①·② | 낱말로 자르기 — ① 단추 줄·② 위 단추 줄. 창: 「자를 낱말」(처음 값 = ① 검색어 「컬럼명·설명」이 한글이면 그 값, ② 목록 검색어), 입력이 멈추면 낱말이 든 행 수·사전 용어인지·설명별 지금 → 자른 뒤(최대 20) 미리 보기, [자르기 n행]. 끝나면 목록을 다시 읽는다 | `wordCut`(`dryRun` 미리 보기) | 확인 저장(담당자도) |
 | B-110 | ② | 힌트 저장 / 힌트 넣고 유추 다시(상세 D-106) | `candHint` / `candHint` 뒤 그 낱말만 `inferStart` | 확인 저장(담당자도) / 유추 다시는 LLM |
 | GB-101 | ② | [별칭으로 등록] (KURE 행) | `candAliasQuick` — 확인 창 없음 | 편집 |
@@ -247,7 +247,7 @@ moduleGroup: dma
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
 | `candSplit` | `candId`, `parts[]`, `dryRun` | 미리 보기 `parts[]`(`part`·`kind` = `NUMBER`·`TERM`·`CAND`·`NEW`·`termId`·`termName`·`engAbbr`·`candId`·`candStat`). 저장이면 + `stat`(`SPLIT`)·`newCands`·`linked`·`resplit` | OASIS — 역할 검사 없음(담당자도) |
-| `candRename` | `candId`, `newWords[]`(1~2개), `dryRun` | 미리 보기 `problem`(막는 까닭, 없으면 null)·`parts[]`(나누기 미리 보기와 같은 꼴)·`chunks[]`(`chunk`·`rows`·`before`·`after`·`afterUnknown`, 최대 30). 저장이면 `candId`·`word`·`newWords`·`created`·`linked`·`resplit`·`oldRemoved`·`oldLeft`·`candIds[]` — §6.6 | OASIS — 역할 검사 없음(담당자도) |
+| `candRename` | `candId`, `newWords[]`(1~2개), `dryRun` | 미리 보기 `problem`(막는 까닭, 없으면 null)·`parts[]`(나누기 미리 보기와 같은 꼴)·`chunks[]`(`chunk`·`rows`·`before`·`after`·`afterUnknown`, 최대 30). 저장이면 `candId`·`word`·`newWords`·`created`·`linked`·`resplit`·`oldRemoved`·`oldLeft`·`candIds[]`·`carried`·`carriedTo`·`carriedFields[]`·`newKept`·`carryNote`. 미리 보기에도 `carry`·`carryTo`·`carryFields[]`·`newKept`·`oldLeft`·`oldRemove`·`carryNote` — §6.6 | OASIS — 역할 검사 없음(담당자도) |
 | `wordCut` | `word`, `dryRun` | `word`·`term`(사전 용어인지)·`candId`(사전에 없을 때 대상 ID)·`rows`(낱말이 든 행 수)·`sample[]`(`cleanCmt`·`before`·`after`·`afterPhys`, 최대 20). 저장이면 + `created`·`resplit`·`newCands`·`orphansRemoved` — §6.6 | OASIS — 역할 검사 없음(담당자도) |
 | `cleanSuggest` | `text`(1,000자까지), `modelId`(비면 기본 모델), `retry` | `status`(`RUNNING`·`DONE`·`FAILED`)·`text`(빈칸 정리)·`suggestion`·`error`·`model`·`modelId`. 같은 글·모델로 다시 부르면 진행·결과(메모리 30분), `retry` 면 실패를 버리고 다시 넣음. 제안에서 빈칸을 뺀 글이 원래 글과 다르면 `FAILED`. LLM 이 꺼져 있으면 `MDM021`(`LLM_DISABLED`) | OASIS(읽기) — LLM 호출은 전용 실행기(연결 없음) |
 | `termLookup` | `keyword`, `limit`(기본 20, 최대 50) | `rows[]`(`termId`·`termName`·`engAbbr`·`engName`). 용어명·약어·영문명·별칭·동의어 부분 일치, 대소문자 무시, 같은 이름·약어 → 앞이 같은 것 → 짧은 이름 순. 검색어가 비면 빈 목록 | OASIS(읽기) |
@@ -371,8 +371,13 @@ moduleGroup: dma
   - 새 낱말 검사(MDM021): 지금 낱말과 같음·숫자만·`{N}`·200자 넘음·걸린 설명 어디에도 없음·지금 낱말을 품거나 겹치는 말이 없음.
   - 사전 낱말은 건너뛴다. 사전에 없으면 사람이 넣은 대상(`MANUAL_YN = 'Y'`)으로 만든다. 반려·나눔·등록 끝인 대상의 말은 막는다.
   - 새 낱말이 든 걸린 행만 다시 분해하고 다시 잇는다(`resplit`·`linked`). 새 낱말이 없는 행은 옛 낱말에 남는다(`oldLeft`).
-  - 옛 대상은 걸린 행이 없고 손대지 않았을 때(유추 전·자동·확정 값·힌트·메모 없음)만 지운다(`oldRemoved`).
-  - 미리 보기(`dryRun`)는 막는 까닭을 `problem` 으로 돌려주고 쓰지 않는다. 등록 전 상태만 바꾼다.
+  - 값 옮기기(2026-12-22, 「용자」 → 사용자): 옛 대상의 유추 값·확정 값·힌트·메모·상태(유추됨·확인함·보류, 그 전 상태 포함)를 새 낱말 대상 하나로 통째로 옮긴다(`carried`·`carriedTo`·`carriedFields`).
+    - 새 대상 = 사전에 없는 새 낱말 중 옛 낱말을 품은 말 하나. 없으면 새 낱말이 하나뿐일 때 그 말. 못 정하거나 새 낱말이 모두 사전에 있거나 값이 나누기 조치면 옮기지 않는다.
+    - 새 대상에 유추 값·확정 값이 있으면 새 대상 값을 두고 옮기지 않는다(`newKept`). 칸마다 섞지 않는다. 힌트·메모는 옛 값이 있으면 옛 값.
+    - 옛 대상에 걸린 행이 남으면(일부 바꾸기) 값을 복사하고 옛 대상은 그대로 둔다.
+  - 옛 대상은 걸린 행이 없을 때 지운다(`oldRemoved`). 값을 옮겼으면 그대로 지우고, 옮기지 않았으면 손대지 않았을 때(자동·확정 값·힌트·메모 없음)만 지운다. 새 대상이 값을 둔 경우 옛 대상은 남는다.
+  - 결과와 미리 보기에 안내 글 `carryNote`(「유추 값·확정 값을 새 낱말 「사용자」로 옮겼습니다. 옛 낱말 「용자」는 지웠습니다.」)를 싣는다. 화면은 미리 보기 창과 끝 알림에 보인다.
+  - 미리 보기(`dryRun`)는 막는 까닭을 `problem` 으로 돌려주고 쓰지 않는다. 값 옮기기 판단(`carry`·`carryTo`·`newKept`·`oldLeft`·`oldRemove`·`carryNote`)도 같이 준다. 등록 전 상태만 바꾼다.
 - 낱말로 자르기(`wordCut`, 2026-12-21): 모든 다듬은 설명에서 낱말(「주문」)을 한 번에 잘라 낸다(주문량 → 주문|량, 주문환산폭 → 주문|환산|폭).
   - 낱말 검사(MDM021): 빈 값·숫자만·`{N}`·200자 넘음. 저장일 때 낱말이 든 행이 없으면 막는다.
   - 사전 용어(용어명·별칭·동의어, 영문자만이면 약어·영문명)면 대상을 만들지 않는다(`term` = true). 사전에 없으면 사람이 넣은 대상으로 만들거나 표시한다. 반려·나눔·등록 끝인 대상의 말은 막는다.
@@ -390,7 +395,7 @@ moduleGroup: dma
 |---|---|---|
 | 별칭 `ALIAS` | `aliasOf` | 대표 용어에 낱말을 별칭으로. 확정 값의 다른 별칭·동의어도 하나씩 `aliasOf`·`synonymOf` |
 | 동의어 `SYNONYM` | `synonymOf` | 대표 용어에 낱말을 동의어로. 다른 별칭·동의어는 별칭 조치와 같음 |
-| 새 용어 `NEW_TERM` | `save` | 의미 번호 없으면 1. 확정 값 별칭·동의어를 같이 넣음. 낱말이 용어명과 다르면 낱말도 넣음 — 한글이 든 낱말은 별칭, 그 밖은 동의어 |
+| 새 용어 `NEW_TERM` | `save` | 의미 번호 없으면 1. 확정 값 별칭·동의어를 같이 넣음. 낱말이 용어명과 다르면 낱말도 넣음 — 한글이 든 낱말은 별칭, 그 밖은 동의어. 한글 낱말이 용어명·확정 값 별칭·동의어의 일부(더 짧은 말)면 넣지 않고 결과 `wordFragment` 에 안내(조각 막기, 2026-12-22) |
 | 합성어 `COMPOUND` | `save`(구성 용어) | 구성 용어는 구성 약어로 찾음. 정의가 비면 「구성 용어: A + B」. 별칭·동의어는 새 용어와 같음 |
 | 나누기 `SPLIT` | 없음(`candSplit` 과 같음) | 조각을 이은 글자가 낱말과 같아야 함. 대상은 나눔, 조각은 용어 대상. 결과 `stat` = `SPLIT`·메시지 「나눔 — a / b」 |
 

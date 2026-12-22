@@ -624,10 +624,27 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
                 problem: bad ? "「매수」 를 품거나 겹치는 말이 하나는 있어야 합니다" : words.includes("매수") ? "지금 낱말과 같은 말입니다" : null,
                 newWords: words,
                 chunks: [{ chunk: "입측Cutting매수Top", rows: 3, before: ["입측", "Cutting", "매수", "Top"], after: ["입측", "Cutting", "매수량", "Top"], afterUnknown: [] }],
+                carryTo: words[0] === "매수량" ? "매수량" : null,
+                carryNote: words[0] === "매수량" ? "확정 값을 새 낱말 「매수량」으로 옮깁니다. 옛 낱말 「매수」는 지웁니다." : null,
+                oldRemove: words[0] === "매수량",
               }),
             );
           }
-          return jsonResponse(ok({ created: 1, linked: 3, resplit: 3, oldRemoved: true, oldLeft: 0, candIds: [2] }));
+          return jsonResponse(
+            ok({
+              created: 1,
+              linked: 3,
+              resplit: 3,
+              oldRemoved: true,
+              oldLeft: 0,
+              candIds: [2],
+              carried: true,
+              carriedTo: 7,
+              carriedFields: ["확정 값"],
+              newKept: false,
+              carryNote: "확정 값을 새 낱말 「매수량」으로 옮겼습니다. 옛 낱말 「매수」는 지웠습니다.",
+            }),
+          );
         }
         return base(inp, init);
       }) as typeof fetch;
@@ -660,10 +677,14 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
       for (let i = 0; i < 4; i += 1) await flush();
       expect(last("candRename")).toEqual({ candId: 1, newWords: ["매수량"], dryRun: true });
       expect(run().disabled).toBe(false);
+      // 값 옮기기 미리 보기 — 옛 낱말 값을 옮기고 지운다는 안내
+      expect(visibleText(document.body.querySelector('[data-testid="lgc-cand-rename-carry"]') as HTMLElement)).toContain(
+        "확정 값을 새 낱말 「매수량」으로 옮깁니다. 옛 낱말 「매수」는 지웁니다.",
+      );
       await click("바꾸기");
       for (let i = 0; i < 4; i += 1) await flush();
       expect(last("candRename")).toEqual({ candId: 1, newWords: ["매수량"] });
-      expect(last("candView")).toEqual({ candId: 2 });
+      expect(last("candView")).toEqual({ candId: 7 }); // 값을 옮긴 새 낱말 대상을 연다
     } finally {
       vi.useRealTimers();
     }
