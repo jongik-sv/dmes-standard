@@ -15,6 +15,7 @@ import { scoreGuideOf } from "@/score-guide";
 import { procStatBadge } from "./helpers";
 import { useDictByPhys } from "./LegacyDictHook";
 import {
+  candStatMap,
   cleanDefault,
   embeddingFill,
   markWords,
@@ -114,6 +115,7 @@ export const LegacyDetail = memo(function LegacyDetail({
         ? registerJudgement({
             columnName: view.columnName,
             tokens: reverse ? [] : tokens,
+            candWords: view.candWords,
             dictStat: view.dictStat,
             suggest: view.suggest,
             suggestDict,
@@ -127,6 +129,7 @@ export const LegacyDetail = memo(function LegacyDetail({
     [descs, fill, fillDict, reverse, sim, suggestDict, tokens, view],
   );
 
+  const candStats = useMemo(() => candStatMap(view?.candWords), [view?.candWords]);
   const unknownWords = useMemo(() => markedWordsOf(tokens), [tokens]);
   const target = regTargetCell(regTarget);
   const trimmed = draft.trim();
@@ -166,6 +169,7 @@ export const LegacyDetail = memo(function LegacyDetail({
               reverse={reverse}
               sim={sim}
               simFailed={simFailed}
+              candStats={candStats}
               canCandAdd={canCandAdd}
               busy={busy}
               onCandAdd={onCandAdd}
@@ -195,7 +199,7 @@ export const LegacyDetail = memo(function LegacyDetail({
 
           {judge ? (
             <Section title="등록 판정" testId="lgc-detail-judge">
-              <NoticeBox tone={judge.ok ? "success" : "warning"} testId="lgc-detail-gate">
+              <NoticeBox tone={judge.ok ? "success" : judge.pending ? "primary" : "warning"} testId="lgc-detail-gate">
                 <strong>{judge.label}</strong>
               </NoticeBox>
               {judge.reasons.map((r, i) => (
@@ -203,9 +207,11 @@ export const LegacyDetail = memo(function LegacyDetail({
                   <span style={{ flex: "1 1 260px", minWidth: 0 }}>· {r.text}</span>
                   {r.action?.kind === "cand" ? (
                     <>
-                      <Button size="sm" onClick={() => onCandAdd((r.action as { words: string[] }).words)} disabled={!canCandAdd || busy} aiPress="never">
-                        용어 대상으로
-                      </Button>
+                      {r.action.addWords.length > 0 ? (
+                        <Button size="sm" onClick={() => onCandAdd((r.action as { addWords: string[] }).addWords)} disabled={!canCandAdd || busy} aiPress="never">
+                          용어 대상으로
+                        </Button>
+                      ) : null}
                       <Button size="sm" onClick={() => onOpenCand((r.action as { words: string[] }).words[0] ?? "")}>
                         {r.btn}
                       </Button>

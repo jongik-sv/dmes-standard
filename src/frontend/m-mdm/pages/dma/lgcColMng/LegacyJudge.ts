@@ -5,9 +5,10 @@
  */
 import { DEFAULT_SCORE_GUIDE, type ScoreGuide } from "@/score-guide";
 
-import { PLACEHOLDER_MARK, groupMaps, isMappable, isMapLocked, mapNameText, unmappedCount, type BadgeSpec, type Tone } from "./helpers";
+import { PLACEHOLDER_MARK, candStatLabel, groupMaps, isMappable, isMapLocked, mapNameText, unmappedCount, type BadgeSpec, type Tone } from "./helpers";
 import {
   MAP_STAT_LABEL,
+  type CandWord,
   type DescGroup,
   type MapEntry,
   type MapSuggest,
@@ -52,6 +53,24 @@ export function isUnregistered(t: { surface: string; status: string | null | und
   return !(t.numeric ?? isNumericSurface(t.surface)) && !isRegisteredStatus(t.status);
 }
 
+/** 등록 전 용어 대상 상태 — 이미 대상이라 [용어 대상으로] 를 다시 누를 필요가 없다. */
+const OPEN_CAND_STATS = new Set(["NEW", "INFERRED", "CONFIRMED", "HOLD"]);
+
+/** 낱말 → 용어 대상 상태(대소문자 무시). */
+export function candStatMap(words: readonly CandWord[] | null | undefined): ReadonlyMap<string, string> {
+  return new Map((words ?? []).filter((w) => w.candStat).map((w) => [w.word.toUpperCase(), String(w.candStat)]));
+}
+
+/** 이미 용어 대상에 있는 낱말인가(반려·나눔·등록 끝은 아님). */
+export function isOpenCand(stats: ReadonlyMap<string, string>, surface: string): boolean {
+  return OPEN_CAND_STATS.has(stats.get(surface.toUpperCase()) ?? "");
+}
+
+/** 확인함 낱말인가 — 용어 사전 등록만 남았다. */
+export function isConfirmedCand(stats: ReadonlyMap<string, string>, surface: string): boolean {
+  return stats.get(surface.toUpperCase()) === "CONFIRMED";
+}
+
 /** 분해 토큰에 유사도 결과를 붙인다(seq 로, 없으면 같은 자리 surface 로). 유사도가 없으면 sim 은 null. */
 export function mergeSim<T extends Pick<SplitToken, "seq" | "surface">>(tokens: readonly T[], sim: TokenSimResult | null | undefined): Array<T & { sim: SimToken | null }> {
   const list = sim?.tokens ?? [];
@@ -68,12 +87,12 @@ export function chipScoreText(t: Pick<SimToken, "status" | "matchScore" | "candi
   return top ? `→ ${top.termName} ${fmtScore(top.score)}` : "";
 }
 
-/** 후보 표 위 한 줄. */
-export function simHeadText(t: Pick<SimToken, "status" | "matchScore" | "termName">): string {
+/** 후보 표 위 한 줄. `confirmed` = 확인함 낱말(용어 사전 등록 전). */
+export function simHeadText(t: Pick<SimToken, "status" | "matchScore" | "termName">, confirmed = false): string {
   const score = t.matchScore == null ? "" : ` ${fmtScore(t.matchScore)}`;
   if (t.status === "MATCHED") return `등록된 용어와 일치${score} · 비슷한 다른 용어`;
   if (t.status === "SYNONYM") return `「${t.termName ?? ""}」의 별칭으로 일치${score}`;
-  return "미등록 낱말 · 비슷한 등록 용어 순위";
+  return `${confirmed ? "확인함(용어 사전 등록 전)" : "미등록 낱말"} · 비슷한 등록 용어 순위`;
 }
 
 export interface SimRow {
@@ -158,8 +177,8 @@ export function fillPairsText(pairs: readonly FillPair[]): string {
 
 /** 판정 이유의 단추가 할 일. */
 export type JudgeAction =
-  /** 미등록 낱말 — [용어 대상으로](candAdd)·[용어 대상 탭에서 보기]. */
-  | { kind: "cand"; words: string[] }
+  /** 등록 전 낱말 — [용어 대상 탭에서 보기](words)·[용어 대상으로](addWords, 아직 대상이 아닌 낱말만. 비면 단추 없음). */
+  | { kind: "cand"; words: string[]; addWords: string[] }
   | { kind: "fill"; logical: string; phys: string }
   | { kind: "pick"; colId: number; columnName: string; physName: string }
   | { kind: "dict" };
@@ -172,6 +191,8 @@ export interface JudgeReason {
 
 export interface Judgement {
   ok: boolean;
+  /** 확인함 낱말의 용어 사전 등록만 남음 — 막힘(주의 색)이 아니라 안내 색으로 보인다. */
+  pending?: boolean;
   label: string;
   reasons: JudgeReason[];
 }
@@ -186,7 +207,9 @@ export interface DictRef {
 export interface JudgeInput {
   columnName: string;
   /** 대표 설명의 분해 토큰. 분해 전이면 빈 배열·null. */
-  tokens: ReadonlyArray<Pick<SplitToken, "surface" | "status" | "termName"> & { numeric?: boolean | null }> | null | undefined;
+  tokens: ReadonlyArray<Pick<SplitToken, "surface" | "status" | "termName"> & { abbr?: string | null; numeric?: boolean | null }> | null | undefined;
+  /** 분해 낱말의 용어 대상 상태(`view.candWords`). */
+  candWords?: readonly CandWord[] | null;
   dictStat?: string | null;
   suggest?: MapSuggest | null;
   /** 제안 물리명의 사전 컬럼(suggest.dictColId 가 있을 때 이름을 보이려고 찾은 값). */
@@ -204,8 +227,6 @@ export interface JudgeInput {
 export function looksJoined(surface: string): boolean {
   return /^[가-힣]{4,}$/.test(surface.trim());
 }
-
-const quoteList = (words: readonly string[]) => words.map((w) => `「${w}」`).join(", ");
 
 /** 맵핑 상태 한 줄 — 「맵핑: 코일 ID 가안 200행 · 맵핑 안 됨 12행」, 모두 한 컬럼 가안이면 「2행 모두 가안으로 맵핑됨」. 맵핑이 없으면 null. */
 export function mapSummaryText(maps: readonly MapEntry[] | null | undefined): string | null {
@@ -261,14 +282,35 @@ export function registerJudgement(input: JudgeInput): Judgement {
   }
 
   const simTokens = mergeSim(tokens.map((t, i) => ({ ...t, seq: (t as { seq?: number }).seq ?? i + 1 })), input.sim ?? null);
-  const unknown = simTokens.filter(isUnregistered);
+  const stats = candStatMap(input.candWords);
+  const unregistered = simTokens.filter(isUnregistered);
+  const confirmed = unregistered.filter((t) => isConfirmedCand(stats, t.surface));
+  const unknown = unregistered.filter((t) => !isConfirmedCand(stats, t.surface));
+
+  /** 확인함 낱말 줄 — 다시 올리거나 유추할 일이 아니라 용어 사전에 등록할 일만 남았다. */
+  const pushConfirmed = () => {
+    if (confirmed.length === 0) return;
+    const names = confirmed.map((t) => `「${t.surface}」${t.abbr && !t.abbr.includes(PLACEHOLDER_MARK) ? `(${t.abbr})` : ""}`).join(", ");
+    reasons.push({
+      text: `확인함 낱말: ${names}. 용어 대상 탭 [확인함 일괄 등록]으로 용어 사전에 등록하면 새 컬럼을 만들 수 있음`,
+      btn: "용어 대상 탭에서 보기",
+      action: { kind: "cand", words: confirmed.map((t) => t.surface), addWords: [] },
+    });
+  };
+
+  if (unknown.length === 0 && confirmed.length > 0) {
+    pushConfirmed();
+    pushCommon();
+    return { ok: false, pending: true, label: `용어 사전 등록만 남음 — 확인함 낱말 ${confirmed.length}개`, reasons };
+  }
 
   if (unknown.length > 0) {
     const words = unknown.map((t) => t.surface);
     const tops = unknown
       .map((t) => ({ surface: t.surface, top: t.sim?.candidates?.[0] }))
       .filter((x): x is { surface: string; top: NonNullable<typeof x.top> } => x.top != null);
-    let first = `미등록 낱말: ${quoteList(words)}`;
+    const listed = words.map((w) => `「${w}」${isOpenCand(stats, w) ? `(${candStatLabel(stats.get(w.toUpperCase()))})` : ""}`).join(", ");
+    let first = `미등록 낱말: ${listed}`;
     if (!input.fill && tops.length > 0) {
       first +=
         tops.length === 1 && unknown.length === 1
@@ -277,7 +319,8 @@ export function registerJudgement(input: JudgeInput): Judgement {
     } else {
       first += ". 이대로는 새 컬럼을 만들 수 없음";
     }
-    reasons.push({ text: first, btn: "용어 대상 탭에서 보기", action: { kind: "cand", words } });
+    reasons.push({ text: first, btn: "용어 대상 탭에서 보기", action: { kind: "cand", words, addWords: words.filter((w) => !isOpenCand(stats, w)) } });
+    pushConfirmed();
     for (const w of words.filter(looksJoined)) {
       reasons.push({ text: `「${w}」은(는) 띄어 쓰지 않은 여러 낱말일 수 있음 — 아래 「다듬은 설명」을 띄어 써서 저장하면 다시 분해함` });
     }

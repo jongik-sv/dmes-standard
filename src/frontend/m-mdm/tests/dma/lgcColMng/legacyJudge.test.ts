@@ -158,7 +158,7 @@ describe("등록 판정", () => {
     expect(j.reasons[0]).toEqual({
       text: "미등록 낱말: 「약품」, 「량」. 이대로는 새 컬럼을 만들 수 없음",
       btn: "용어 대상 탭에서 보기",
-      action: { kind: "cand", words: ["약품", "량"] },
+      action: { kind: "cand", words: ["약품", "량"], addWords: ["약품", "량"] },
     });
     expect(j.reasons[1]).toEqual({
       text: "임베딩 추천: 약품 → 약제(0.81), 량 → 수량(0.84). 같은 뜻이면 추천으로 이름을 고쳐 바로 등록",
@@ -168,6 +168,46 @@ describe("등록 판정", () => {
     expect(j.reasons[2].action).toEqual({ kind: "dict" });
     // 맵핑이 하나도 없으면 맵핑 줄은 없다.
     expect(j.reasons.some((r) => r.text.startsWith("맵핑"))).toBe(false);
+  });
+
+  // 사용자 지적(2026-12-22) — TAG·발행 을 확인함까지 했는데 「미등록 낱말」 로 다시 용어 대상에 올리라고 나왔다.
+  const TAG_TOKENS = [
+    { seq: 1, surface: "TAG", status: "CANDIDATE", termName: null, abbr: "TAG", numeric: false },
+    { seq: 2, surface: "발행", status: "CANDIDATE", termName: null, abbr: "PUB", numeric: false },
+    { seq: 3, surface: "사번", status: "MATCHED", termName: "사번", abbr: "UID", numeric: false },
+  ];
+  const TAG_SUGGEST = { logical: "TAG 발행 사번", phys: "TAG_PUB_UID", dictColId: null, placeholder: true };
+
+  it("모르는 낱말이 모두 확인함 — 용어 사전 등록만 남았다고 알린다(용어 대상으로·임베딩 추천 없음)", () => {
+    const sim: TokenSimResult = { encoderEnabled: true, model: null, tokens: [simTok(1, "TAG", "CANDIDATE", [cand("플래그", "FLG", 0.57)]), simTok(2, "발행", "CANDIDATE", [cand("출고", "SHIP", 0.51)])] };
+    const j = registerJudgement({
+      columnName: "TAG_PUB_EMP",
+      tokens: TAG_TOKENS,
+      suggest: TAG_SUGGEST,
+      sim,
+      candWords: [{ word: "tag", candId: 2796, candStat: "CONFIRMED" }, { word: "발행", candId: 2350, candStat: "CONFIRMED" }],
+    });
+    expect(j).toMatchObject({ ok: false, pending: true, label: "용어 사전 등록만 남음 — 확인함 낱말 2개" });
+    expect(j.reasons).toEqual([
+      {
+        text: "확인함 낱말: 「TAG」(TAG), 「발행」(PUB). 용어 대상 탭 [확인함 일괄 등록]으로 용어 사전에 등록하면 새 컬럼을 만들 수 있음",
+        btn: "용어 대상 탭에서 보기",
+        action: { kind: "cand", words: ["TAG", "발행"], addWords: [] },
+      },
+    ]);
+  });
+
+  it("확인함과 모르는 낱말이 섞임 — 나눠 알리고, 이미 용어 대상인 낱말은 다시 올리지 않는다", () => {
+    const tokens = [TAG_TOKENS[0], { seq: 2, surface: "발행", status: "UNKNOWN", termName: null, abbr: null, numeric: false }, { seq: 3, surface: "곡률", status: "UNKNOWN", termName: null, abbr: null, numeric: false }];
+    const j = registerJudgement({
+      columnName: "X",
+      tokens,
+      candWords: [{ word: "TAG", candId: 1, candStat: "CONFIRMED" }, { word: "발행", candId: 2, candStat: "INFERRED" }],
+    });
+    expect(j.label).toBe("컬럼 등록 불가 — 미등록 낱말 2개");
+    expect(j.pending).toBeFalsy();
+    expect(j.reasons[0]).toMatchObject({ text: "미등록 낱말: 「발행」(유추됨), 「곡률」. 이대로는 새 컬럼을 만들 수 없음", action: { kind: "cand", words: ["발행", "곡률"], addWords: ["곡률"] } });
+    expect(j.reasons[1].text).toContain("확인함 낱말: 「TAG」(TAG).");
   });
 
   it("추천 이름이 사전에 있으면 [이 사전 컬럼에 맵핑]", () => {

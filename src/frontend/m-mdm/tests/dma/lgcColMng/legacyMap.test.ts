@@ -537,7 +537,10 @@ describe("lgcColMng 탭 ① 목록·탭 줄 단추", () => {
 });
 
 describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어 대상·다듬은 설명", () => {
+  let candWords: Record<string, unknown>[] = [];
+
   beforeEach(() => {
+    candWords = [];
     installDomStorage();
     mocks.grids = {};
     calls.length = 0;
@@ -585,6 +588,7 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
               rep: { cleanCmt: "탈지약품보급량", comments: "탈지약품보급량", cleanEdited: false, rowCnt: 1, lgcColIds: [11], tables: [], procStat: "TERM_WAIT", split: { mode: "FORWARD", tokens } },
               descs: [{ descKey: "탈지약품보급량", cleanCmt: "탈지약품보급량", comments: "탈지약품보급량", rowCnt: 1, lgcColIds: [11], tables: [], procStat: "TERM_WAIT", split: { mode: "FORWARD", tokens } }],
               refs: [],
+              candWords,
               maps,
               suggest,
             }),
@@ -670,6 +674,23 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
     await act(async () => findButton(judge, "이 사전 컬럼에 맵핑").click());
     for (let i = 0; i < 3; i += 1) await flush();
     expect(visibleText(container.querySelector('[data-testid="lgc-map-picked"]')!)).toContain("ABS_AGNT_PRVS_QTY");
+  });
+
+  it("모르는 낱말이 모두 확인함 — 용어 사전 등록만 남았다고 알리고 [용어 대상으로] 를 보이지 않는다", async () => {
+    candWords = [{ word: "약품", candId: 1, candStat: "CONFIRMED" }, { word: "량", candId: 2, candStat: "CONFIRMED" }];
+    await render();
+    await openColumn();
+    expect(visibleText(container.querySelector('[data-testid="lgc-detail-gate"]')!)).toBe("용어 사전 등록만 남음 — 확인함 낱말 2개");
+    const judge = container.querySelector('[data-testid="lgc-detail-judge"]') as HTMLElement;
+    expect(visibleText(judge)).toContain("[확인함 일괄 등록]");
+    expect(visibleText(judge)).not.toContain("임베딩 추천");
+    const sim = container.querySelector('[data-testid="lgc-detail-sim"]') as HTMLElement;
+    expect(visibleText(sim)).toContain("낱말 「약품」 — 확인함(용어 사전 등록 전)");
+    for (const box of [judge, sim]) {
+      const labels = [...box.querySelectorAll("button")].map((b) => b.textContent?.trim());
+      expect(labels).toContain("용어 대상 탭에서 보기");
+      expect(labels).not.toContain("용어 대상으로");
+    }
   });
 
   it("[용어 대상으로] 는 그 낱말을 이 컬럼의 행과 함께 candAdd, [용어 대상 탭에서 보기] 는 탭 ② 로", async () => {
