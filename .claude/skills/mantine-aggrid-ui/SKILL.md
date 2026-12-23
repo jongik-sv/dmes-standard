@@ -76,6 +76,7 @@ node $D/aggrid_docs.mjs recommendations           # 공식 ag-dev 의 LLM 흔한
 | crontab 5칸 식 입력(쉬운 설정·직접 입력·설명·다음 예정) | `cron-input`: `CronInput`(`preview`·`onRequestPreview` 로 서버 cronPreview 결과를 보인다), 순수 함수 `describeCron`·`validateCron`·`buildCron`·`toEasy` |
 | 이름·형식·값 변수 표(실행 변수 안내 포함) | `variable-table`: `VariableTable`(`mode="valueOnly"` 는 값만 편집) |
 | 24열 격자 단위 크기(위젯 가로×세로)를 미리 보면서 마우스로 끌어 정하기 | `grid-resize-box`: `GridResizeBox`(제어형 `size`·`areaWidth`·`onResizeEnd`, 오른쪽·아래·모서리 손잡이, 끄는 중 「12×8」 표시), 순수 함수 `gridBoxPx`·`snapGridSize` |
+| 조회 결과 보고서를 화면·엑셀·파워포인트로 만들기 | `report-doc`: `ReportDocView`(화면), `saveReportFile`(xlsx·pptx 내려받기), `buildReportXlsx`·`buildReportPptx`(Blob). 보이는 목록을 그대로 엑셀로 내보내는 것은 위의 「엑셀 내보내기」 |
 | 편집 화면에 카드 여러 장 쌓기(제목 줄 카드·함께 접는 묶음·흐린 보조 글) | `card`: `CardFrame`(제목 줄 + 본문), `CardGroup`(접어도 본문을 내리지 않음, `columns` 격자·`testIdPrefix`), `MutedText`. 그리드 툴바면 `GridPanel`, 대시보드면 `dashboard` |
 | 그리드 밖에서 항목의 표시 여부·순서를 고르는 창(그리드 컬럼 설정은 AgDataGrid 가 스스로 연다) | `column-settings-modal`: `ColumnSettingsModal`(제어형 `opened`·`columns`·`onApply`·`onReset`·`onClose`, 잠금·내부 컬럼·고정 구역 규칙, 적용은 `{colId, hide}` 만). AgDataGrid 컬럼 개인화는 화면이 연결할 것이 없다(「그리드 설정」 메뉴의 「컬럼 설정…」(GridPanel 머리줄 또는 GridPanel 밖 그리드 머리글 줄 아이콘, 대화 상자 안에는 없음)·헤더 우클릭) |
 | 후보에서 골라 묶음에 넣고 빼기(좌 가능·우 소속 전송 목록) | `transfer-list`: `TransferList`(제어형 `value`·`onChange`, 검색·분류 필터·Shift 범위·`>`/`>>`/`<`/`<<`, 배지·숨김·문구·testId 접두어는 props), 순수 함수 `visibleList`·`diffSets` 등. 한 건 고르기면 `lookup`·`ComboBox` |
