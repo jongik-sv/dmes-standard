@@ -140,7 +140,7 @@ describe("LgcColMngPage", () => {
                 },
               },
               descs: [],
-              refs: [],
+              refs: [{ refId: 1, srcName: "유니업", word: "약품", engName: "Chemical", abbr: "CHM", category: "MES" }],
               nextAction: "용어 대상 약품 등록 뒤 다시 분해하세요.",
             }),
           );
@@ -251,6 +251,11 @@ describe("LgcColMngPage", () => {
     const chips = visibleText(container.querySelector('[data-testid="lgc-detail-chips"]')!);
     expect(chips).toContain("코일 COIL");
     expect(chips).toContain("약품 ***");
+    // 참고사항은 기본 접힘 — 제목에 출처와 건수
+    const refs = container.querySelector<HTMLDetailsElement>('[data-testid="lgc-detail-refs"] details')!;
+    expect(refs.open).toBe(false);
+    expect(refs.querySelector("summary")!.textContent).toBe("참고사항 — 유니업 (1)");
+    expect(refs.textContent).toContain("약품 · Chemical · 약어 CHM(참고) · MES");
   });
 
   it("머리 단추는 조회·올리기·다듬기·분해, 보류·제외·되돌리기는 탭 줄에서 관련 테이블 체크 뒤 켜진다", async () => {

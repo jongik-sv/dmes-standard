@@ -172,17 +172,22 @@ export const LegacyDetail = memo(function LegacyDetail({
             />
             {refs.length > 0 ? (
               <NoticeBox tone="primary" testId="lgc-detail-refs">
-                <div style={{ fontWeight: 600 }}>참고사항 — {refSrc}</div>
-                <ul style={{ margin: 0, paddingLeft: "var(--spacing-md)" }}>
-                  {refs.map((r) => (
-                    <li key={r.refId}>
-                      {[r.word, r.engName, r.abbr ? `약어 ${r.abbr}(참고)` : null, r.category, r.synonyms ? `유의어 ${r.synonyms}` : null]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </li>
-                  ))}
-                </ul>
-                <div style={MUTED}>참고 자료일 뿐입니다. 기준은 DMES 용어 사전이고, 약어·등록은 DMES 규칙으로 정합니다.</div>
+                {/* 기본은 접힘 — key 로 다른 컬럼을 고르면 다시 접는다 */}
+                <details key={view.columnName}>
+                  <summary style={{ fontWeight: 600, cursor: "pointer" }}>
+                    참고사항 — {refSrc} ({refs.length})
+                  </summary>
+                  <ul style={{ margin: 0, paddingLeft: "var(--spacing-md)" }}>
+                    {refs.map((r) => (
+                      <li key={r.refId}>
+                        {[r.word, r.engName, r.abbr ? `약어 ${r.abbr}(참고)` : null, r.category, r.synonyms ? `유의어 ${r.synonyms}` : null]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </li>
+                    ))}
+                  </ul>
+                  <div style={MUTED}>참고 자료일 뿐입니다. 기준은 DMES 용어 사전이고, 약어·등록은 DMES 규칙으로 정합니다.</div>
+                </details>
               </NoticeBox>
             ) : null}
           </Section>
