@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   process.env.BACKEND_CLIENT_KEY = "test-client-key";
   process.env.MCM_WAS_URL = "http://be.test";
+  process.env.MMS_WAS_URL = "http://mms.test";
 });
 
 const token = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ vi.mock("@dk-oasis/shared/auth-rbac-policy", () => ({
 
 import { NextRequest } from "next/server";
 import {
+  backendModuleOf,
   backendTimeoutMs,
   forwardToBackend,
   pickRequestHeaders,
@@ -60,6 +62,13 @@ describe("backendTimeoutMs", () => {
     expect(backendTimeoutMs("POST", "/api/mcm/commWidgetMng/upload")).toBe(5 * MIN);
     expect(backendTimeoutMs("GET", `/api/mcm/widgetMedia/file/${FILE_ID}`)).toBe(5 * MIN);
     expect(backendTimeoutMs("HEAD", `/api/mcm/widgetMedia/file/${FILE_ID}`)).toBe(5 * MIN);
+  });
+
+  it("미디어 관리 서버(MMS)의 올리기·원본 내려받기도 5분, 목록·축소 이미지는 2분", () => {
+    expect(backendTimeoutMs("POST", "/api/mms/files")).toBe(5 * MIN);
+    expect(backendTimeoutMs("GET", `/api/mms/files/${FILE_ID}/original`)).toBe(5 * MIN);
+    expect(backendTimeoutMs("GET", "/api/mms/files")).toBe(2 * MIN);
+    expect(backendTimeoutMs("GET", `/api/mms/files/${FILE_ID}/thumbnail`)).toBe(2 * MIN);
   });
 
   it("미디어 경로라도 다른 메서드·비슷한 이름은 기본 2분", () => {
@@ -142,6 +151,28 @@ describe("pickResponseHeaders", () => {
     expect(pickResponseHeaders(new Headers()).get("content-type")).toBe(
       "application/json; charset=utf-8",
     );
+  });
+});
+
+describe("미디어 관리 서버(MMS)로 보내기", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("/api/mms/ 로 시작하는 경로만 MMS 로 보내고 나머지는 그 모듈로 보낸다", () => {
+    expect(backendModuleOf("mqc", "/api/mms/files")).toBe("mms");
+    expect(backendModuleOf("mqc", "/api/mmsx/files")).toBe("mqc");
+    expect(backendModuleOf("mqc", "/x/api/mms/files")).toBe("mqc");
+  });
+
+  it("MMS_CLIENT_KEY 를 정하면 그 키만 가고, 다른 모듈에는 공통 키가 간다", async () => {
+    vi.stubEnv("MMS_CLIENT_KEY", "mms-only-key");
+    fetchMock.mockImplementation(async () => new Response("[]", { status: 200 }));
+    const keyOf = async (moduleId: string, path: string) => {
+      await forwardToBackend(new NextRequest(`http://bff.test${path}`), moduleId, path);
+      const [url, init] = fetchMock.mock.lastCall as [string, RequestInit];
+      return [url, (init.headers as Record<string, string>)["X-Client-Key"]];
+    };
+    expect(await keyOf("mms", "/api/mms/tags")).toEqual(["http://mms.test/api/mms/tags", "mms-only-key"]);
+    expect(await keyOf("mcm", "/api/mcm/x")).toEqual(["http://be.test/api/mcm/x", "test-client-key"]);
   });
 });
 

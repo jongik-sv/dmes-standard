@@ -26,7 +26,8 @@ describe("포털과 업무 모듈의 권한 검사 설정", () => {
     const portal = Object.entries(REST_ROUTES)
       .filter(([key]) => !key.startsWith("mcm/")) // mcm 은 EndpointPermissionFilter 가 본다
       .flatMap(([key, routes]) =>
-        routes.map((r) => `${key} ${r.methods[0]} ${r.path.source.replaceAll("\\/", "/").replaceAll("[^\\/]", "[^/]")}`));
+        // 미디어 관리 서버(MMS)는 이 저장소 밖이라 맞춰 볼 application.yml 이 없다
+        routes.filter((r) => !r.path.source.startsWith("^\\/api\\/mms\\/")).map((r) => `${key} ${r.methods[0]} ${r.path.source.replaceAll("\\/", "/").replaceAll("[^\\/]", "[^/]")}`));
     expect(MODULES.flatMap(routesOf).sort()).toEqual(portal.sort());
   });
 
