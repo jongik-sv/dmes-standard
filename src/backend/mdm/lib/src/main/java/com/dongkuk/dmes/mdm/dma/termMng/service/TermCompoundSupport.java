@@ -92,12 +92,6 @@ final class TermCompoundSupport {
                 }
             }
         }
-        for (MdmTerm p : parts) {
-            if (NamingRules.hasSlot(p.getTermName())) {
-                // 2026-12-18 — 숫자 틀 용어는 숫자 자리가 하나뿐이라 합성어 구성 용어로 쓰지 않는다(컬럼 논리명에 바로 쓴다)
-                problems.add("숫자 틀 용어 「" + p.getTermName() + "」은(는) 합성어 구성 용어로 쓸 수 없습니다.");
-            }
-        }
         boolean abbrOk = parts.size() == partIds.size() && !parts.isEmpty();
         List<String> abbrs = new ArrayList<>();
         for (MdmTerm p : parts) {
@@ -256,7 +250,7 @@ final class TermCompoundSupport {
         List<String> abbrs = new ArrayList<>();
         boolean resolved = true;
         for (NameToken token : tokens) {
-            if (token.selected() == null || ColumnNameComposer.isPlaceholder(token.status())) {
+            if (token.selected() == null || token.number() != null || ColumnNameComposer.isPlaceholder(token.status())) {
                 return;
             }
             TermEntry sel = token.selected();

@@ -1,6 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.naming;
 
-import com.dongkuk.dmes.mdm.common.naming.NamingRules;
+import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
 import java.util.List;
 
 /**
@@ -25,21 +25,19 @@ public record TermEntry(Long termId, String termName, int senseNo, String defini
         return !partIds.isEmpty();
     }
 
-    /** 표기에 숫자 자리 {N} 이 든 숫자 틀 용어인지(2026-12-18). */
-    public boolean numberTemplate() {
-        return NamingRules.hasSlot(termName);
-    }
-
     /**
-     * 숫자 틀 용어의 {N} 을 숫자로 채운 사본(표기·영문명·약어·동의어·별칭). 용어 ID 는 그대로라 TERM_IDS 에는 틀 용어가 들어간다.
-     * 숫자가 {N} 이면(컬럼 사전 틀 논리명) 그대로다.
+     * 뒤에 숫자를 붙인 사본(표기·영문명·약어·동의어·별칭). 용어 ID 는 그대로라 TERM_IDS 에는 원래 용어가 들어간다.
+     * {@code index} 면 끝에 띄어 쓴 순번이다 — 「두께」·THK + 1 → 「두께 1」·THK_1, 아니면 붙인다 — 「셀」·CEL + 1 → 「셀1」·CEL1.
      */
-    public TermEntry withNumber(String number) {
-        return new TermEntry(termId, fill(termName, number), senseNo, definition, context, fill(engName, number),
-                fill(engAbbr, number), fill(synonymsJson, number), fill(aliasesJson, number), partIds);
+    public TermEntry withNumber(String number, boolean index) {
+        String tail = index ? " " + number : number;
+        String abbr = engAbbr == null || engAbbr.isBlank() ? engAbbr : engAbbr.trim() + (index ? "_" : "") + number;
+        return new TermEntry(termId, termName + tail, senseNo, definition, context, engName == null ? null : engName + " " + number,
+                abbr, tailed(synonymsJson, tail), tailed(aliasesJson, tail), partIds);
     }
 
-    private static String fill(String s, String number) {
-        return s == null ? null : s.replace(NamingRules.NUMBER_SLOT, number);
+    private static String tailed(String json, String tail) {
+        List<String> words = TermDictionary.parseSurfaces(json);
+        return words.isEmpty() ? null : MdmJsonLists.writeStrings(words.stream().map(w -> w + tail).toList());
     }
 }

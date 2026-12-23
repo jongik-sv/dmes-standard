@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0661538861693aaea1f06d63283a526d99046b7ace586bd38a13e89ffad9ad70 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fdd721588a944eeeca5a443f9257e2f96c3364bc4b1c13d7546187a93fbdf28d -->
 # 용어 관리 (mdm:dma/termMng)
 하는 일: 업무 용어의 정의, 영문명, 영문 약어, 동의어, 별칭을 관리합니다
 담당자: 이기준(샘플) · MDM 운영팀 · ☎ 2001 · sample@example.com
@@ -20,7 +20,7 @@
 - 용어 삭제하기 → termMng#용어-삭제하기
 - 새 용어 등록하기 → termMng#새-용어-등록하기
 - 합성어 → termMng#합성어
-- 숫자 틀 용어 → termMng#숫자-틀-용어
+- 숫자가 붙는 말 → termMng#숫자가-붙는-말
 - 동의어와 별칭 → termMng#동의어와-별칭
 - 용어 수정 → termMng#용어-수정
 - 용어 삭제 → termMng#용어-삭제

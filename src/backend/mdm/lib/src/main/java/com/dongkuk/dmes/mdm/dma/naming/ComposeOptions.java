@@ -10,7 +10,7 @@ import java.util.Map;
  * {@link ColumnNameComposer#forward(String)} 는 이 값으로 분해한다. 컬럼 관리·ERD 편집·용어 관리는 이 값만 쓴다.
  *
  * <p><b>큰 덩어리 먼저</b>({@code bigChunkFirst}): 띄어 쓴 덩어리마다 덩어리 전체를 사전·추가 낱말에서 먼저 찾는다.
- * 덩어리를 쪼갠 조각이 모두 사전 용어·추가 낱말·숫자 틀이면 쪼갠다. 한 조각이라도 미등록이면 쪼개지 않고 덩어리 전체를
+ * 덩어리를 쪼갠 조각이 모두 사전 용어·추가 낱말·숫자이면 쪼갠다. 한 조각이라도 미등록이면 쪼개지 않고 덩어리 전체를
  * 미등록 토큰 하나로 둔다. 숫자만 있는 미등록 조각(「색상코드3」의 3)은 덮지 못한 조각으로 보지 않는다. 그 조각은 지금처럼
  * 미등록 토큰으로 남는다. <b>이관 분해({@link #migration})는 2026-12-21 부터 이 선택을 끈다</b> — 일부만 덮인 덩어리도 덮인 조각은
  * 용어로, 덮지 못한 조각만 미등록({@code ***})으로 자른다(「병합그룹일련번호」 → 병합(***)·그룹·일련·번호, 한 글자 묶기 I3b 는 그대로).
@@ -30,13 +30,22 @@ import java.util.Map;
  * <p><b>영문 낱말 통째로</b>({@code latinWholeWord}, 2026-12-21): 영문자로만 된 덩어리는 쪼개서 맞추지 않는다. 덩어리 전체가 사전에
  * 있으면(약어·영문명·동의어) 그 용어, 없으면 미등록 하나로 둔다. 「Material」 을 「Ma(최대)」+「terial」 로, 「PLAN」 을 「PL」+「AN」 으로
  * 자르던 것을 막는다. 영문 낱말은 용어 대상으로 올라가 확인 뒤 용어의 동의어가 된다(설계 §7).
+ *
+ * <p><b>숫자 붙이기</b>({@code attachNumbers}, 2026-12-23): 용어 뒤 숫자·{N} 을 그 용어 토큰에 붙인다(「셀1」 → CEL1, 끝에 띄어 쓴 숫자는
+ * 순번 「두께 1」 → THK_1). {@link #NONE} 만 켠다. 이관 분해는 숫자를 미등록 토큰으로 따로 둔다 — 근거 자리 맞춤이 숫자 토큰을 쓴다.
  */
-public record ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords, boolean latinWholeWord) {
+public record ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords, boolean latinWholeWord,
+                             boolean attachNumbers) {
 
-    /** 모든 선택을 끈 값 — 기존 분해와 같다. */
-    public static final ComposeOptions NONE = new ComposeOptions(false, Map.of(), false);
+    /** 이관 전용 선택을 모두 끈 값 — 컬럼 관리·ERD 편집·용어 관리의 분해다. */
+    public static final ComposeOptions NONE = new ComposeOptions(false, Map.of(), false, true);
 
-    /** 영문 낱말 통째로는 끈 선택(앞 두 선택만). */
+    /** 숫자 붙이기를 끈 선택(이관 분해). */
+    public ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords, boolean latinWholeWord) {
+        this(bigChunkFirst, extraWords, latinWholeWord, false);
+    }
+
+    /** 영문 낱말 통째로·숫자 붙이기는 끈 선택(앞 두 선택만). */
     public ComposeOptions(boolean bigChunkFirst, Map<String, ExtraWord> extraWords) {
         this(bigChunkFirst, extraWords, false);
     }

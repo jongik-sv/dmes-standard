@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   PLACEHOLDER,
+  bareSurface,
+  bareText,
   composeLogicalName,
   composePhysName,
   hasPlaceholder,
@@ -12,6 +14,7 @@ import {
   repeatedTerms,
   replaceToken,
   tokenWord,
+  withTokenNumber,
   wordOptions,
   wordValue,
   TOKEN_CHECK_COLUMN_WIDTH,
@@ -225,5 +228,47 @@ describe("띄어 쓴 합성어 토큰(D-172)", () => {
     expect(mergeTokensInInput("작업자 사번 코드", [spaced, code], 0, 1)).toBe('"작업자사번코드"');
     expect(splitTokenInInput("작업자 사번 코드", [spaced, code], 0, 3)).toBe('"작업자" "사번" 코드');
     expect(splitTokenInInput("작업자 사번 코드", [spaced, code], 0, 4)).toBe('"작업자" "사번" 코드');
+  });
+});
+
+/** 용어 뒤 숫자·{N}(2026-12-21) — 서버가 앞 용어 토큰에 붙여 준다. 용어 등록·새 도메인에는 숫자를 뗀 말만 넘긴다. */
+describe("용어 뒤 숫자·{N}", () => {
+  const cell: NameToken = { ...token(1, "셀{N}", "MATCHED", "CEL{N}"), word: "셀{N}", number: "{N}" };
+  const roll: NameToken = { ...token(1, "압연롤{N}", "UNKNOWN", PLACEHOLDER), word: "압연롤{N}", number: "{N}" };
+  const index: NameToken = { ...token(2, "두께 1", "MATCHED", "THK_1"), word: "두께 1", number: "1" };
+
+  it("조각을 이으면 숫자는 용어 뒤, 순번은 끝에 붙는다", () => {
+    expect(composePhysName([cell, index])).toBe("CEL{N}_THK_1");
+    expect(composeLogicalName([cell, index])).toBe("셀{N} 두께 1");
+    expect(hasPlaceholder([cell, index])).toBe(false);
+  });
+
+  it("숫자를 뗀 말", () => {
+    expect(bareSurface(roll)).toBe("압연롤");
+    expect(bareSurface(index)).toBe("두께");
+    expect(bareText("THK_1", "1")).toBe("THK");
+    expect(bareText("L2", null)).toBe("L2");
+  });
+
+  it("등록한 용어에 숫자를 다시 붙인다", () => {
+    const term = { termId: 5, termName: "압연롤", senseNo: 1, engAbbr: "RROL" };
+    const next = replaceToken([roll, { ...index }], 1, withTokenNumber(term, roll));
+    expect(composePhysName(next)).toBe("RROL{N}_THK_1");
+    expect(inputFromTokens(next)).toBe("압연롤{N} 두께 1");
+    expect(withTokenNumber({ ...term, engAbbr: "RROL" }, index).engAbbr).toBe("RROL_1");
+    expect(withTokenNumber({ ...term, engAbbr: null }, roll).engAbbr).toBeNull();
+  });
+
+  it("따옴표 묶음은 숫자를 밖에 두고, 나누기는 숫자를 자르지 않는다", () => {
+    expect(inputFromTokens([roll, index])).toBe('"압연롤"{N} 두께 1');
+    expect(locateTokens("압연롤{N} 두께 1", [roll, index])).toEqual([{ start: 0, end: 6 }, { start: 7, end: 11 }]);
+    expect(splitTokenInInput("압연롤{N} 두께 1", [roll, index], 0, 2)).toBe('"압연" 롤{N} 두께 1');
+    expect(splitTokenInInput("압연롤{N} 두께 1", [roll, index], 0, 3)).toBeNull();
+    expect(mergeTokensInInput("압연 롤{N} 두께", [token(1, "압연", "UNKNOWN", PLACEHOLDER), { ...roll, seq: 2, surface: "롤{N}" }], 0, 1)).toBe('"압연롤"{N} 두께');
+  });
+
+  it("띄어 쓴 순번은 합성어의 빈칸이 아니다", () => {
+    const c = { termId: 20, termName: "두께 1", senseNo: 1, engAbbr: "THK_1", via: "NAME" as const, synonyms: [] };
+    expect(wordOptions({ ...index, candidates: [c] }).map((o) => o.label)).toEqual(["두께 1 (대표)"]);
   });
 });

@@ -143,12 +143,12 @@
   2. 바뀌기 전 사전으로 지금 논리명을 분해하고, 조각마다 `TERM_IDS` 같은 자리의 용어를 후보에서 선택합니다. 컬럼을 만든 뒤 등록된 합성어로 잡힌 조각은 그 구성 용어가 `TERM_IDS` 의 이어진 칸과 같아야 합니다
   3. 분해가 맞지 않으면(컬럼을 만든 뒤 「공급업체」 같은 더 긴 단일어가 등록됨) `TERM_IDS` 용어마다 표기·별칭·동의어가 논리명 앞에서부터 차례로 맞는지 확인합니다. 논리명 글자를 남김없이 덮어야 합니다
   4. 고른 용어 약어를 이은 값이 저장된 물리명과 다르거나 두 방법 모두 맞지 않으면 바꾸지 않고 `autoFail`(까닭 포함)에 넣습니다
-  5. 맞으면 바뀐 용어 자리만 바꿉니다. 물리명은 새 약어(대문자, 숫자 틀은 원래 숫자). 논리명은 그 조각 글자가 옛 표기와 같을 때만 새 표기로 바꾸고, 별칭·동의어로 입력한 말과 띄어쓰기는 유지합니다
+  5. 맞으면 바뀐 용어 자리만 바꿉니다. 물리명은 새 약어(대문자, 뒤에 붙은 숫자·`{N}` 은 그대로). 논리명은 그 조각 글자가 옛 표기와 같을 때만 새 표기로 바꾸고, 별칭·동의어로 입력한 말과 띄어쓰기는 유지합니다
   6. 새 물리명 50자 초과·형식 위반, 새 논리명 100자 초과, 바뀌는 컬럼끼리 같은 새 이름, 다른 컬럼 지금 이름과 같은 새 이름이 있으면 거절합니다
   7. 후속 조치: 물리명이 바뀌는 컬럼의 옛 물리명을 쓰는 확정 전문(RELEASED, LEGACY 제외)과 ERD 모델(최신 RELEASED)을 조회합니다. 저장하지 않습니다
 - **출력**: `columns`(옛 `columnName·physName`, 새 `newColumnName·newPhysName`, 최대 200건)·`columnTotal`, `autoFail`(`reason`)·`autoFailTotal`, `followUps`(kind·targetName·vers·physNames)·`followUpTotal`
 - **예외**: `용어를 바꾸면 이 용어를 쓰는 컬럼 이름이 겹치거나 너무 길어져 저장할 수 없습니다.` 뒤에 컬럼별 문제(최대 10줄 + 남은 건수, DUPLICATE_DATA)
-- **소스**: `TermColumnCascade.plan` :89 · `assertNoClash` :120 · `impact` :199 · `ColumnRenamePlanner.plan` :92 · `byTokens` :123 · `align` :213
+- **소스**: `TermColumnCascade.plan` :89 · `assertNoClash` :120 · `impact` :199 · `ColumnRenamePlanner.plan` :97 · `byTokens` :128 · `align` :217
 </details>
 
 ### 저장 실행

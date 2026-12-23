@@ -873,6 +873,8 @@ public class ColumnMngService {
         row.put("senseNo", selected == null ? null : selected.senseNo());
         row.put("engAbbr", selected == null ? null : selected.engAbbr());
         row.put("abbr", token.abbr());
+        // 용어 뒤에 붙은 숫자·{N} — surface·termName·engAbbr·abbr·word 와 후보에 이미 들어 있다. 화면이 용어만 필요할 때 뗀다
+        row.put("number", token.number());
         // 논리명에 쓰인 낱말 — 동의어로 찾았으면 입력한 말, 아니면 대표 용어 이름(D-170)
         row.put("word", ColumnNameComposer.wordOf(token));
         List<Map<String, Object>> candidates = new ArrayList<>();

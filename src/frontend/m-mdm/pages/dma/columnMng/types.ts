@@ -28,6 +28,8 @@ export interface NameToken {
   abbr: string;
   /** 논리명에 쓰는 낱말 — 별칭으로 찾았으면 입력한 말, 표기·동의어(다른 시스템 말)면 대표 용어 이름(D-170, 2026-12-21 역할 교체). 옛 응답에는 없다. */
   word?: string;
+  /** 용어 뒤에 붙은 숫자 또는 {N}(없으면 null). surface·termName·engAbbr·abbr·word·후보에는 이미 붙어 있다. */
+  number?: string | null;
   candidates: TermCandidate[];
 }
 

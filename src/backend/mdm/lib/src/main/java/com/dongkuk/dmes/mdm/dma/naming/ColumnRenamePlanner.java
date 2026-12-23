@@ -20,7 +20,7 @@ import java.util.Objects;
  *       정한다). 컬럼을 만든 뒤 합성어가 등록돼 조각 하나가 합성어로 잡히면, 그 합성어의 구성 용어가 {@code TERM_IDS} 의 이어진 칸과 같아야
  *       한다.</li>
  *   <li>용어 ID 대조: 컬럼을 만든 뒤 더 긴 단일어(예: 「공급업체」)가 등록되면 분해가 {@code TERM_IDS}(공급·업체)와 달라진다. 이때는
- *       {@code TERM_IDS} 용어마다 그 용어의 표기·별칭·동의어(숫자 틀 포함)가 논리명 앞에서부터 차례로 맞는지 확인한다. 논리명 글자를 남김없이
+ *       {@code TERM_IDS} 용어마다 그 용어의 표기·별칭·동의어(뒤에 붙은 숫자 포함)가 논리명 앞에서부터 차례로 맞는지 확인한다. 논리명 글자를 남김없이
  *       덮어야 한다.</li>
  * </ol>
  * 어느 쪽이든 고른 용어 약어를 이은 값이 저장된 물리명과 같아야 한다. 맞지 않으면 바꾸지 않고 「자동 변경 불가」로 돌려준다(손으로 고친
@@ -28,7 +28,7 @@ import java.util.Objects;
  *
  * <p>맞으면 바뀐 용어 자리만 새 값으로 바꾼다.
  * <ul>
- *   <li>물리명: 새 약어(대문자). 숫자 틀 용어는 원래 숫자를 다시 채운다.</li>
+ *   <li>물리명: 새 약어(대문자). 용어 뒤에 붙은 숫자·{N} 은 그대로 다시 붙인다.</li>
  *   <li>논리명: 그 조각 글자가 옛 용어명과 같을 때만 새 용어명으로 바꾼다. 별칭·동의어로 입력한 말과 띄어쓰기·기호는 그대로 둔다(저장된
  *       논리명은 사람이 입력한 그대로라 「지시일자」처럼 붙여 쓴 것도 있다). 합성어 조각의 구성 용어 이름은 논리명에 없으므로 약어만 바꾼다.</li>
  * </ul>
@@ -37,7 +37,7 @@ import java.util.Objects;
  */
 public final class ColumnRenamePlanner {
 
-    /** 용어의 새 값 — 저장할 용어명·약어. 숫자 틀 용어면 {N} 이 든 틀 값이다. */
+    /** 용어의 새 값 — 저장할 용어명·약어. */
     public record NewTerm(String termName, String engAbbr) {
     }
 
@@ -61,14 +61,19 @@ public final class ColumnRenamePlanner {
     }
 
     /**
-     * 논리명 [start, end) 한 조각과 그 조각이 덮는 {@code TERM_IDS} 칸 [from, to). {@code term} 은 한 칸과 바로 맞은 용어(숫자 틀이면 숫자를
-     * 채운 사본, 합성어 펼침이면 null), {@code number} 는 숫자 틀 숫자.
+     * 논리명 [start, end) 한 조각과 그 조각이 덮는 {@code TERM_IDS} 칸 [from, to). {@code term} 은 한 칸과 바로 맞은 용어(합성어 펼침이면
+     * null), {@code number} 는 뒤에 붙은 숫자(없으면 null), {@code index} 는 그 숫자가 띄어 쓴 순번인지. end 는 숫자까지다.
      */
-    private record Segment(int start, int end, int from, int to, TermEntry term, String number) {
+    private record Segment(int start, int end, int from, int to, TermEntry term, String number, boolean index) {
+
+        /** 물리명에서 약어 뒤에 붙는 글자. */
+        String tail() {
+            return number == null ? "" : (index ? "_" : "") + number;
+        }
     }
 
-    /** 표면형 일치 — 논리명 [start, end), 숫자 틀이면 숫자. */
-    private record Match(int start, int end, String number) {
+    /** 표면형 일치 — 논리명 [start, end). */
+    private record Match(int start, int end) {
     }
 
     /** 합성어 펼침 깊이 상한 — 순환 데이터에서 멈춘다. */
@@ -153,9 +158,8 @@ public final class ColumnRenamePlanner {
             if (end <= pos) {
                 return (i + 1) + "번째 조각 「" + token.surface() + "」이(가) 용어 ID " + termIds.get(pos) + " 와 맞지 않습니다";
             }
-            TermEntry template = hit == null ? null : byId.get(hit.termId());
-            String number = template != null && template.numberTemplate() ? numberOf(template.termName(), hit.termName()) : null;
-            out.add(new Segment(spans[i][0], spans[i][1], pos, end, hit, number));
+            boolean index = token.number() != null && token.surface().endsWith(" " + token.number());
+            out.add(new Segment(spans[i][0], spans[i][1], pos, end, hit == null ? null : byId.get(hit.termId()), token.number(), index));
             pos = end;
         }
         if (pos != termIds.size()) {
@@ -219,13 +223,24 @@ public final class ColumnRenamePlanner {
             return false;
         }
         for (String surface : surfacesOf(entry)) {
-            Match m = entry.numberTemplate() ? matchTemplate(name, pos, surface) : matchLiteral(name, pos, surface);
+            Match m = matchLiteral(name, pos, surface);
             if (m == null) {
                 continue;
             }
-            TermEntry filled = m.number() == null ? entry : entry.withNumber(m.number());
-            out.add(new Segment(m.start(), m.end(), k, k + 1, filled, m.number()));
+            out.add(new Segment(m.start(), m.end(), k, k + 1, entry, null, false));
             if (align(name, m.end(), termIds, k + 1, out)) {
+                return true;
+            }
+            out.remove(out.size() - 1);
+            int at = nextWord(name, m.end());
+            String number = at < 0 ? null : TermDictionary.numberAt(name, at);
+            if (number == null) {
+                continue;
+            }
+            int end = at + number.length();
+            // 끝에 띄어 쓴 숫자는 순번, 그 밖은 바로 붙인 숫자다(ColumnNameComposer 와 같은 규칙)
+            out.add(new Segment(m.start(), end, k, k + 1, entry, number, at > m.end() && nextWord(name, end) < 0));
+            if (align(name, end, termIds, k + 1, out)) {
                 return true;
             }
             out.remove(out.size() - 1);
@@ -233,7 +248,7 @@ public final class ColumnRenamePlanner {
         return false;
     }
 
-    /** 용어의 표기·별칭·동의어(끝의 (시스템) 뗌), 긴 것 먼저. 숫자 틀 용어는 {N} 이 든 것만. */
+    /** 용어의 표기·별칭·동의어(끝의 (시스템) 뗌), 긴 것 먼저. {N} 이 든 옛 값은 뺀다. */
     private List<String> surfacesOf(TermEntry e) {
         return surfaces.computeIfAbsent(e.termId(), id -> {
             Map<String, String> byKey = new LinkedHashMap<>();
@@ -242,7 +257,7 @@ public final class ColumnRenamePlanner {
             all.addAll(TermDictionary.parseSurfaces(e.aliasesJson()));
             all.addAll(TermDictionary.parseSurfaces(e.synonymsJson()));
             for (String s : all) {
-                if (s == null || e.numberTemplate() != NamingRules.hasSlot(s)) {
+                if (s == null || NamingRules.hasSlot(s)) {
                     continue;
                 }
                 String key = NamingRules.normalizeKey(s);
@@ -269,7 +284,7 @@ public final class ColumnRenamePlanner {
                 if (abbr == null) {
                     return "「" + name.substring(seg.start(), seg.end()) + "」의 용어에 약어가 없습니다";
                 }
-                oldAbbrs.add(abbr);
+                oldAbbrs.add(k == seg.to() - 1 ? abbr + seg.tail() : abbr);
             }
         }
         String oldPhys = String.join("_", oldAbbrs);
@@ -293,7 +308,7 @@ public final class ColumnRenamePlanner {
                     if (abbr == null) {
                         return "용어 ID " + termIds.get(k) + " 의 새 약어가 비어 물리명을 만들 수 없습니다";
                     }
-                    newAbbrs.add(abbr);
+                    newAbbrs.add(change != null && k == seg.to() - 1 ? abbr + seg.tail() : abbr);
                 }
                 newName.append(span);
                 continue;
@@ -304,16 +319,16 @@ public final class ColumnRenamePlanner {
                 newAbbrs.add(oldAbbrs.get(seg.from()));
                 continue;
             }
-            String abbr = upper(fill(change.engAbbr(), seg.number()));
+            String abbr = upper(change.engAbbr());
             if (abbr == null) {
                 return "용어 「" + hit.termName() + "」의 새 약어가 비어 물리명을 만들 수 없습니다";
             }
-            newAbbrs.add(abbr);
-            TermEntry template = byId.get(hit.termId());
-            String oldTermName = template == null ? hit.termName() : template.termName();
-            boolean nameChanged = change.termName() != null && !change.termName().equals(oldTermName);
-            if (nameChanged && NamingRules.normalizeKey(span).equals(NamingRules.normalizeKey(hit.termName()))) {
-                newName.append(fill(change.termName(), seg.number()));
+            newAbbrs.add(abbr + seg.tail());
+            boolean nameChanged = change.termName() != null && !change.termName().equals(hit.termName());
+            // 뒤에 붙은 숫자는 앞 빈칸까지 그대로 두고 앞말만 바꾼다
+            String word = seg.number() == null ? span : span.substring(0, span.length() - seg.number().length()).stripTrailing();
+            if (nameChanged && NamingRules.normalizeKey(word).equals(NamingRules.normalizeKey(hit.termName()))) {
+                newName.append(change.termName()).append(span.substring(word.length()));
             } else {
                 newName.append(span);
             }
@@ -357,49 +372,7 @@ public final class ColumnRenamePlanner {
             at += step;
             end = at;
         }
-        return start < 0 ? null : new Match(start, end, null);
-    }
-
-    /** 숫자 틀 표면형({N} 하나) — 앞말, 숫자(아스키 숫자 1개 이상 또는 {N}), 뒷말 순으로 맞춘다. 못 맞추면 null. */
-    private static Match matchTemplate(String name, int from, String surface) {
-        int slot = surface.indexOf(NamingRules.NUMBER_SLOT);
-        String prefix = surface.substring(0, slot);
-        String suffix = surface.substring(slot + NamingRules.NUMBER_SLOT.length());
-        int start;
-        int at;
-        if (NamingRules.normalizeKey(prefix).isEmpty()) {
-            start = nextWord(name, from);
-            at = start;
-        } else {
-            Match head = matchLiteral(name, from, prefix);
-            if (head == null) {
-                return null;
-            }
-            start = head.start();
-            at = head.end();
-        }
-        if (start < 0) {
-            return null;
-        }
-        String number;
-        if (name.startsWith(NamingRules.NUMBER_SLOT, at)) {
-            number = NamingRules.NUMBER_SLOT;
-        } else {
-            int end = at;
-            while (end < name.length() && name.charAt(end) >= '0' && name.charAt(end) <= '9') {
-                end++;
-            }
-            if (end == at) {
-                return null;
-            }
-            number = name.substring(at, end);
-        }
-        at += number.length();
-        if (NamingRules.normalizeKey(suffix).isEmpty()) {
-            return new Match(start, at, number);
-        }
-        Match tail = matchLiteral(name, at, suffix);
-        return tail == null || tail.start() != at ? null : new Match(start, tail.end(), number);
+        return start < 0 ? null : new Match(start, end);
     }
 
     /** {@code from} 이후 첫 조각 글자 위치, 없으면 -1. */
@@ -419,24 +392,6 @@ public final class ColumnRenamePlanner {
         }
         char ch = s.charAt(i);
         return (ch >= '가' && ch <= '힣') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
-    }
-
-    /** 숫자 틀 표기({@code 레벨{N}})와 숫자를 채운 표기({@code 레벨2})에서 숫자({@code 2}). 모양이 맞지 않으면 null. */
-    static String numberOf(String template, String filled) {
-        int at = template == null ? -1 : template.indexOf(NamingRules.NUMBER_SLOT);
-        if (at < 0 || filled == null) {
-            return null;
-        }
-        String prefix = template.substring(0, at);
-        String suffix = template.substring(at + NamingRules.NUMBER_SLOT.length());
-        if (filled.length() < prefix.length() + suffix.length() || !filled.startsWith(prefix) || !filled.endsWith(suffix)) {
-            return null;
-        }
-        return filled.substring(prefix.length(), filled.length() - suffix.length());
-    }
-
-    private static String fill(String value, String number) {
-        return value == null || number == null ? value : value.replace(NamingRules.NUMBER_SLOT, number);
     }
 
     private static String upper(String abbr) {

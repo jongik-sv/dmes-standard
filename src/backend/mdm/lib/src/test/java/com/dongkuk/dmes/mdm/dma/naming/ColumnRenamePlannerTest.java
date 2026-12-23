@@ -24,7 +24,7 @@ class ColumnRenamePlannerTest {
             term(2, "사번", 1, "UID", null, null, null),
             term(3, "일자", 1, "DD", null, "[\"날짜(ERP)\"]", null),
             term(4, "지시", 1, "INST", null, null, null),
-            term(5, "레벨{N}", 1, "LVL{N}", null, null, null),
+            term(5, "레벨", 1, "LVL", null, null, null),
             term(6, "작업", 2, "JOB", null, null, null),
             term(7, "공급", 1, "SUPY", null, null, null),
             term(8, "업체", 1, "CMP", null, null, null),
@@ -59,15 +59,22 @@ class ColumnRenamePlannerTest {
     }
 
     @Test
-    void 숫자_틀_용어는_원래_숫자를_다시_채운다() {
-        Result r = plan("작업 레벨2", "WK_LVL2", List.of(1L, 5L), Map.of(5L, new NewTerm("단계{N}", "STEP{N}")));
+    void 용어_뒤_숫자는_그대로_다시_붙인다() {
+        Result r = plan("작업 레벨2", "WK_LVL2", List.of(1L, 5L), Map.of(5L, new NewTerm("단계", "STEP")));
         assertEquals(Outcome.RENAMED, r.outcome());
         assertEquals("작업 단계2", r.newColumnName());
         assertEquals("WK_STEP2", r.newPhysName());
-        // 컬럼 사전 틀 논리명({N} 그대로)
-        Result slot = plan("작업 레벨{N}", "WK_LVL{N}", List.of(1L, 5L), Map.of(5L, new NewTerm("단계{N}", "STEP{N}")));
+        // {N} 과 끝 순번도 그대로
+        Result slot = plan("작업 레벨{N}", "WK_LVL{N}", List.of(1L, 5L), Map.of(5L, new NewTerm("단계", "STEP")));
         assertEquals("작업 단계{N}", slot.newColumnName());
         assertEquals("WK_STEP{N}", slot.newPhysName());
+        Result index = plan("작업 레벨 3", "WK_LVL_3", List.of(1L, 5L), Map.of(5L, new NewTerm("단계", "STEP")));
+        assertEquals("작업 단계 3", index.newColumnName());
+        assertEquals("WK_STEP_3", index.newPhysName());
+        // 펼친 합성어 — 숫자는 마지막 구성 용어에 붙는다
+        Result parts = plan("공급업체{N} 코드", "SUPY_CMP{N}_CD", List.of(7L, 8L, 10L), Map.of(8L, new NewTerm("업체", "CO")));
+        assertEquals("공급업체{N} 코드", parts.newColumnName());
+        assertEquals("SUPY_CO{N}_CD", parts.newPhysName());
     }
 
     @Test
@@ -110,9 +117,9 @@ class ColumnRenamePlannerTest {
         assertEquals(Outcome.RENAMED, r.outcome());
         assertEquals("지시날짜 코드", r.newColumnName());
         assertEquals("INST_DT_CD", r.newPhysName());
-        // 별칭·숫자 틀도 용어 ID 대조로 맞춘다
+        // 별칭·붙은 숫자도 용어 ID 대조로 맞춘다
         Result alias = later.plan(new ColumnRow(101L, "지시일자 작업원 레벨3", "INST_DD_WK_LVL3", List.of(4L, 3L, 1L, 5L)),
-                Map.of(1L, new NewTerm("작업자", "WRK"), 5L, new NewTerm("단계{N}", "STEP{N}")));
+                Map.of(1L, new NewTerm("작업자", "WRK"), 5L, new NewTerm("단계", "STEP")));
         assertEquals("지시일자 작업원 단계3", alias.newColumnName());
         assertEquals("INST_DD_WRK_STEP3", alias.newPhysName());
         // 물리명이 맞지 않으면 여전히 자동 변경 불가(첫 방법의 까닭)

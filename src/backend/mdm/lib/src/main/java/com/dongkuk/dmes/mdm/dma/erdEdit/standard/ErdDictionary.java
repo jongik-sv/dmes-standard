@@ -98,27 +98,29 @@ public final class ErdDictionary implements ErdNaming {
     }
 
     /**
-     * 물리명 → 컬럼 사전 항목: 그대로 → 숫자 틀·배열 첨자를 뺀 틀 물리명(2026-12-18, NO1_DIR → NO{N}_DIR, COIL_ID_3 → COIL_ID).
-     * 틀로 찾으면 논리명의 {N} 을 그 숫자로 채우고 배열 첨자를 끝에 붙인다. 없으면 null.
+     * 물리명 → 컬럼 사전 항목. 그대로 없으면 숫자를 {N} 으로 바꾸거나 끝 순번을 뗀 이름으로 찾는다(CEL1_THK → CEL{N}_THK, COIL_ID_3 →
+     * COIL_ID, {@link ColumnNameComposer#physTemplates}). 논리명의 {N} 은 그 숫자로 채우고 뗀 순번은 끝에 붙인다. 없으면 null.
      */
     private ColumnEntry lookup(String phys) {
         if (phys == null) {
             return null;
         }
-        String upper = phys.toUpperCase(Locale.ROOT);
-        ColumnEntry e = columnsByPhys.get(upper);
-        if (e != null) {
-            return e;
+        ColumnEntry exact = columnsByPhys.get(phys.toUpperCase(Locale.ROOT));
+        if (exact != null) {
+            return exact;
         }
-        ColumnNameComposer.PhysTemplate t = composer.physTemplate(upper);
-        e = t.phys().equals(upper) ? null : columnsByPhys.get(t.phys());
-        return e == null ? null
-                : new ColumnEntry(ColumnNameComposer.fillNumbers(e.logical(), t.numbers(), t.index()), e.domainId(), e.baseType());
+        for (ColumnNameComposer.PhysTemplate t : composer.physTemplates(phys)) {
+            ColumnEntry e = columnsByPhys.get(t.phys());
+            if (e != null) {
+                return new ColumnEntry(ColumnNameComposer.fillNumbers(e.logical(), t.numbers(), t.index()), e.domainId(), e.baseType());
+            }
+        }
+        return null;
     }
 
-    /** 컬럼 사전에서 찾을 틀 물리명(대문자). 숫자 틀·배열 첨자가 없으면 대문자 입력 그대로다. */
-    public String templatePhys(String phys) {
-        return composer.physTemplate(phys).phys();
+    /** 컬럼 사전에서 찾을 물리명들(대문자, 앞의 것이 먼저) — 물리명 그대로와 숫자를 {N} 으로 바꾸거나 끝 순번을 뗀 이름. */
+    public List<String> lookupPhys(String phys) {
+        return composer.physTemplates(phys).stream().map(ColumnNameComposer.PhysTemplate::phys).toList();
     }
 
     /** 가져온 컬럼의 논리명·도메인(S9): 컬럼 사전 → 별칭 → 역분해(모르는 토막 ***, 도메인 없음). */

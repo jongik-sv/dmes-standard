@@ -707,7 +707,7 @@ public class LgcColMngService {
                 return LgcSplitResult.of(c);
             }
         }
-        return LgcSplitResult.of(composer.reverse(columnName == null ? "" : columnName));
+        return LgcSplitResult.of(composer.reverse(columnName == null ? "" : columnName, ComposeOptions.migration(java.util.Map.of())));
     }
 
     /**

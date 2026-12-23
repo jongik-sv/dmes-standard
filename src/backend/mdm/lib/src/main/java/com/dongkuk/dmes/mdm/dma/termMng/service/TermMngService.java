@@ -334,7 +334,7 @@ public class TermMngService {
         String stdBasis = trimToNull(request.getStdBasis());
         List<String> synonyms = parseCommaList(request.getSynonyms());
         List<String> aliases = parseCommaList(request.getAliases());
-        // 숫자 틀 용어(2026-12-18) — 「{N}번」(NO{N}). 표기·약어·동의어·별칭의 {N} 짝을 맞춘다
+        // 숫자 자리 {N} 은 용어 사전에 두지 않는다(2026-12-21) — 컬럼 논리명에서 용어 뒤에 붙인다
         String slotProblem = NamingRules.numberSlotProblem(termName, engAbbr, synonyms, aliases);
         if (slotProblem != null) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
@@ -445,7 +445,7 @@ public class TermMngService {
         }
         MdmTerm target = termRepository.findById(targetId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "별칭을 더할 용어를 찾을 수 없습니다."));
-        // 숫자 틀 용어(2026-12-18)의 별칭은 {N} 을 한 번 넣고, 보통 용어의 별칭에는 넣지 않는다
+        // 별칭에도 숫자 자리 {N} 을 넣지 않는다(2026-12-21)
         String slotProblem = NamingRules.numberSlotProblem(target.getTermName(), target.getEngAbbr(), List.of(), List.of(word));
         if (slotProblem != null) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);

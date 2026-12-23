@@ -23,8 +23,8 @@ import java.util.regex.Pattern;
  * 동의어·별칭 JSON 은 D3 관대 파서로 읽는다: 문자열 원소는 끝의 {@code (시스템)} 을 떼고, 객체 원소는
  * {@code name}, 없으면 {@code term} 문자열을 쓴다. 그 밖의 모양과 파싱 오류는 조용히 건너뛴다.
  *
- * <p>숫자 틀 용어(표기에 {N}, 2026-12-18)는 표면형·약어 색인에 넣지 않고 틀 색인에 따로 둔다 — {N} 의 중괄호는 구분자라
- * 그대로 넣으면 「{N}번」이 「N번」으로 색인된다. 틀은 {@link #numberMatchAt}·{@link #byAbbrNumber} 로 찾는다.
+ * <p>숫자 자리 {N} 은 용어 사전에 두지 않는다(2026-12-21). 저장 검사가 막으며, 옛 값이 남아 있어도 표기에 {N} 이 든 용어와
+ * {N} 이 든 동의어·별칭·약어는 색인하지 않는다. 용어 뒤 숫자는 {@link ColumnNameComposer} 가 붙인다.
  *
  * <p>요청마다 새로 만든다(캐시 없음, 불변 규칙 I26).
  */
@@ -45,29 +45,10 @@ public final class TermDictionary {
     private final Map<String, TermEntry> engNames;
     private final int maxSurfaceLength;
     private final int maxAbbrParts;
-    private final List<NameTemplate> nameTemplates;
-    private final List<AbbrTemplate> abbrTemplates;
-
-    /** 숫자 틀 표면형 — {N} 앞·뒤를 각각 정규화한 키. */
-    record NameTemplate(TermEntry term, MatchVia via, String prefix, String suffix) {
-    }
-
-    /** 숫자 틀 약어 — {N} 앞·뒤(대문자, {@code _} 가 들 수 있다). */
-    record AbbrTemplate(TermEntry term, String prefix, String suffix) {
-    }
-
-    /** 표면형 숫자 틀 일치 — 키 글자 수, 숫자(입력 숫자 또는 {N}), 숫자를 채운 후보(정렬·중복 제거 끝). */
-    public record NumberMatch(int length, String number, List<TermCandidate> candidates) {
-    }
-
-    /** 약어 숫자 틀 일치 — 틀 용어(채우기 전)와 숫자. */
-    public record AbbrNumberMatch(TermEntry template, String number) {
-    }
 
     private TermDictionary(List<TermEntry> all, Map<String, List<TermCandidate>> surfaces,
                            Map<Long, List<String>> synonymAliasKeys, Map<String, TermEntry> abbrs,
-                           Map<String, TermEntry> engNames, int maxSurfaceLength, int maxAbbrParts,
-                           List<NameTemplate> nameTemplates, List<AbbrTemplate> abbrTemplates) {
+                           Map<String, TermEntry> engNames, int maxSurfaceLength, int maxAbbrParts) {
         this.all = all;
         this.surfaces = surfaces;
         this.synonymAliasKeys = synonymAliasKeys;
@@ -75,8 +56,6 @@ public final class TermDictionary {
         this.engNames = engNames;
         this.maxSurfaceLength = maxSurfaceLength;
         this.maxAbbrParts = maxAbbrParts;
-        this.nameTemplates = nameTemplates;
-        this.abbrTemplates = abbrTemplates;
     }
 
     public static TermDictionary of(List<TermEntry> terms) {
@@ -85,28 +64,18 @@ public final class TermDictionary {
         Map<Long, List<String>> synonymAliasKeys = new HashMap<>();
         Map<String, TermEntry> abbrs = new HashMap<>();
         Map<String, TermEntry> engNames = new HashMap<>();
-        List<NameTemplate> nameTemplates = new ArrayList<>();
-        List<AbbrTemplate> abbrTemplates = new ArrayList<>();
         int maxSurface = 0;
         int maxParts = 0;
         for (TermEntry term : all) {
-            if (term.numberTemplate()) {
-                addNameTemplate(nameTemplates, term.termName(), term, MatchVia.NAME);
-                parseSurfaces(term.synonymsJson()).forEach(s -> addNameTemplate(nameTemplates, s, term, MatchVia.SYNONYM));
-                parseSurfaces(term.aliasesJson()).forEach(s -> addNameTemplate(nameTemplates, s, term, MatchVia.ALIAS));
+            if (NamingRules.hasSlot(term.termName())) {
                 synonymAliasKeys.put(term.termId(), List.of());
-                AbbrTemplate abbrTemplate = abbrTemplate(term);
-                if (abbrTemplate != null) {
-                    abbrTemplates.add(abbrTemplate);
-                    maxParts = Math.max(maxParts, NamingRules.physTokens(term.engAbbr().trim()).size());
-                }
                 continue;
             }
             maxSurface = Math.max(maxSurface, put(raw, NamingRules.normalizeKey(term.termName()), term, MatchVia.NAME));
             List<String> keys = new ArrayList<>();
             for (String synonym : parseSurfaces(term.synonymsJson())) {
                 if (NamingRules.hasSlot(synonym)) {
-                    continue; // 보통 용어의 {N} 동의어는 저장 검사가 막는다 — 옛 값은 색인하지 않는다
+                    continue;
                 }
                 String key = NamingRules.normalizeKey(synonym);
                 maxSurface = Math.max(maxSurface, put(raw, key, term, MatchVia.SYNONYM));
@@ -134,67 +103,7 @@ public final class TermDictionary {
         }
         Map<String, List<TermCandidate>> surfaces = new HashMap<>();
         raw.forEach((key, list) -> surfaces.put(key, dedupe(list)));
-        abbrTemplates.sort(Comparator.comparing(t -> t.term().termId(), Comparator.nullsLast(Comparator.naturalOrder())));
-        return new TermDictionary(all, surfaces, synonymAliasKeys, abbrs, engNames, maxSurface, maxParts,
-                List.copyOf(nameTemplates), List.copyOf(abbrTemplates));
-    }
-
-    private static void addNameTemplate(List<NameTemplate> out, String surface, TermEntry term, MatchVia via) {
-        if (NamingRules.slotCount(surface) != 1) {
-            return;
-        }
-        int at = surface.indexOf(NamingRules.NUMBER_SLOT);
-        String prefix = NamingRules.normalizeKey(surface.substring(0, at));
-        String suffix = NamingRules.normalizeKey(surface.substring(at + NamingRules.NUMBER_SLOT.length()));
-        if (!prefix.isEmpty() || !suffix.isEmpty()) {
-            out.add(new NameTemplate(term, via, prefix, suffix));
-        }
-    }
-
-    private static AbbrTemplate abbrTemplate(TermEntry term) {
-        String abbr = term.engAbbr() == null ? "" : term.engAbbr().trim().toUpperCase(Locale.ROOT);
-        if (NamingRules.slotCount(abbr) != 1) {
-            return null;
-        }
-        int at = abbr.indexOf(NamingRules.NUMBER_SLOT);
-        String prefix = abbr.substring(0, at);
-        String suffix = abbr.substring(at + NamingRules.NUMBER_SLOT.length());
-        return prefix.isEmpty() && suffix.isEmpty() ? null : new AbbrTemplate(term, prefix, suffix);
-    }
-
-    /** 숫자 틀 용어가 하나라도 있는지. */
-    boolean hasNumberTemplates() {
-        return !nameTemplates.isEmpty();
-    }
-
-    /**
-     * 정규화 키의 {@code start} 에서 맞는 가장 긴 숫자 틀(2026-12-18). 틀 앞말 + 숫자(아스키 숫자 1개 이상 또는 {N}) + 틀 뒷말이다.
-     * 없으면 null. 후보 용어는 {N} 을 그 숫자로 채운 사본이다.
-     */
-    NumberMatch numberMatchAt(String key, int start) {
-        int best = 0;
-        String bestNumber = null;
-        List<TermCandidate> hits = new ArrayList<>();
-        for (NameTemplate t : nameTemplates) {
-            if (!key.startsWith(t.prefix(), start)) {
-                continue;
-            }
-            int at = start + t.prefix().length();
-            String number = numberAt(key, at);
-            if (number == null || !key.startsWith(t.suffix(), at + number.length())) {
-                continue;
-            }
-            int length = at + number.length() + t.suffix().length() - start;
-            if (length > best) {
-                best = length;
-                bestNumber = number;
-                hits.clear();
-            }
-            if (length == best) {
-                hits.add(new TermCandidate(t.term().withNumber(number), t.via()));
-            }
-        }
-        return best == 0 ? null : new NumberMatch(best, bestNumber, dedupe(hits));
+        return new TermDictionary(all, surfaces, synonymAliasKeys, abbrs, engNames, maxSurface, maxParts);
     }
 
     /** {@code at} 에서 시작하는 숫자 — {N} 이면 {N}, 아스키 숫자가 이어지면 그 숫자들. 없으면 null. */
@@ -207,25 +116,6 @@ public final class TermDictionary {
             end++;
         }
         return end > at ? s.substring(at, end) : null;
-    }
-
-    /** 약어(대문자) 전체가 숫자 틀 약어와 맞으면 그 틀과 숫자, 아니면 null. 여러 틀이 맞으면 termId 가 작은 쪽이다. */
-    public AbbrNumberMatch byAbbrNumber(String abbr) {
-        if (abbr == null || abbrTemplates.isEmpty()) {
-            return null;
-        }
-        String upper = abbr.trim().toUpperCase(Locale.ROOT);
-        for (AbbrTemplate t : abbrTemplates) {
-            int middle = upper.length() - t.prefix().length() - t.suffix().length();
-            if (middle <= 0 || !upper.startsWith(t.prefix()) || !upper.endsWith(t.suffix())) {
-                continue;
-            }
-            String number = upper.substring(t.prefix().length(), upper.length() - t.suffix().length());
-            if (number.equals(NamingRules.NUMBER_SLOT) || number.chars().allMatch(c -> c >= '0' && c <= '9')) {
-                return new AbbrNumberMatch(t.term(), number);
-            }
-        }
-        return null;
     }
 
     /** 표면형 후보. 키는 정규화해서 찾는다. 정렬·termId 중복 제거가 끝난 목록이다. */
