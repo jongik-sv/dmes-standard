@@ -342,7 +342,7 @@ moduleGroup: dma
 - 등록 용어 행(`candSearch.terms`, 2026-12-23): 검색어가 든 등록 용어를 `termLookup` 과 같은 조건으로 20건까지 함께 반환한다. 상태 조건이 없거나 `REGISTERED` 인 첫 쪽만이다. 화면은 `candId` = 용어 ID 의 음수인 수정 불가 행으로 목록 맨 위에 붙이고, 누르면 오른쪽에 용어 관리 상세와 같은 항목을 읽기 전용으로 표시한다(`TermReadPane.tsx`). 같은 이름의 용어로 등록 끝난 대상이 보이면 뺀다. `totalCount`·`counts` 에는 넣지 않는다.
 - 등록 판정(`candSearch.keywordInfo`, 2026-12-22): 용어 대상은 사전에 없는 낱말만 모으므로 등록된 낱말(「시험」)을 찾으면 목록이 비어, 등록해야 하는지 알 수 없었다. 검색어가 없으면 null.
   - `word`, `verdict` = `TERM`(같은 용어명·약어·별칭·동의어가 사전에 있음, `terms[{termId, termName, abbr, sameBy, systems[]}]` 최대 5) → `CAND`(용어 대상에 있음, 상태 조건과 상관없음, `candId`·`candStat`) → `COVERED`(등록된 용어로 모두 잘림, `parts[]`) → `NEW`(등록해야 함, `parts[]`) 순으로 판정한다. 영문자만인 낱말은 쪼개지 않는다.
-  - 화면은 목록 위 안내(`lgc-cand-keyword`)와 빈 목록 글로 보인다. `TERM` 은 [용어 관리에서 보기], `COVERED`·`NEW` 는 [용어 대상에 넣기](`candAdd`). 찾은 낱말이나 비슷한 대상이 목록에 있으면 `CAND`·`NEW` 안내는 보이지 않는다.
+  - 화면은 목록 위 안내(`lgc-cand-keyword`)와 빈 목록 글로 보인다. `TERM` 은 [용어 관리에서 보기](등록 용어 행이 목록에 보이면 안내하지 않음, 2026-12-23), `COVERED`·`NEW` 는 [용어 대상에 넣기](`candAdd`). 찾은 낱말이나 비슷한 대상이 목록에 있으면 `CAND`·`NEW` 안내는 보이지 않는다.
 - 진행(`progress`): `unknownLeft`(걸린 행이 있는 열린 대상 중 한글 낱말 수)·`openCands`(열린 대상 수)·`colsBlocked`(용어 대기 행 수)·`descsBlocked`(용어 대기 설명 종류 수).
 - 상세(`candView`):
   - `sources[]` = `lgcColId`·`srcSys`·`owner`·`tableName`·`columnName`·`comments`·`cleanCmt`·`seq`.

@@ -994,6 +994,12 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     searchRows = [];
     await click("조회", container);
     expect(container.querySelector('[data-testid="lgc-term-read"]')?.textContent).toContain("동기화");
+    // 등록 용어가 목록·오른쪽에 보이면 위쪽 안내는 없다
+    keywordInfo = { word: "동기화", verdict: "TERM", terms: [{ termId: 8494, termName: "동기화", abbr: "SYNC", sameBy: "NAME", systems: ["MES 1차"] }] };
+    await click("조회", container);
+    expect(container.querySelector('[data-testid="lgc-term-read"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="lgc-cand-keyword"]')).toBeNull();
+    expect(container.querySelector('[data-testid="lgc-cand-missing"]')).toBeNull();
   });
 
   it("낱말 찾기 — 어디에도 없는 낱말은 등록이 필요하다고 알리고 [용어 대상에 넣기] 로 넣는다", async () => {

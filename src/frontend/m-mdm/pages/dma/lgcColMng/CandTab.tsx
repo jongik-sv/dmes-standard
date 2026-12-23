@@ -431,7 +431,8 @@ export const CandTab = memo(
         if (hit) {
           await loadView(hit.candId);
         } else {
-          clearView();
+          // 이미 등록된 용어면 오른쪽에 그 용어를 보인다
+          clearView(termsRef.current[0]?.termId ?? null);
           setMissingWord(w);
         }
       })();
@@ -1099,6 +1100,8 @@ export const CandTab = memo(
 
     // ── 그리기 ──────────────────────────────────────────────────────────
     const tabs = useMemo(() => statusTabItems(counts), [counts]);
+    /** 찾은 말이 등록 용어이고 그 행이 목록에 보인다 — 위쪽 안내는 겹치므로 보이지 않는다. */
+    const termShown = keywordInfo?.verdict === "TERM" && terms.length > 0;
     const shownTerm = termId == null ? null : (terms.find((t) => t.termId === termId) ?? null);
     const termRows = useMemo(() => termListRows(terms, rows), [rows, terms]);
     const listRows = useMemo(() => [...termRows, ...rows.map(toListRow)], [rows, termRows]);
@@ -1231,7 +1234,7 @@ export const CandTab = memo(
               <ProgressBar status="running" value={percent(infer.done, infer.done + infer.left)} label={inferProgressText(infer)} />
             </div>
           ) : null}
-          {notice && keywordInfo ? (
+          {termShown ? null : notice && keywordInfo ? (
             <NoticeBox tone={notice.tone} testId="lgc-cand-keyword">
               <span style={ROW}>
                 <strong>{notice.head}</strong>
