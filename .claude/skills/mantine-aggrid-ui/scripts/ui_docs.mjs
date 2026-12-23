@@ -75,7 +75,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['탭·트리·룩업·기타', [
     'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
     'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'highlight-text', 'transfer-list', 'matrix-table',
-    'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle', 'image-gallery',
+    'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle', 'image-gallery', 'report-doc',
     'charts', 'export-to-excel', 'import-excel', 'print-element-as-page', 'icons',
   ]],
 ];
@@ -169,6 +169,7 @@ export const EXPORT_FILES = DATA_OVERRIDE?.exportFiles ?? [
   'components/toggle-chip-group/index.ts',
   'components/sort-toggle/index.ts',
   'components/image-gallery/index.ts',
+  'components/report-doc/index.ts',
   'components/dashboard/index.ts',
   'widget/index.ts',
   'widget-dock/index.ts',

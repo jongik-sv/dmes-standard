@@ -45,6 +45,7 @@ public class JobDefStore {
         return jdbc.queryForObject("SELECT " + NOW + " FROM DUAL", Timestamp.class).toLocalDateTime();
     }
 
+    /** 시스템 작업 목록. 사용자가 만든 AI 예약(AGENT)은 「AI 예약」 화면의 「전체 예약」 에서만 본다. */
     public List<Map<String, Object>> list(Filter f) {
         StringBuilder sql = new StringBuilder("""
                 SELECT A.JOB_ID, A.MODULE_CD, A.JOB_NM, A.JOB_KIND, A.CRON_EXPR, A.USE_YN, A.NEXT_RUN_AT, A.OWNER_TP
@@ -58,6 +59,7 @@ public class JobDefStore {
                 WHERE  B.JOB_ID(+) = A.JOB_ID
                 AND    B.RN(+) = 1
                 AND    C.HANDLER_ID(+) = JSON_VALUE(A.CONFIG_JSON, '$.handlerId')
+                AND    A.JOB_KIND <> 'AGENT'
                 """.formatted(schema));
         MapSqlParameterSource p = new MapSqlParameterSource();
         if (notBlank(f.moduleCd())) { sql.append("AND    A.MODULE_CD = :moduleCd\n"); p.addValue("moduleCd", f.moduleCd()); }

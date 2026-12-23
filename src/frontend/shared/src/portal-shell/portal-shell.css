@@ -463,7 +463,8 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 }
 
 .portal-shell__bell-list {
-  max-height: min(420px, 60vh);
+  /* 두 줄짜리 알림 10건 높이. 넘으면 스크롤한다. */
+  max-height: min(560px, 70vh);
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -482,7 +483,44 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
   border-bottom: 0;
 }
 
-.portal-shell__bell-item[data-new="true"] {
+/* 서버 알림(AI 예약 결과 등) — 누르면 열린다. 읽은 것은 흐리게 둔다. */
+.portal-shell__bell-inbox {
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.portal-shell__bell-inbox:last-child {
+  border-bottom: 0;
+}
+
+.portal-shell__bell-inbox > .portal-shell__bell-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portal-shell__bell-inbox > .portal-shell__bell-item:hover {
+  background: var(--color-bg-hover);
+}
+
+.portal-shell__bell-inbox > .portal-shell__bell-item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.portal-shell__bell-inbox > .portal-shell__bell-item[data-read="true"] {
+  color: var(--color-text-muted);
+}
+
+.portal-shell__bell-inbox > .portal-shell__bell-item[data-read="true"] strong {
+  font-weight: 400;
+}
+
+.portal-shell__bell-item[data-new="true"],
+.portal-shell__bell-inbox > .portal-shell__bell-item[data-new="true"] {
   background: var(--color-bg-hover);
 }
 

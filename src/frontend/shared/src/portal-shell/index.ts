@@ -1,4 +1,5 @@
 export * from "./portal-shell";
+export type { PortalInboxItem, PortalShellInbox } from "./NotificationBell";
 export * from "./FavoriteFolderPickerModal";
 export * from "./home-tab";
 export * from "./use-portal-menu";

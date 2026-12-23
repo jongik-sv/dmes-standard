@@ -78,6 +78,12 @@ describe("backendTimeoutMs", () => {
     expect(backendTimeoutMs("GET", "/api/mcm/widgetMedia/files")).toBe(2 * MIN);
   });
 
+  it("AI 예약의 보고서 구성(POST)만 5분 — 저장·조회는 기본 2분", () => {
+    expect(backendTimeoutMs("POST", "/api/mcm/oasis/aiAgentJob/draft")).toBe(5 * MIN);
+    expect(backendTimeoutMs("GET", "/api/mcm/oasis/aiAgentJob/draft")).toBe(2 * MIN);
+    expect(backendTimeoutMs("POST", "/api/mcm/oasis/aiAgentJob/save")).toBe(2 * MIN);
+  });
+
   it("기존 판정 그대로 — 일반 2분, export·download 5분, 장기 실행 mutation 30분", () => {
     expect(backendTimeoutMs("GET", "/api/mcm/sample-notices")).toBe(2 * MIN);
     expect(backendTimeoutMs("GET", "/api/mpn/plans/export")).toBe(5 * MIN);

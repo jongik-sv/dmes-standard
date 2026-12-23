@@ -37,7 +37,7 @@ class ScheduleSpecTest {
     }
 
     @Test
-    @DisplayName("잘못된 값은 안내와 함께 거절한다. 하루 한 번보다 잦은 식은 되돌리지 않는다")
+    @DisplayName("잘못된 값은 안내와 함께 거절한다. 1시간보다 잦은 식과 「한 번」 의 식은 되돌리지 않는다")
     void invalid() {
         assertThatThrownBy(() -> ScheduleSpec.of("DAILY", null, null, "7시")).hasMessageContaining("HH:mm");
         assertThatThrownBy(() -> ScheduleSpec.of("DAILY", null, null, "24:00")).hasMessageContaining("HH:mm");
@@ -45,14 +45,31 @@ class ScheduleSpecTest {
         assertThatThrownBy(() -> ScheduleSpec.of("WEEKLY", "", null, "07:00")).hasMessageContaining("요일");
         assertThatThrownBy(() -> ScheduleSpec.of("WEEKLY", "8", null, "07:00")).hasMessageContaining("요일");
         assertThatThrownBy(() -> ScheduleSpec.of("MONTHLY", null, 31, "07:00")).hasMessageContaining("1~28");
-        for (String c : new String[]{"* * * * *", "*/5 7 * * *", "0 7 1 * 1", "0 7 31 * *", null}) assertThat(ScheduleSpec.fromCron(c)).as(String.valueOf(c)).isNull();
+        for (String c : new String[]{"* * * * *", "*/5 7 * * *", "0,30 7 * * *", "0 7 1 1 *", "엉뚱", null}) assertThat(ScheduleSpec.fromCron(c)).as(String.valueOf(c)).isNull();
+    }
+
+    @Test
+    @DisplayName("직접 설정 — crontab 식을 그대로 쓰고, 1시간보다 잦거나 날짜 하나로 고정한 식은 거절한다")
+    void direct() {
+        ScheduleSpec s = ScheduleSpec.of("CRON", null, null, null, null, " 0  9,14 * * 1-5 ");
+        assertThat(s.cron().expression()).isEqualTo("0 9,14 * * 1-5");
+        assertThat(s.timeText()).isNull();
+        assertThat(s.describe()).isNotBlank();
+        assertThat(ScheduleSpec.fromCron("0 9,14 * * 1-5")).isEqualTo(s);
+        assertThat(ScheduleSpec.fromCron("0 7 31 * *").repeatTp()).as("매월은 28일까지라 직접 설정이다").isEqualTo("CRON");
+        assertThat(ScheduleSpec.fromCron(ScheduleSpec.of("CRON", null, null, null, null, "0 7 * * *").cron().expression()).repeatTp()).isEqualTo("DAILY");
+        assertThat(ScheduleSpec.of("CRON", null, null, null, null, "0 * * * *").describe()).isEqualTo("매시 정각");
+        assertThatThrownBy(() -> ScheduleSpec.of("CRON", null, null, null, null, "*/30 * * * *")).hasMessageContaining("60분 이상");
+        assertThatThrownBy(() -> ScheduleSpec.of("CRON", null, null, null, null, "0 7 24 12 *")).hasMessageContaining("「한 번」");
+        assertThatThrownBy(() -> ScheduleSpec.of("CRON", null, null, null, null, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ScheduleSpec.of("CRON", null, null, null, null, "0 25 * * *")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("한 번 — 일·월을 고정한 식이고, 연도는 다음 실행 시각에서 되돌린다")
     void once() {
         LocalDateTime now = LocalDateTime.of(2026, 12, 23, 19, 40);
-        ScheduleSpec s = ScheduleSpec.of("ONCE", null, null, "19:55", "2026-12-23");
+        ScheduleSpec s = ScheduleSpec.of("ONCE", null, null, "19:55", "2026-12-23", null);
         assertThat(s.cron().expression()).isEqualTo("55 19 23 12 *");
         assertThat(s.cron().fixedDate()).isTrue();
         assertThat(s.describe()).isEqualTo("한 번 2026-12-23(수) 19:55");
@@ -68,11 +85,11 @@ class ScheduleSpecTest {
     @DisplayName("한 번 — 지난 시각·1년 넘는 날짜·없는 날짜는 거절한다(그대로 두면 다음 해에 실행된다)")
     void onceInvalid() {
         LocalDateTime now = LocalDateTime.of(2026, 12, 23, 19, 55, 30);
-        assertThatThrownBy(() -> ScheduleSpec.of("ONCE", null, null, "19:55", "2026-12-23").firstRun(now)).hasMessageContaining("지났습니다");
-        assertThatThrownBy(() -> ScheduleSpec.of("ONCE", null, null, "07:00", "2028-01-03").firstRun(now)).hasMessageContaining("1년 안");
-        assertThat(ScheduleSpec.of("ONCE", null, null, "07:00", "2027-01-03").firstRun(now)).isEqualTo(LocalDateTime.of(2027, 1, 3, 7, 0));
+        assertThatThrownBy(() -> ScheduleSpec.of("ONCE", null, null, "19:55", "2026-12-23", null).firstRun(now)).hasMessageContaining("지났습니다");
+        assertThatThrownBy(() -> ScheduleSpec.of("ONCE", null, null, "07:00", "2028-01-03", null).firstRun(now)).hasMessageContaining("1년 안");
+        assertThat(ScheduleSpec.of("ONCE", null, null, "07:00", "2027-01-03", null).firstRun(now)).isEqualTo(LocalDateTime.of(2027, 1, 3, 7, 0));
         for (String d : new String[]{null, "", "내일", "2026-02-30"}) {
-            assertThatThrownBy(() -> ScheduleSpec.of("ONCE", null, null, "07:00", d)).as(String.valueOf(d)).hasMessageContaining("yyyy-MM-dd");
+            assertThatThrownBy(() -> ScheduleSpec.of("ONCE", null, null, "07:00", d, null)).as(String.valueOf(d)).hasMessageContaining("yyyy-MM-dd");
         }
     }
 }

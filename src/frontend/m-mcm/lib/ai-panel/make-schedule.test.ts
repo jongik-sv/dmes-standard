@@ -1,12 +1,12 @@
 /** @vitest-environment happy-dom */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ listReports: vi.fn(), previewJob: vi.fn(), saveJob: vi.fn() }));
+const api = vi.hoisted(() => ({ draftDoc: vi.fn(), listReports: vi.fn(), previewJob: vi.fn(), saveJob: vi.fn() }));
 vi.mock("@/page-components/cmq/aiAgentJob/api", () => api);
 
 import { JOBS_CHANGED_EVENT } from "@/page-components/cmq/aiAgentJob/model";
 import type { ReportOption } from "@/page-components/cmq/aiAgentJob/types";
-import { makeSchedule, matchReceivers, nameDiffers, matchReports, readSchedule } from "./make-schedule";
+import { makeSchedule, matchReceivers, nameDiffers, matchReports, readSchedule, requestText } from "./make-schedule";
 
 const users = [
   { userId: "U1", userNm: "김하나", deptCd: "D1" },
@@ -18,6 +18,8 @@ const RUN = report("jobRunDaily", "[견본] 예약 작업 실행 보고서");
 const PRD = report("prodDaily", "생산일보 보고서");
 
 const DSP = report("dispatchSample", "[견본] 배차정보 조회 보고서");
+const DOC = report("AI_DOC", "AI가 구성하는 보고서", { ownerOnly: true, users: [] });
+const DRAFT = { title: "기존 컬럼 진행현황", prompt: "- 목적: 진행", planJson: "{}", outline: ["요약: 핵심 수치", "시스템별: 막대 차트"], tables: ["기존 컬럼"], fixedDates: [] as string[] };
 /** 2026-12-23(수) 19:50. */
 const NOW = new Date(2026, 11, 23, 19, 50);
 
@@ -62,11 +64,13 @@ describe("make_schedule 인자 읽기", () => {
     expect(of({ date: "2027-01-04" }).form.runDate).toBe("2027-01-04");
     expect(of({ date: "다음 주" }).missing).toEqual(["실행 날짜: 예) 2026-12-24, 오늘, 내일, 모레"]);
     expect(of({ repeat: "매일", date: "내일" }).form).toMatchObject({ repeatTp: "DAILY", runDate: "" });
-    expect(of({ repeat: "매시간" }).missing).toEqual(["반복: 한 번, 매일, 평일(월~금), 매주, 매월"]);
+    expect(of({ repeat: "직접 설정", cron: "0 9,14 * * 1-5", time: "" })).toMatchObject({ form: { repeatTp: "CRON", cronExpr: "0 9,14 * * 1-5" }, missing: [] });
+    expect(of({ repeat: "직접 설정" }).missing).toEqual(["실행 주기: 예) 평일 9시와 14시"]);
+    expect(of({ repeat: "매시간" }).missing).toEqual(["반복: 한 번, 매일, 평일, 매주, 매월"]);
   });
 
-  it("없는 양식·빠진 시각은 고를 수 있는 값과 함께 모두 되묻는다", () => {
-    const r = readSchedule({ report: "출하 보고서" }, [RUN, PRD]);
+  it("AI 가 구성하는 보고서를 쓸 수 없으면, 없는 양식·빠진 시각은 고를 수 있는 값과 함께 모두 되묻는다", () => {
+    const r = readSchedule({ report: "출하 보고서", repeat: "매일" }, [RUN, PRD]);
     expect(r.report).toBeNull();
     expect(r.missing).toHaveLength(2);
     expect(r.missing[0]).toContain("「출하 보고서」 양식은 없습니다");
@@ -164,7 +168,7 @@ describe("make_schedule 등록", () => {
 
   it("빠진 값이 있으면 서버에 묻지도 카드를 띄우지도 않고 되묻게 한다", async () => {
     const { confirm, deps } = setup();
-    const r = await makeSchedule({ report: "생산일보" }, deps);
+    const r = await makeSchedule({ report: "생산일보", repeat: "매일" }, deps);
     expect(r.content).toContain("되묻고");
     expect(r.content).not.toContain("반복");
     expect(r.content).toContain("실행 시각");
@@ -202,5 +206,79 @@ describe("make_schedule 등록", () => {
     expect(confirm.mock.calls[0][0]).toContain("- 이름: 공장장 아침 메모");
     expect(confirm.mock.calls[0][0]).toContain("예약 이름과 양식 이름이 다릅니다");
     expect(api.saveJob.mock.calls[0][0]).toMatchObject({ jobNm: "공장장 아침 메모" });
+  });
+});
+
+describe("AI 가 구성하는 보고서", () => {
+  const SAID = "기존 컬럼 관리의 진행현황을 조사할 자료를 만들기 위해 5분 뒤 실행하도록 예약 작업을 만들어줘.";
+  const at = (h: number, m: number, sec = 0) => vi.setSystemTime(new Date(2026, 11, 23, h, m, sec));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    at(22, 0, 20);
+    api.listReports.mockResolvedValue([DOC, RUN, DSP]);
+    api.draftDoc.mockResolvedValue(DRAFT);
+    api.previewJob.mockResolvedValue({ scheduleDesc: "한 번 2026-12-23(수) 22:06", nextRuns: ["2026-12-23T22:06:00"], enabled: true });
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  it("맞는 양식이 없어도 되묻지 않는다 — 구성을 만들어 카드 한 번으로 등록하고, 사용자가 쓴 말과 프롬프트를 남긴다", async () => {
+    const { confirm, deps } = setup();
+    const onDraft = vi.fn();
+    const r = await makeSchedule({ report: "기존 컬럼 관리 진행현황", afterMinutes: 5 }, { ...deps, question: SAID, pageId: "mdm:x", onDraft });
+    expect(onDraft).toHaveBeenCalledTimes(1);
+    expect(api.draftDoc).toHaveBeenCalledWith(expect.objectContaining({ repeatTp: "ONCE", keepForm: false, doc: expect.objectContaining({ request: expect.stringContaining(SAID) }) }), { pageId: "mdm:x", signal: expect.anything() });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    const card = confirm.mock.calls[0][0];
+    for (const line of ["- 보고서: 기존 컬럼 진행현황", "- 파일: 엑셀, PPT", "- 1쪽 요약: 핵심 수치", "- 사용 자료: 기존 컬럼", "- 받는 사람: 본인"]) expect(card).toContain(line);
+    expect(api.saveJob.mock.calls[0][0]).toMatchObject({ rptId: "AI_DOC", repeatTp: "ONCE", runDate: "2026-12-23", time: "22:06", doc: { prompt: "- 목적: 진행", planJson: "{}" } });
+    expect(r.error).toBe(false);
+    expect(r.content).toContain("[PPT 저장]");
+  });
+
+  it("이름이 맞는 고정 양식이 하나면 그 양식으로 등록한다", async () => {
+    const { deps } = setup();
+    await makeSchedule({ report: "배차정보 조회", time: "23:55" }, deps);
+    expect(api.draftDoc).not.toHaveBeenCalled();
+    expect(api.saveJob.mock.calls[0][0]).toMatchObject({ rptId: "dispatchSample", time: "23:55" });
+  });
+
+  it("때를 말하지 않으면 다음 분, 자정을 넘기면 다음 날이다. 되풀이하면 시각을 되묻는다", () => {
+    const of = (input: Record<string, unknown>, now: Date) => readSchedule(input, [DOC, RUN], now);
+    expect(of({ report: "x" }, new Date(2026, 11, 23, 22, 0, 20)).form).toMatchObject({ rptId: "AI_DOC", runDate: "2026-12-23", time: "22:02" });
+    expect(of({ report: "x", afterMinutes: "5분" }, new Date(2026, 11, 31, 23, 58)).form).toMatchObject({ runDate: "2027-01-01", time: "00:03" });
+    expect(of({ report: "x", time: "19:55" }, new Date(2026, 11, 23, 19, 50))).toMatchObject({ relative: false, missing: [], form: { time: "19:55", runDate: "2026-12-23" } });
+    expect(of({ report: "x", repeat: "매일" }, new Date()).missing).toEqual(["실행 시각: 예) 07:00"]);
+  });
+
+  it("구성하거나 카드를 보는 사이 시각이 지나면 「몇 분 뒤」 는 다음 분으로 옮긴다", async () => {
+    const { confirm, deps } = setup();
+    confirm.mockImplementation(async () => {
+      at(22, 9);
+      return true;
+    });
+    const r = await makeSchedule({ report: "진행현황", afterMinutes: 5 }, deps);
+    expect(api.saveJob.mock.calls[0][0]).toMatchObject({ time: "22:10" });
+    expect(r.content).toContain("22:10");
+  });
+
+  it("[아니요]·멈춤·구성 실패면 저장하지 않고 까닭을 알린다. 같이 받을 사람은 되묻지 않고 카드에 적는다", async () => {
+    const no = setup(false);
+    await makeSchedule({ report: "진행현황", receivers: ["김하나"] }, no.deps);
+    expect(no.confirm.mock.calls[0][0]).toContain("담당자만 받습니다");
+    const stop = setup();
+    api.draftDoc.mockImplementationOnce(async () => {
+      stop.ctl.abort();
+      throw new Error("aborted");
+    });
+    expect((await makeSchedule({ report: "진행현황" }, stop.deps)).content).toContain("멈췄습니다");
+    api.draftDoc.mockRejectedValueOnce(new Error("요청에 맞는 자료를 찾지 못했습니다"));
+    expect(await makeSchedule({ report: "진행현황" }, setup().deps)).toMatchObject({ error: true, content: expect.stringContaining("자료를 찾지 못했습니다") });
+    expect(api.saveJob).not.toHaveBeenCalled();
+  });
+
+  it("요청에는 사용자가 쓴 말을 그대로 두고, 앞 대화에서 모은 내용을 더한다", () => {
+    expect(requestText({ report: "진행현황", request: "시스템별 비교" }, "진행현황 보고서 만들어줘")).toBe("진행현황 보고서 만들어줘\n시스템별 비교");
+    expect(requestText({}, "가".repeat(900))).toHaveLength(500);
   });
 });
