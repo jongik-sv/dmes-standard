@@ -38,6 +38,7 @@ import {
   inferProgressText,
   initialDraft,
   isAbbrGroup,
+  keywordNotice,
   isStrongKure,
   mergeChecks,
   modelOptions,
@@ -606,5 +607,42 @@ describe("직접 맞추기", () => {
       started: false,
     });
     expect(inferStartMessage({ queued: 1, skipped: 2, cleared: ["가", "나", "다", "라", "마", "바"] }).message).toContain("「마」 외 1건.");
+  });
+});
+
+describe("keywordNotice — 찾은 낱말을 새로 등록해야 하는가", () => {
+  const term = { termId: 8516, termName: "시험", abbr: "TST", sameBy: "NAME", systems: ["MES 1차"] };
+
+  it("이미 등록된 용어 — 목록이 비어도 등록하지 않아도 된다고 알리고 용어를 연다", () => {
+    const n = keywordNotice({ word: "시험", verdict: "TERM", terms: [term] }, false, 0)!;
+    expect(n.head).toBe("이미 등록된 용어입니다. 새로 등록하지 않아도 됩니다.");
+    expect(n.body).toBe("「시험 (TST)」 사용 시스템: MES 1차.");
+    expect([n.tone, n.canAdd, n.term?.termId]).toEqual(["success", false, 8516]);
+    expect(n.empty).toContain("이미 등록된 용어라");
+    // 별칭으로 찾음
+    expect(keywordNotice({ word: "테스트", verdict: "TERM", terms: [{ ...term, sameBy: "ALIAS" }] }, true, 3)!.body).toBe("「테스트」 은(는) 용어 「시험 (TST)」 의 별칭입니다. 사용 시스템: MES 1차.");
+  });
+
+  it("등록된 용어로 만들 수 있는 말 — 구성과 [용어 대상에 넣기]", () => {
+    const n = keywordNotice({ word: "시험수량", verdict: "COVERED", parts: [{ part: "시험", kind: "TERM", termName: "시험", engAbbr: "TST" }, { part: "수량", kind: "TERM", termName: "수량", engAbbr: "QTY" }] }, false, 0)!;
+    expect(n.body).toContain("「시험수량」 = 시험 (TST) + 수량 (QTY).");
+    expect([n.tone, n.canAdd]).toEqual(["success", true]);
+  });
+
+  it("용어 대상에 있는 말 — 목록에 보이면 안내 없음, 다른 상태에 있으면 그 상태", () => {
+    const info = { word: "편차", verdict: "CAND" as const, candId: 1, candStat: "INFERRED" };
+    expect(keywordNotice(info, true, 1)).toBeNull();
+    expect(keywordNotice(info, false, 1)!.body).toContain("「유추됨」");
+  });
+
+  it("어디에도 없는 말 — 등록하라고 알린다. 비슷한 대상이 보이면 안내하지 않되 탭 ① 에서 넘어온 낱말은 알린다", () => {
+    const info = { word: "시험곡률", verdict: "NEW" as const, parts: [{ part: "시험", kind: "TERM" as const, termName: "시험", engAbbr: "TST" }, { part: "곡률", kind: "NEW" as const }] };
+    const n = keywordNotice(info, false, 0)!;
+    expect([n.tone, n.canAdd]).toEqual(["warning", true]);
+    expect(n.body).toContain("사전에 있는 조각: 시험 (TST) · 없는 조각: 「곡률」.");
+    expect(keywordNotice(info, true, 4)).toBeNull();
+    expect(keywordNotice(info, true, 4, true)?.canAdd).toBe(true);
+    expect(keywordNotice(info, false, 4)!.head).toBe("이 상태에는 없습니다.");
+    expect(keywordNotice(null, false, 0)).toBeNull();
   });
 });

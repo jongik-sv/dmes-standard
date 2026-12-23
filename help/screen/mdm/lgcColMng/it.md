@@ -433,6 +433,7 @@ flowchart TD
 ### 낱말 찾기
 
 - `candSearch {keyword}`(`LgcTermCandStore.where`, 2026-12-22): `WORD`, `AI_JSON`·`FIX_JSON` 의 `termName`·`engAbbr`·`engName`, `OLD_ABBR` 를 대문자 LIKE.
+- 등록 판정(`candSearch.keywordInfo`, `LgcTermCandService.keywordInfo`, 2026-12-22): 찾은 낱말을 새로 등록해야 하는지 함께 반환합니다. `TERM`(`LgcTermCandStore.sameTerms`: 용어명·약어·별칭·동의어가 같음) → `CAND`(`findByWord`) → `COVERED`(사전 최장 일치로 모두 잘림) → `NEW` 순서입니다. 검색어가 없으면 null 입니다.
 - 찾기 글이 `[A-Z0-9]{1,30}`(대소문자 무시)이면 목록 「옛 약어」 계산 값도 찾습니다. `store.hintCands` 가 걸린 기존 컬럼명에 그 조각이 있는 대상을 모으고, `LgcTermCandService.hintMatched` 가 옛 약어 첫째를 계산해 그 조각이 든 대상만 남깁니다. 조각 전체가 같아야 합니다(`WH` 는 `WHS` 에 안 맞음). 사람 옛 약어가 있으면 그 값만 비교합니다.
 
 ### KURE 같은 말·구분·링크
