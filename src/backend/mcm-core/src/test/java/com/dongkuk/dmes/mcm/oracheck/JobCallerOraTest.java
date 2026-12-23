@@ -13,9 +13,11 @@ import com.dongkuk.dmes.cactus.job.JobRunRequest;
 import com.dongkuk.dmes.mcm.job.JobModule;
 import com.dongkuk.dmes.mcm.job.agent.AcceptResult;
 import com.dongkuk.dmes.mcm.job.agent.JobRunAcceptor;
+import com.dongkuk.dmes.mcm.job.agent.JobServiceLookup;
 import com.dongkuk.dmes.mcm.job.agent.LocalJobRunGateway;
 import com.dongkuk.dmes.mcm.job.server.JobCaller;
 import com.dongkuk.dmes.mcm.job.server.JobRunStore;
+import com.dongkuk.dmes.mcm.job.server.JobServiceProbe;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +78,7 @@ class JobCallerOraTest {
             }
         });
         server.start();
-        local = new LocalJobRunGateway(mock(JobRunAcceptor.class));
+        local = new LocalJobRunGateway(mock(JobRunAcceptor.class), mock(JobServiceLookup.class));
         caller = newCaller(Map.of("MDM", "http://127.0.0.1:" + server.getAddress().getPort()), 2, 10, Duration.ofSeconds(5));
         appender = new ListAppender<>();
         appender.start();
@@ -216,7 +218,7 @@ class JobCallerOraTest {
     void mcmCallsLocalWithoutHttp() throws Exception {
         JobRunAcceptor acceptor = mock(JobRunAcceptor.class);
         when(acceptor.accept(any())).thenReturn(new AcceptResult(202, Map.of("accepted", true, "serverNm", "local-srv")));
-        local = new LocalJobRunGateway(acceptor);
+        local = new LocalJobRunGateway(acceptor, mock(JobServiceLookup.class));
         caller.close();
         caller = newCaller(Map.of("MCM", "http://127.0.0.1:1"), 2, 10, Duration.ofSeconds(5));
         caller.submit(insertAndRequest("loc", "MCM"));
@@ -244,5 +246,33 @@ class JobCallerOraTest {
             assertThat(e.getMDCPropertyMap()).containsEntry("serviceId", "jobDispatch").containsEntry("runId", "logrun");
             assertThat(e.getFormattedMessage()).doesNotContain("127.0.0.1").doesNotContain("test-key");
         });
+    }
+
+    @Test
+    @DisplayName("서비스 확인 — 200 이면 있음·없음, 꺼진 모듈·주소 없음·확인 기능이 없는 모듈(404)이면 모름. MCM 은 HTTP 없이 묻는다")
+    void probesService() throws Exception {
+        Map<String, Object[]> answers = Map.of("mdmDailyClose", new Object[] {200, "{\"found\":true,\"actions\":[\"run\"]}"},
+                "noSuch", new Object[] {200, "{\"found\":false,\"actions\":[]}"}, "old", new Object[] {404, "{}"});
+        server.createContext("/internal/job/service", ex -> {
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            Object[] a = answers.get(body.replaceAll("(?s).*\"serviceId\":\"([^\"]+)\".*", "$1"));
+            byte[] out = ((String) a[1]).getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders((int) a[0], out.length);
+            ex.getResponseBody().write(out);
+            ex.close();
+        });
+        assertThat(caller.probe("MDM", "mdmDailyClose")).isEqualTo(new JobServiceProbe.Found(JobServiceProbe.State.FOUND, List.of("run")));
+        assertThat(caller.probe("MDM", "noSuch").state()).isEqualTo(JobServiceProbe.State.NOT_FOUND);
+        assertThat(caller.probe("MDM", "old").state()).isEqualTo(JobServiceProbe.State.UNKNOWN);
+        assertThat(caller.probe("MLS", "x").state()).isEqualTo(JobServiceProbe.State.UNKNOWN);   // 주소 설정 없음
+
+        JobServiceLookup lookup = mock(JobServiceLookup.class);
+        when(lookup.find(any())).thenReturn(new AcceptResult(200, Map.of("found", true, "actions", List.of("search"))));
+        local = new LocalJobRunGateway(mock(JobRunAcceptor.class), lookup);
+        caller.close();
+        caller = newCaller(Map.of("MDM", "http://127.0.0.1:1"), 1, 1, Duration.ofSeconds(5));
+        assertThat(caller.probe("MCM", "jobSchedMng").actions()).containsExactly("search");
+        assertThat(caller.probe("MDM", "x").state()).isEqualTo(JobServiceProbe.State.UNKNOWN);   // 연결 거부
     }
 }

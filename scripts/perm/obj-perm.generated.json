@@ -1,4 +1,21 @@
 {
+  "aiAgentJob": {
+    "btn": [
+      "delete",
+      "get",
+      "preview",
+      "reports",
+      "result",
+      "resultList",
+      "runNow",
+      "save",
+      "search",
+      "searchAll",
+      "setUse",
+      "stopAll"
+    ],
+    "popup": []
+  },
   "aiPanel": {
     "btn": [
       "feedback",

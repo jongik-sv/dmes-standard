@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.dongkuk.dmes.mcm.ai.agent.report.DispatchSampleReport;
+import com.dongkuk.dmes.mcm.ai.agent.report.Fact;
+import com.dongkuk.dmes.mcm.ai.agent.report.ReportRows;
 import com.dongkuk.dmes.mcm.dept.DeptLookup;
 import com.dongkuk.dmes.mcm.dept.Depts;
 import com.dongkuk.dmes.mcm.userq.dto.UserQueryMngRequest;
@@ -21,12 +24,16 @@ import com.dongkuk.dmes.mcm.common.code.FakeMasterCodeLookup;
 import com.dongkuk.dmes.mcm.widget.query.QueryCodeLookup;
 import com.dongkuk.dmes.mcm.widget.query.WidgetQueryDataSource;
 import com.dongkuk.dmes.mcm.widget.query.WidgetQueryExecutor;
+import com.dongkuk.dmes.mcm.widget.query.WidgetQueryResult;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +46,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 견본 정의 8개(Flyway V15, 스펙 2026-10-10-custom-report-v2-design §6) — 각각 저장 검사(SqlGuard·입력·출력 정의·queryId 형식)를 지나고
+ * 견본 정의 9개(Flyway V15·V63, 스펙 2026-10-10-custom-report-v2-design §6) — 각각 저장 검사(SqlGuard·입력·출력 정의·queryId 형식)를 지나고
  * 기본값으로 실행되며, SQL 본문을 고르는 견본이 없다. 시험 공용 PDB 는 행만 지우므로 V15 문장을 읽어 직접 다시 넣는다.
  */
 @SpringJUnitConfig(UserQueryOraConfig.class)
@@ -47,7 +54,7 @@ class UserQuerySamplesOraTest {
 
     private static final WidgetUserContext ADMIN = new WidgetUserContext("admin", "관리자", "IT", "IT", List.of("IT"));
     private static final List<String> IDS = List.of("SAMPLE_USER_FIND", "SAMPLE_JOB_RUN_HIST", "SAMPLE_WIDGET_BY_CTG",
-            "SAMPLE_SCREEN_USAGE", "SAMPLE_MENU_ACTIVE", "SAMPLE_USRQ_LIST", "SAMPLE_ROW_LIMIT", "SAMPLE_MY_INFO");
+            "SAMPLE_SCREEN_USAGE", "SAMPLE_MENU_ACTIVE", "SAMPLE_USRQ_LIST", "SAMPLE_ROW_LIMIT", "SAMPLE_MY_INFO", "SAMPLE_DISPATCH_INQ");
 
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
@@ -102,6 +109,9 @@ class UserQuerySamplesOraTest {
             for (String statement : statementsOf("V48__drop_dept_info.sql")) {
                 if (statement.stripLeading().startsWith("UPDATE TB_MCM_USRQ_DEF")) jdbc.execute(statement);
             }
+            for (String statement : statementsOf("V63__sample_dispatch_report.sql")) {
+                if (statement.stripLeading().startsWith("insert into TB_MCM_USRQ_DEF")) jdbc.execute(statement);
+            }
         }
     }
 
@@ -118,7 +128,7 @@ class UserQuerySamplesOraTest {
     }
 
     @Test
-    @DisplayName("견본 8개가 들어가고 이름·분류·모듈 규칙을 지키며 SQL 본문을 응답에 싣지 않는다")
+    @DisplayName("견본 9개가 들어가고 이름·분류·모듈 규칙을 지키며 SQL 본문을 응답에 싣지 않는다")
     void sampleRows() {
         List<UserQueryDef> defs = defRepository.findAll();
         assertThat(defs).extracting(UserQueryDef::getQueryId).containsExactlyInAnyOrderElementsOf(IDS);
@@ -180,5 +190,26 @@ class UserQuerySamplesOraTest {
         hist.setQueryId("SAMPLE_JOB_RUN_HIST");
         hist.setParamsJson("{\"fromDt\":\"2026-10-01\",\"toDt\":\"2026-10-31\",\"status\":[\"OK\",\"FAIL\"]}");
         assertThat(user.run(hist)).containsKey("rows");
+    }
+
+    @Test
+    @DisplayName("[견본] 배차정보 조회 — 기본 기간으로 화면 견본 82건이 모두 나오고, 보고서 집계가 화면과 같다")
+    void dispatchSample() throws Exception {
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_USRQ_ASSIGN (QUERY_ID, USER_ID) VALUES ('SAMPLE_DISPATCH_INQ', 'admin')");
+        DispatchSampleReport report = new DispatchSampleReport();
+        LocalDate day = LocalDate.of(2026, 12, 22);
+        UserQueryRequest req = new UserQueryRequest();
+        req.setQueryId(report.queryId());
+        assertThat((List<?>) user.run(req).get("rows")).hasSize(82);
+        req.setParamsJson(new ObjectMapper().writeValueAsString(report.params(day)));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) user.run(req).get("rows");
+        assertThat(rows).hasSize(82);
+        assertThat(rows.get(0)).containsEntry("ALC_CAR_NO", "20261102A0002").containsEntry("SMTL_SLP_NM", "100352(대성자원개발)");
+        Map<String, String> facts = report.facts(day, new ReportRows(Map.of(day, new WidgetQueryResult(List.of(), rows, false)))).stream()
+                .collect(Collectors.toMap(Fact::key, Fact::text));
+        assertThat(facts).containsEntry("car_cnt", "82건").containsEntry("confirm_cnt", "81건").containsEntry("done_cnt", "1건").containsEntry("vendor_cnt", "21곳")
+                .containsEntry("general_cnt", "75건").containsEntry("summary_cnt", "6건").containsEntry("out_cnt", "1건").containsEntry("sample_cnt", "3건")
+                .containsEntry("top_vendor", "100352(대성자원개발)").containsEntry("top_vendor_cnt", "31건");
     }
 }

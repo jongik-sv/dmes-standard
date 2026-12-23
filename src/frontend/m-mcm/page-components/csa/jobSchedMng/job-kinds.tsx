@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from "react";
 
-import { IconCloudDownload, IconCode, IconDatabase, IconSitemap } from "@tabler/icons-react";
+import { IconCloudDownload, IconCode, IconDatabase, IconSitemap, IconSparkles } from "@tabler/icons-react";
 
 import { KIND_LABEL, kindLabel } from "./kind-label";
 import type { JobKind } from "./types";
@@ -43,6 +43,12 @@ export const JOB_KIND_INFO: Record<JobKind, JobKindInfo> = {
     description: "SQL·HTTP JSON에서 값을 읽어 수집 값 표(TB_MCM_JOB_COLLECT_DATA)에 저장합니다. 저장하지 않고 읽기만 할 수도 있습니다.",
     icon: <IconCloudDownload size={ICON_SIZE} />,
     variableHint: "원천이 SQL 이면 :이름 바인드 변수가 되고, HTTP 원천에서는 주소의 {{이름}} 자리에 들어갑니다.",
+  },
+  AGENT: {
+    label: KIND_LABEL.AGENT,
+    description: "「AI 예약」 화면에서 등록한 보고서 작업입니다. 여기서는 조회와 중지만 할 수 있습니다. 변경·재개·삭제는 등록자가 「AI 예약」 화면에서 합니다.",
+    icon: <IconSparkles size={ICON_SIZE} />,
+    variableHint: "",
   },
 };
 

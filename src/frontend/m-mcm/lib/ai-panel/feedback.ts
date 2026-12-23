@@ -16,12 +16,12 @@ export const FEEDBACK_COMMENT_MAX = 500;
 
 export type FeedbackSource = "ASKED" | "USER";
 
-/** 이번 질문이 일을 했는가 — 화면을 열었거나(menu open) 코드를 실행했다(조회·값 넣기·단추 누르기는 모두 run_code). 도움말·메뉴 찾기만 한 답은 아니다. */
+/** 이번 질문이 일을 했는가 — 화면을 열었거나(menu open) 코드를 실행했다(조회·값 넣기·단추 누르기는 모두 run_code). AI 예약 등록도 일이다. 도움말·메뉴 찾기만 한 답은 아니다. */
 export function didWork(record: Pick<TurnRecord, "messages">): boolean {
   return record.messages.some(
     (m) =>
       m.role === "assistant" &&
-      (m.toolCalls ?? []).some((c) => c.name === "run_code" || (c.name === "menu_cli" && /^\s*menu\s+open\b/.test(String(c.input.command ?? "")))),
+      (m.toolCalls ?? []).some((c) => c.name === "run_code" || c.name === "make_schedule" || (c.name === "menu_cli" && /^\s*menu\s+open\b/.test(String(c.input.command ?? "")))),
   );
 }
 

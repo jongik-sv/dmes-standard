@@ -42,23 +42,25 @@ public class JobSchedMngService {
     private static final Set<String> MODULES = Set.of("MCM", "MDM", "MPP", "MLS", "MQC", "MPN");
     private static final Set<String> KINDS = Set.of("CODE", "BPMN", "QUERY", "COLLECT");
     /** 내장 서비스 ID — BPMN 유형으로는 등록할 수 없다(쿼리 실행·수집 유형으로 등록). */
-    private static final Set<String> BUILTIN_SERVICE_IDS = Set.of("jobCode", "jobQuery", "jobCollect");
+    private static final Set<String> BUILTIN_SERVICE_IDS = Set.of("jobCode", "jobQuery", "jobCollect", "jobAgent");
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final JobDefStore store;
     private final JobDispatchService dispatch;
     private final JobCallSink sink;
+    private final JobServiceProbe services;
     private final JobCollectSql collectSql;
     private final Duration decisionWait;
     private final SecurityIdentity identity;
 
     /** @param identity 인증된 사용자 ID 를 읽는다. null 이면 {@code admin}(시험용). */
-    public JobSchedMngService(JobDefStore store, JobDispatchService dispatch, JobCallSink sink, JobCollectSql collectSql, Duration decisionWait,
+    public JobSchedMngService(JobDefStore store, JobDispatchService dispatch, JobCallSink sink, JobServiceProbe services, JobCollectSql collectSql, Duration decisionWait,
                               SecurityIdentity identity) {
         this.store = store;
         this.dispatch = dispatch;
         this.sink = sink;
+        this.services = services;
         this.collectSql = collectSql;
         this.decisionWait = decisionWait;
         this.identity = identity;
@@ -216,6 +218,9 @@ public class JobSchedMngService {
         boolean isNew = existing == null;
         if (isNew && Boolean.FALSE.equals(req.getNewJob())) throw invalid("작업을 찾을 수 없습니다: " + jobId);
         if (!isNew && Boolean.TRUE.equals(req.getNewJob())) throw invalid("이미 있는 작업 ID 입니다: " + jobId);
+        // 요청의 유형만 보면 AI 예약을 QUERY 로 바꿔 덮어쓸 수 있다 — 저장된 유형도 본다.
+        if (JobDispatchService.KIND_AGENT.equals(upper(req.getJobKind()))) throw agentOnly();
+        if (!isNew) rejectAgent(existing);
         boolean codeOwned = !isNew && "CODE".equals(existing.get("OWNER_TP"));
 
         String moduleCd = upper(req.getModuleCd());
@@ -266,6 +271,10 @@ public class JobSchedMngService {
                 if (BUILTIN_SERVICE_IDS.contains(serviceId)) throw invalid("내장 서비스(jobCode·jobQuery·jobCollect)는 쿼리 실행·수집 유형으로 등록하세요");
                 if ("jobDispatch".equals(serviceId)) throw invalid("판정 서비스(jobDispatch)는 예약 작업으로 등록할 수 없습니다");
                 if (!ACTION.matcher(svcAction).matches()) throw invalid("Action 을 형식에 맞게 입력해 주세요");
+                // 대상이 그대로면 묻지 않는다 — 모듈이 꺼져 있어도 일정·이름은 고칠 수 있다
+                if (isNew || !moduleCd.equals(existing.get("MODULE_CD")) || !serviceId.equals(existing.get("SERVICE_ID")) || !svcAction.equals(existing.get("ACTION"))) {
+                    requireService(moduleCd, serviceId, svcAction);
+                }
                 configJson = null;
             }
             case "QUERY" -> {
@@ -312,9 +321,24 @@ public class JobSchedMngService {
         return Map.of("def", defView(requireExisting(jobId)));
     }
 
+    /** 모듈에 있는 서비스와 Action 인지. 없는 서비스를 저장하면 예약 시각마다 실패한다. */
+    private void requireService(String moduleCd, String serviceId, String action) {
+        JobServiceProbe.Found found = services.probe(moduleCd, serviceId);
+        switch (found.state()) {
+            case UNKNOWN -> throw invalid(moduleCd + " 서버가 응답하지 않아 서비스가 있는지 확인하지 못했습니다. 서버를 켠 뒤 다시 저장하세요");
+            case NOT_FOUND -> throw invalid(moduleCd + " 모듈에 없는 서비스입니다: " + serviceId + ". 화면만 있고 서비스가 없는 기능은 예약할 수 없습니다");
+            case FOUND -> {
+                if (!found.actions().isEmpty() && !found.actions().contains(action)) {
+                    throw invalid("서비스 " + serviceId + " 에 없는 Action 입니다: " + action + " (있는 Action: " + String.join(", ", found.actions()) + ")");
+                }
+            }
+        }
+    }
+
     public Map<String, Object> setUse(JobSchedMngRequest req) {
         Map<String, Object> def = requireExisting(req.getJobId());
         String useYn = "N".equals(req.getUseYn()) ? "N" : "Y";
+        if ("Y".equals(useYn)) rejectAgent(def);   // 중지는 받고, 다시 켜기는 등록자의 권한을 확인하는 AI 예약 화면에서만 한다
         LocalDateTime next = null;
         if ("Y".equals(useYn) && "N".equals(def.get("USE_YN"))) {
             next = CronSpec.parse((String) def.get("CRON_EXPR")).next(store.dbNow());   // 사용으로 되돌릴 때 지금 기준으로 다시 계산
@@ -325,6 +349,7 @@ public class JobSchedMngService {
 
     public Map<String, Object> delete(JobSchedMngRequest req) {
         Map<String, Object> def = requireExisting(req.getJobId());
+        rejectAgent(def);
         if (!"USER".equals(def.get("OWNER_TP"))) throw invalid("코드 작업은 삭제할 수 없습니다 — 사용 안 함으로 바꾸세요");
         if (store.hasLiveRun(req.getJobId())) throw invalid("실행 중인 작업은 삭제할 수 없습니다");
         store.delete(req.getJobId());
@@ -338,7 +363,7 @@ public class JobSchedMngService {
     }
 
     public Map<String, Object> runNow(JobSchedMngRequest req, String userId) {
-        requireExisting(req.getJobId());
+        rejectAgent(requireExisting(req.getJobId()));
         Map<String, String> overrides = readOverrides(req.getVarOverridesJson());
         JobDispatchService.ManualClaim claim = dispatch.claimManual(req.getJobId(), userId, overrides);
         Map<String, Object> out = new LinkedHashMap<>();
@@ -377,6 +402,15 @@ public class JobSchedMngService {
         List<String> oldKeys = old.stream().map(v -> v.name() + ":" + v.type()).toList();
         List<String> newKeys = vars.stream().map(v -> v.name() + ":" + v.type()).toList();
         if (!oldKeys.equals(newKeys)) throw invalid("코드 작업의 변수는 값만 바꿀 수 있습니다(이름·형식은 코드가 정합니다)");
+    }
+
+    /** AI 예약은 등록자의 권한으로 실행된다. 이 화면에서 만들거나 바꾸면 남의 권한을 빌려 쓰게 되므로 조회와 사용 중지만 받는다. */
+    private static void rejectAgent(Map<String, Object> def) {
+        if (JobDispatchService.KIND_AGENT.equals(def.get("JOB_KIND"))) throw agentOnly();
+    }
+
+    private static BusinessException agentOnly() {
+        return invalid("AI 예약은 「AI 예약」 화면에서 등록·변경·실행하세요. 이 화면에서는 조회와 사용 중지만 할 수 있습니다");
     }
 
     private Map<String, Object> requireExisting(String jobId) {

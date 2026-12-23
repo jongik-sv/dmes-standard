@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" id="d" targetNamespace="t">
+  <bpmn:process id="catalogPlain" isExecutable="true">
+    <bpmn:startEvent id="start" />
+    <bpmn:exclusiveGateway id="gw">
+      <bpmn:extensionElements><camunda:properties><camunda:property name="input" value="status" /></camunda:properties></bpmn:extensionElements>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="f0" name="시작" sourceRef="start" targetRef="gw" />
+    <bpmn:sequenceFlow id="f1" name="search" sourceRef="gw" targetRef="e1" />
+    <bpmn:sequenceFlow id="f2" name="save" sourceRef="gw" targetRef="e1" />
+    <bpmn:endEvent id="e1" />
+  </bpmn:process>
+</bpmn:definitions>

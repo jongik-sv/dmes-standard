@@ -17,6 +17,7 @@ import com.dongkuk.oasis.provider.ServiceProvider;
 import com.dongkuk.oasis.provider.SimpleServiceProvider;
 import com.dongkuk.oasis.service.ServiceStarter;
 import com.dongkuk.oasis.transaction.SpringTransactionHandler;
+import com.dongkuk.oasis.loader.ClassPathFileServiceLoader;
 import com.dongkuk.oasis.unmarshal.camunda.CamundaBpmnServiceUnmarshaller;
 import org.apache.ibatis.session.SqlSession;
 import org.slf4j.Logger;
@@ -150,6 +151,15 @@ public class OasisAutoConfiguration {
         factory.setServiceDocumentDirectory(path);
         factory.setFileDescriptionDelimiter(FILE_DESCRIPTION_DELIMITER);
         return factory.generateServiceStarter();
+    }
+
+    /** 이 앱의 OASIS 서비스와 동작 이름 조회 — {@link #serviceStarter} 와 같은 위치를 읽는다. */
+    @Bean
+    @ConditionalOnMissingBean
+    public OasisServiceCatalog oasisServiceCatalog(OasisProperties props) {
+        String url = trimToNull(props.getServiceLoaderUrl());
+        return new OasisServiceCatalog(url != null ? new HttpServiceDocumentLoader(url, 10)
+                : new ClassPathFileServiceLoader(props.getServicePath(), "bpmn", FILE_DESCRIPTION_DELIMITER));
     }
 
     /** CactusRequest → OASIS 입력 변환기 빈 생성 */

@@ -223,7 +223,15 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         }
         String stop = choice.hasNonNull("finish_reason") ? choice.get("finish_reason").asText() : null;
         // 원본 message 는 되돌리지 않는다(assistantMessage 참고).
-        return new LlmReply(text, calls, stop, null);
+        return new LlmReply(text, calls, stop, null, usage(root.path("usage")));
+    }
+
+    /** 응답의 {@code usage} — 주지 않는 서버도 있다(null). */
+    private static LlmUsage usage(JsonNode u) {
+        if (!u.isObject()) return null;
+        Long in = u.path("prompt_tokens").isNumber() ? u.get("prompt_tokens").longValue() : null;
+        Long out = u.path("completion_tokens").isNumber() ? u.get("completion_tokens").longValue() : null;
+        return in == null && out == null ? null : new LlmUsage(in, out);
     }
 
     /** arguments 는 JSON 문자열이거나(표준) 객체다(일부 호환 서버). 없으면 빈 입력, 그 밖이거나 깨졌으면 원문을 남긴다. */

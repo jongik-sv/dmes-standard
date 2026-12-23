@@ -1,8 +1,12 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4a2cebe2cebe524df25fea4a6c312276a9909d499f2b9834a2b3917a05ace31e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c30c4432e74b2ebce68dcf35572a7855b5e9db39233fa5cf2e3978c9e6f1b769 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
 
+- [AI 예약 — IT 담당자 안내](screen/mcm/aiAgentJob/it.md)
+  AI 예약의 실행 흐름, 권한 판정, 설정, 장애 대응과 소스 위치를 설명합니다
+  찾는 말: ONCE, 한 번만 실행, dispatchSample, AI_AGENT_ENABLED, aiAgentJob, AgentWorker, DONE_NOAI, BLOCKED, STOP_YN, make_schedule
+- [AI 예약 — 소스·서비스·권한](screen/mcm/aiAgentJob/it.gen.md)
 - [메뉴 관리 처리 흐름·저장 규칙](screen/mcm/commMenuMng/it.md)
   메뉴·메뉴 폴더 저장 규칙, 메뉴 ID 자동 부여, 장애 대응을 설명합니다
   찾는 말: 메뉴 저장 규칙, 메뉴 ID 자동 부여, 메뉴 순서, MENU_SEQ, 메뉴 폴더 삭제, 같은 폴더에 이 화면이 이미 있습니다, 모듈 폴더, FORM_URL 고정, MenuChangedEvent, MenuCatalog, 사이드바에 메뉴 안 보임

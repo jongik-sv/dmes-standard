@@ -147,8 +147,11 @@ public ScheduledJob mdmTermCleanup(TermCleaner cleaner) {
 - 서비스 ID 는 그 BPMN 서비스를 화면에서 호출할 때 사용하는 ID 와 같습니다(예: `jobSchedMng` 서비스는 `/api/mcm/oasis/jobSchedMng/{action}` 으로 호출합니다).
 - 진입점이 서비스에 전달하는 입력은 `action` 과 변수 표의 변수 확정값입니다. 변수 이름이 서비스의 입력 파라미터 이름입니다.
 - 서비스가 출력 `jobItemCnt` 에 숫자를 넣으면 그 값이 실행 이력의 건수가 됩니다. 내장 서비스를 호출했다면 내장 서비스가 누적한 건수를 우선합니다.
-- 서비스 ID 와 Action 은 저장할 때 형식만 검사합니다. 없는 서비스도 저장은 되지만, 실행 시 실패로 기록됩니다.
-- 서비스 ID 로 `jobCode`, `jobQuery`, `jobCollect`(내장), `jobDispatch`(판정)는 서비스 실행 유형으로 등록할 수 없습니다.
+- 서비스 실행(BPMN) 작업을 새로 저장하거나 모듈·서비스 ID·Action 을 바꾸면, MCM 이 그 모듈의 `POST /internal/job/service` 로 서비스가 있는지 확인합니다(`JobSchedMngService.requireService` → `JobCaller.probe` → `JobServiceLookup.find`). MCM 자신의 서비스는 HTTP 없이 확인합니다.
+  - 없는 서비스와 없는 Action 은 거절합니다. BPMN 에서 Action 목록을 알 수 없으면(게이트웨이 분기 이름이 없으면) 서비스만 확인합니다.
+  - 모듈이 응답하지 않거나, 이 확인 기능이 없는 이전 버전이면(404) `서비스가 있는지 확인하지 못했습니다` 로 거절합니다.
+  - 일정·변수만 바꾸는 저장은 확인하지 않습니다. 모듈이 꺼져 있어도 일정을 바꿀 수 있습니다.
+- 서비스 ID 로 `jobCode`, `jobQuery`, `jobCollect`, `jobAgent`(내장), `jobDispatch`(판정)는 서비스 실행 유형으로 등록할 수 없습니다.
 - BPMN 서비스는 자체 트랜잭션에서 실행되고, 정상 종료하면 커밋됩니다.
 
 ## 내장 서비스를 서브서비스로 엮기

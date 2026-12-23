@@ -1,8 +1,11 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=deb6d34a968eef9fa6f18ab988cfe3fa8ecf6c7e01d3d90df752466444c63d5f -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=c1d1b5707329d6af4a220f41cddc040b3750502c0fc8f1fc5254c75e336fa8cb -->
 # 사용자 도움말 목록
 
 ## 공통관리
 
+- [AI 예약](screen/mcm/aiAgentJob/user.md)
+  정해진 시각에 보고서와 엑셀 자료를 만들도록 예약하고 결과를 확인합니다
+  찾는 말: 자동 보고서, 한 번만 예약, 오늘 저녁에 실행, 배차정보 보고서, HTML 저장, 매일 아침 보고서, 정기 보고서, 생산일보 자동, 보고서 예약, 엑셀 자동, AI 비서, 에이전트, 받은 결과, 예약 실행
 - [메뉴 관리](screen/mcm/commMenuMng/user.md)
   메뉴 폴더와 순서, 표시 여부를 관리합니다
   찾는 말: 메뉴 순서 바꾸기, 메뉴 가나다순 정렬, 메뉴 폴더, 화면을 메뉴에 넣기, 메뉴 숨기기, 메뉴 트리, 메뉴에 없는 화면, 메뉴 추가, 메뉴 옮기기, 메뉴 이름 바꾸기, 메뉴 지우기, 폴더 만들기, 폴더 이름 바꾸기, 사이드바 메뉴, 모바일 메뉴, 메뉴 셋, 새 화면 메뉴 등록
