@@ -1,0 +1,449 @@
+{
+ "id": "phone",
+ "title": "공구 대여",
+ "start": "home",
+ "data": {
+  "toolId": "",
+  "toolName": "",
+  "qty": 1,
+  "until": "",
+  "memo": "",
+  "tools": [
+   {
+    "id": "T1",
+    "name": "토크렌치",
+    "place": "공구실 A",
+    "state": "대여 가능"
+   },
+   {
+    "id": "T2",
+    "name": "전동드릴",
+    "place": "공구실 A",
+    "state": "대여 가능"
+   },
+   {
+    "id": "T3",
+    "name": "레이저 수평기",
+    "place": "공구실 B",
+    "state": "1대 남음"
+   }
+  ],
+  "mine": [
+   {
+    "name": "절연 장갑",
+    "until": "오늘 18:00까지",
+    "state": "반납 예정"
+   }
+  ]
+ },
+ "tabs": [
+  {
+   "page": "home",
+   "label": "대여",
+   "icon": "tool"
+  },
+  {
+   "page": "mine",
+   "label": "내 대여",
+   "icon": "list"
+  }
+ ],
+ "pages": [
+  {
+   "id": "home",
+   "title": "공구 대여",
+   "kind": "page",
+   "components": [
+    {
+     "id": "root",
+     "component": "Column",
+     "children": [
+      "due",
+      "scan",
+      "head",
+      "list"
+     ]
+    },
+    {
+     "id": "due",
+     "component": "Banner",
+     "text": "오늘 반납할 공구가 1건 있습니다",
+     "tone": "warning",
+     "icon": "clock"
+    },
+    {
+     "id": "scan",
+     "component": "Button",
+     "label": "QR로 찾기",
+     "icon": "qrcode",
+     "variant": "secondary",
+     "action": {
+      "event": {
+       "name": "go",
+       "context": {
+        "page": "scan"
+       }
+      }
+     }
+    },
+    {
+     "id": "head",
+     "component": "Text",
+     "text": "빌릴 수 있는 공구",
+     "variant": "title"
+    },
+    {
+     "id": "list",
+     "component": "List",
+     "children": {
+      "componentId": "row",
+      "path": "/tools"
+     }
+    },
+    {
+     "id": "row",
+     "component": "ListItem",
+     "title": {
+      "@path": "name"
+     },
+     "sub": {
+      "@path": "place"
+     },
+     "badge": {
+      "@path": "state"
+     },
+     "tone": "success",
+     "icon": "tool",
+     "action": {
+      "event": {
+       "name": "go",
+       "context": {
+        "page": "form",
+        "set": {
+         "/toolId": {
+          "@path": "id"
+         },
+         "/toolName": {
+          "@path": "name"
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "footer": []
+  },
+  {
+   "id": "scan",
+   "title": "QR 찍기",
+   "kind": "sheet",
+   "components": [
+    {
+     "id": "root",
+     "component": "Column",
+     "children": [
+      "cam",
+      "tip"
+     ]
+    },
+    {
+     "id": "cam",
+     "component": "Photo",
+     "label": "공구에 붙은 QR을 비추세요",
+     "kind": "qr"
+    },
+    {
+     "id": "tip",
+     "component": "Text",
+     "text": "찍히지 않으면 목록에서 고르세요",
+     "variant": "caption"
+    },
+    {
+     "id": "ok",
+     "component": "Button",
+     "label": "토크렌치로 계속",
+     "variant": "primary",
+     "action": {
+      "event": {
+       "name": "go",
+       "context": {
+        "page": "form",
+        "set": {
+         "/toolId": "T1",
+         "/toolName": "토크렌치"
+        }
+       }
+      }
+     }
+    }
+   ],
+   "footer": [
+    "ok"
+   ]
+  },
+  {
+   "id": "form",
+   "title": "대여 신청",
+   "kind": "page",
+   "components": [
+    {
+     "id": "root",
+     "component": "Column",
+     "children": [
+      "steps",
+      "name",
+      "qty",
+      "until",
+      "memo"
+     ]
+    },
+    {
+     "id": "steps",
+     "component": "Steps",
+     "items": [
+      "고르기",
+      "수량",
+      "확인"
+     ],
+     "current": 1
+    },
+    {
+     "id": "name",
+     "component": "Text",
+     "text": {
+      "@path": "/toolName"
+     },
+     "variant": "title"
+    },
+    {
+     "id": "qty",
+     "component": "KeyPad",
+     "label": "수량",
+     "value": {
+      "@path": "/qty"
+     },
+     "unit": "개",
+     "required": true
+    },
+    {
+     "id": "until",
+     "component": "DateTimeInput",
+     "label": "반납 예정일",
+     "value": {
+      "@path": "/until"
+     },
+     "enableDate": true,
+     "required": true
+    },
+    {
+     "id": "memo",
+     "component": "TextField",
+     "label": "쓰는 곳",
+     "value": {
+      "@path": "/memo"
+     },
+     "placeholder": "예: 2라인 정비"
+    },
+    {
+     "id": "next",
+     "component": "Button",
+     "label": "다음",
+     "variant": "primary",
+     "action": {
+      "event": {
+       "name": "go",
+       "context": {
+        "page": "confirm"
+       }
+      }
+     }
+    }
+   ],
+   "footer": [
+    "next"
+   ]
+  },
+  {
+   "id": "confirm",
+   "title": "신청 확인",
+   "kind": "page",
+   "components": [
+    {
+     "id": "root",
+     "component": "Column",
+     "children": [
+      "steps",
+      "sum"
+     ]
+    },
+    {
+     "id": "steps",
+     "component": "Steps",
+     "items": [
+      "고르기",
+      "수량",
+      "확인"
+     ],
+     "current": 2
+    },
+    {
+     "id": "sum",
+     "component": "Summary",
+     "items": [
+      {
+       "label": "공구",
+       "value": {
+        "@path": "/toolName"
+       }
+      },
+      {
+       "label": "수량",
+       "value": {
+        "@path": "/qty"
+       }
+      },
+      {
+       "label": "반납 예정일",
+       "value": {
+        "@path": "/until"
+       }
+      },
+      {
+       "label": "쓰는 곳",
+       "value": {
+        "@path": "/memo"
+       }
+      }
+     ]
+    },
+    {
+     "id": "send",
+     "component": "Button",
+     "label": "신청하기",
+     "variant": "primary",
+     "action": {
+      "event": {
+       "name": "go",
+       "context": {
+        "page": "done"
+       }
+      }
+     }
+    }
+   ],
+   "footer": [
+    "send"
+   ]
+  },
+  {
+   "id": "done",
+   "title": "신청 완료",
+   "kind": "done",
+   "components": [
+    {
+     "id": "root",
+     "component": "Column",
+     "children": [
+      "msg",
+      "sum"
+     ]
+    },
+    {
+     "id": "msg",
+     "component": "Text",
+     "text": "공구실에서 받아 가세요",
+     "variant": "body"
+    },
+    {
+     "id": "sum",
+     "component": "Summary",
+     "items": [
+      {
+       "label": "공구",
+       "value": {
+        "@path": "/toolName"
+       }
+      },
+      {
+       "label": "수량",
+       "value": {
+        "@path": "/qty"
+       }
+      }
+     ]
+    },
+    {
+     "id": "home",
+     "component": "Button",
+     "label": "처음으로",
+     "variant": "primary",
+     "action": {
+      "event": {
+       "name": "go",
+       "context": {
+        "page": "home",
+        "set": {
+         "/toolId": "",
+         "/toolName": "",
+         "/qty": 1,
+         "/until": "",
+         "/memo": ""
+        }
+       }
+      }
+     }
+    }
+   ],
+   "footer": [
+    "home"
+   ]
+  },
+  {
+   "id": "mine",
+   "title": "내 대여",
+   "kind": "page",
+   "components": [
+    {
+     "id": "root",
+     "component": "Column",
+     "children": [
+      "list"
+     ]
+    },
+    {
+     "id": "list",
+     "component": "List",
+     "children": {
+      "componentId": "row",
+      "path": "/mine"
+     }
+    },
+    {
+     "id": "row",
+     "component": "ListItem",
+     "title": {
+      "@path": "name"
+     },
+     "sub": {
+      "@path": "until"
+     },
+     "badge": {
+      "@path": "state"
+     },
+     "tone": "warning",
+     "icon": "tool",
+     "action": {
+      "event": {
+       "name": "toast",
+       "context": {
+        "text": "공구실에 반납해 주세요"
+       }
+      }
+     }
+    }
+   ],
+   "footer": []
+  }
+ ]
+}
