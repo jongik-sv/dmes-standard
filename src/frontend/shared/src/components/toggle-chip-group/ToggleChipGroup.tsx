@@ -46,6 +46,8 @@ export interface ToggleChipGroupProps {
   /** 추가·제거 칩의 마우스오버에 덧붙는 문구. */
   diffTitles?: { added?: string; removed?: string };
   "aria-label"?: string;
+  /** 칩 글꼴. `mono`(기본)는 권한 코드처럼 자리를 맞춰 볼 값, `text` 는 우리말 이름에 쓴다. */
+  labelFont?: "mono" | "text";
   className?: string;
   testId?: string;
 }
@@ -55,6 +57,7 @@ export const TOGGLE_CHIP_GROUP_CSS = `
 .cm-tcg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs); }
 .cm-tcg-chip, .cm-tcg-preset { box-sizing: border-box; display: inline-flex; align-items: center; padding: 0 var(--spacing-sm); border: 1px solid var(--color-border-medium); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text-muted); font-size: var(--font-size-sm); line-height: 1; white-space: nowrap; cursor: pointer; }
 .cm-tcg-chip { font-family: var(--font-family-mono); }
+.cm-tcg[data-font="text"] .cm-tcg-chip { font-family: inherit; }
 .cm-tcg[data-size="xs"] :is(.cm-tcg-chip, .cm-tcg-preset) { height: 20px; font-size: var(--font-size-xs); }
 .cm-tcg[data-size="sm"] :is(.cm-tcg-chip, .cm-tcg-preset) { height: 24px; }
 .cm-tcg[data-size="md"] :is(.cm-tcg-chip, .cm-tcg-preset) { height: 28px; font-size: var(--font-size-md); }
@@ -78,7 +81,7 @@ function ToggleChipGroupStyle() {
 }
 
 export function ToggleChipGroup({
-  options, value, onChange, baseValue, readOnly = false, size = "sm", presets, diffTitles, "aria-label": ariaLabel, className, testId = "toggle-chip-group",
+  options, value, onChange, baseValue, readOnly = false, size = "sm", labelFont = "mono", presets, diffTitles, "aria-label": ariaLabel, className, testId = "toggle-chip-group",
 }: ToggleChipGroupProps) {
   const order = options.map((o) => o.value);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -99,7 +102,7 @@ export function ToggleChipGroup({
   return (
     <>
       <ToggleChipGroupStyle />
-      <span ref={rootRef} className={className ? `cm-tcg ${className}` : "cm-tcg"} role="group" aria-label={ariaLabel} data-size={size} data-testid={testId}>
+      <span ref={rootRef} className={className ? `cm-tcg ${className}` : "cm-tcg"} role="group" aria-label={ariaLabel} data-size={size} data-font={labelFont} data-testid={testId}>
         {options.map((o) => {
           const state = chipDiffState(o.value, value, baseValue);
           const tip = [o.title, state === "added" ? added : state === "removed" ? removed : ""].filter(Boolean).join(" · ");
