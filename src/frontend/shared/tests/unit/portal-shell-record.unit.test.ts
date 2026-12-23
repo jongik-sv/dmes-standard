@@ -212,6 +212,24 @@ describe("startScreenRecording", () => {
     expect(recorder.stopCalls).toHaveBeenCalledTimes(1);
   });
 
+  it("최대 길이(기본 30초)가 되면 스스로 멈추고 영상을 만든다 — endedByLimit", async () => {
+    const recording = (await startScreenRecording(area, { maxMs: 20 }))!;
+    expect(recording.maxMs).toBe(20);
+    const track = fake.lastTrack();
+    const blob = await recording.done;
+    expect(await blob.text()).toBe("frames");
+    expect(recording.endedByLimit).toBe(true);
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("최대 길이 전에 멈추면 endedByLimit 는 거짓이고, 기본 최대 길이는 30초", async () => {
+    const recording = (await startScreenRecording(area))!;
+    expect(recording.maxMs).toBe(30_000);
+    recording.stop();
+    await recording.done;
+    expect(recording.endedByLimit).toBe(false);
+  });
+
   it("브라우저 「공유 중지」(트랙 ended) 로 멈춰도 같은 영상이 나오고 공유를 정리한다", async () => {
     const recording = (await startScreenRecording(area))!;
     const track = fake.lastTrack();

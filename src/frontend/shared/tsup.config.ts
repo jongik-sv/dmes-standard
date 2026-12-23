@@ -54,6 +54,7 @@ export default defineConfig((options) => ({
     "code-editor": "src/components/code-editor/index.ts",
     "floating-panel": "src/components/floating-panel/index.ts",
     tour: "src/components/tour/index.ts",
+    "guide-spotlight": "src/components/guide-spotlight/index.ts",
     widget: "src/widget/index.ts",
     "chat-panel": "src/components/chat-panel/index.ts",
     "voice-input": "src/components/voice-input/index.ts",

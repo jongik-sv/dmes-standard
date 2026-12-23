@@ -31,7 +31,7 @@ function RefModal({ onClose, refId, audience }: { onClose: () => void; refId: st
   const [name, setName] = useState("도움말");
   return (
     <DocHelpWindow title={name} open onClose={onClose} className={CLASS} testId="help-ref-window">
-      <HelpDocStack refId={refId} audience={audience} testId="help-ref" ariaLabel={name} onName={setName} />
+      <HelpDocStack refId={refId} audience={audience} testId="help-ref" ariaLabel={name} onName={setName} onGuide={onClose} />
     </DocHelpWindow>
   );
 }

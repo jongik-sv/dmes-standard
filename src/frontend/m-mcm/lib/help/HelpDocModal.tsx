@@ -91,7 +91,7 @@ export function HelpDocModal({ open, onClose, docs, className, testIdPrefix }: H
   }, [open, readyCount, className]);
 
   return (
-    <HelpLinkArea onOpen={openLink}>
+    <HelpLinkArea onOpen={openLink} onGuide={close}>
       <GuideHelpModal open={open} onClose={close} docs={guideDocs} className={className} testIdPrefix={testIdPrefix} />
     </HelpLinkArea>
   );

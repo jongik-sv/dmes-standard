@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 /**
  * 포털 머리 「녹화」 단추(시험판) — 「캡처」 오른쪽에 있고, 누르면 화면 공유 창을 거쳐 녹화한다.
- * 녹화 중에는 빨간 점과 「중지 0:12」 를 보이고, 누르거나 브라우저 「공유 중지」 로 멈추면 영상을 내려받는다.
+ * 녹화 중에는 빨간 점과 「중지 0:12 / 0:30」 을 보이고(30초가 되면 스스로 멈춘다), 누르거나 브라우저 「공유 중지」 로 멈추면 영상을 내려받는다.
  * 녹화 중 「캡처」 는 snapdom 대신 녹화 장면 한 장을 쓴다.
  * 녹화 중에는 표시 층이 동작·오류를 그리고, 멈추면 영상과 같은 이름의 동작 기록(-events.txt)도 내려받는다.
  */
@@ -196,7 +196,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     expect(record().textContent).toBe("녹화");
     expect(record().getAttribute("aria-label")).toBe("화면 녹화");
     expect(record().disabled).toBe(false);
-    expect(record().title).toBe("지금 화면을 동영상(초당 10장)으로 녹화합니다. 클릭·드래그·특수 키·오류를 화면에 표시하고, 다시 누르면 영상과 동작 기록을 내려받습니다");
+    expect(record().title).toBe("지금 화면을 동영상(초당 10장)으로 최대 30초 녹화합니다. 클릭·드래그·특수 키·오류를 화면에 표시하고, 다시 누르거나 30초가 되면 영상과 동작 기록을 내려받습니다");
   });
 
   it("https·localhost 가 아니면 막고 title 로 이유를 보인다", async () => {
@@ -239,7 +239,7 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     expect(fake.lastTrack().cropTo).toHaveBeenCalledTimes(1);
     expect(record().disabled).toBe(false);
     expect(record().querySelector(".portal-shell__record-dot")).not.toBeNull();
-    expect(record().textContent).toBe("중지 0:00");
+    expect(record().textContent).toBe("중지 0:00 / 0:30");
     expect(record().getAttribute("aria-label")).toBe("녹화 중지");
     expect(fake.lastRecorder().state).toBe("recording");
   });
@@ -250,13 +250,36 @@ describe("PortalShell 머리 「녹화」 단추", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     await renderWithTab();
     await startRecording();
-    expect(record().textContent).toBe("중지 0:00");
+    expect(record().textContent).toBe("중지 0:00 / 0:30");
     clock += 12_345;
     act(() => vi.advanceTimersByTime(1000));
-    expect(record().textContent).toBe("중지 0:12");
+    expect(record().textContent).toBe("중지 0:12 / 0:30");
+    // 최대 길이를 넘겨 보이지 않는다(멈추는 사이 1초).
     clock += 60_000;
     act(() => vi.advanceTimersByTime(1000));
-    expect(record().textContent).toBe("중지 1:12");
+    expect(record().textContent).toBe("중지 0:30 / 0:30");
+  });
+
+  it("30초가 되면 스스로 멈추고 영상과 동작 기록을 내려받으며 그 사실을 알린다", async () => {
+    // 녹화 모듈이 거는 30초 타이머만 잡아 바로 울린다(나머지 타이머는 그대로).
+    const realSetTimeout = window.setTimeout;
+    let fireLimit: (() => void) | null = null;
+    vi.spyOn(window, "setTimeout").mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === 30_000) {
+        fireLimit = fn;
+        return 0;
+      }
+      return realSetTimeout(fn, ms, ...rest);
+    }) as typeof window.setTimeout);
+    await renderWithTab();
+    await startRecording();
+    expect(fireLimit).not.toBeNull();
+    act(() => fireLimit!());
+    expect(fake.lastRecorder().state).toBe("inactive");
+    await waitUntil(() => expect(downloads).toHaveLength(2));
+    expect(downloads[0]).toMatch(/\.mp4$/);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringMatching(/^30초가 되어 녹화를 마쳤습니다\. 녹화 영상과 동작 기록을 내려받았습니다\./) }));
+    await waitUntil(() => expect(record().textContent).toBe("녹화"));
   });
 
   it("「중지」 를 누르면 멈추고 「탭 제목-시각.mp4」 와 같은 이름의 동작 기록을 내려받은 뒤 원래대로 돌아간다", async () => {

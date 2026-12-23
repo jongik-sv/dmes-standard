@@ -8,41 +8,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PortalShellTabHelp } from "@dk-oasis/shared/portal-shell";
 
-import { fetchHelpIndex, useHelpAccess, type HelpIndexItem } from "./help-doc";
+import { fetchHelpIndex, useHelpAccess } from "./help-doc";
 import { HelpDocModal, type HelpDocTab } from "./HelpDocModal";
+import { findScreenHelp, screenHelpMap, type ScreenHelp } from "./screen-help";
 
-interface ScreenHelp {
-  name: string;
-  user: HelpIndexItem | null;
-  it: HelpIndexItem[];
-}
-
-/** pageId 「mdm:dma/termMng」 와 모듈 없는 「dma/termMng」 를 같은 화면으로 본다(서버 HelpLibrary 와 같은 규칙). */
-const keysOf = (pageId: string): string[] => {
-  const i = pageId.indexOf(":");
-  return i < 0 ? [pageId] : [pageId, pageId.slice(i + 1)];
-};
-
-/** 목록 → pageId 별 도움말. 화면 도움말만 쓴다. */
-export function screenHelpMap(user: readonly HelpIndexItem[], it: readonly HelpIndexItem[]): Map<string, ScreenHelp> {
-  const map = new Map<string, ScreenHelp>();
-  const entry = (item: HelpIndexItem): ScreenHelp | null => {
-    if (item.type !== "screen" || !item.pageId) return null;
-    const found = keysOf(item.pageId).map((k) => map.get(k)).find(Boolean);
-    const e = found ?? { name: item.name, user: null, it: [] };
-    for (const k of keysOf(item.pageId)) if (!map.has(k)) map.set(k, e);
-    return e;
-  };
-  for (const item of user) {
-    const e = entry(item);
-    if (e) {
-      e.user = item;
-      e.name = item.name;
-    }
-  }
-  for (const item of it) entry(item)?.it.push(item);
-  return map;
-}
+export { findScreenHelp, screenHelpMap, type ScreenHelp } from "./screen-help";
 
 /** 모달 탭 — 사용자 문서 먼저, 그다음 IT 문서. */
 export function tabsOf(help: ScreenHelp): HelpDocTab[] {
@@ -74,7 +44,7 @@ export function useTabHelp(): { tabHelp: PortalShellTabHelp | undefined; helpMod
     return () => ctl.abort();
   }, [ready, read, readIt]);
 
-  const find = useCallback((pageId: string) => keysOf(pageId).map((k) => map?.get(k)).find(Boolean) ?? null, [map]);
+  const find = useCallback((pageId: string) => (map ? findScreenHelp(map, pageId) : null), [map]);
 
   const tabHelp = useMemo<PortalShellTabHelp | undefined>(
     () =>

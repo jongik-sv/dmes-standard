@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCurrentUser, type PortalShellSidePanel } from "@dk-oasis/shared/portal-shell";
 import { CHAT_PANEL_DEFAULT_WIDTH, clampChatPanelWidth } from "@dk-oasis/shared/chat-panel";
+import { onHelpGuideRequest, setHelpGuideAvailable } from "@/lib/help-guide/guide-bus";
 import { AiPanelHost } from "./AiPanelHost";
 import { fetchAiPanelInfo } from "./api";
 
@@ -71,6 +72,17 @@ export function useAiPanel(): PortalShellSidePanel | undefined {
   }, [ready, saved]);
 
   const toggle = useCallback(() => setSaved((p) => ({ ...p, open: !p.open })), []);
+
+  // 도움말 따라 하기 — 켜진 사용자에게만 도움말에 링크가 생긴다. 링크를 누르면 칸을 연다(요청은 AiPanelHost 가 받는다).
+  useEffect(() => {
+    if (!ready) return undefined;
+    const off = onHelpGuideRequest(() => setSaved((p) => (p.open ? p : { ...p, open: true })));
+    setHelpGuideAvailable(true);
+    return () => {
+      off();
+      setHelpGuideAvailable(false);
+    };
+  }, [ready]);
 
   // 음성 입력 단축키 — 어디서 눌러도 AI 칸을 열고 마이크를 켠다(다시 누르면 끈다). 2026-12-09 사용자 결정(호출어 대신 단축키).
   const [voiceSignal, setVoiceSignal] = useState(0);

@@ -12,6 +12,10 @@ import { createScreenSession, screenOpsStore, type ScreenCellChange } from "@dk-
 import { openPortalPage } from "@dk-oasis/shared/widget";
 import { HelpRefModal } from "@/lib/help/HelpRefModal";
 import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAccess, type HelpIndexItem } from "@/lib/help/help-doc";
+import { requestHelpGuide, takeHelpGuide, usePendingHelpGuide } from "@/lib/help-guide/guide-bus";
+import { rememberGuideTasks } from "@/lib/help-guide/guide-steps";
+import { loadHelpDoc } from "@/lib/help/help-doc";
+import { findScreenHelp, screenHelpMap } from "@/lib/help/screen-help";
 import { usePortalMenuItems, usePortalMenuPageIds } from "@/lib/portal-menu-store";
 import { runTurn, type TurnOutcome } from "./agent-loop";
 import { requestStep, sendFeedback } from "./api";
@@ -24,8 +28,21 @@ import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
 import { runMenuCommand } from "./menu-cli";
 import { screenText } from "./screen-text";
-import { pickedValuesFor, SCREEN_TASKS_LABEL, SCREEN_TASKS_NO_SCREEN, SCREEN_TASKS_SHOWN, SCREEN_TASKS_TITLE, screenTasksQuestion } from "./screen-tasks";
+import {
+  guideTaskOf,
+  helpTasksSurface,
+  pickedValuesFor,
+  SCREEN_TASKS_FROM_HELP,
+  SCREEN_TASKS_WITH_GUIDE,
+  SCREEN_TASKS_LABEL,
+  SCREEN_TASKS_NO_SCREEN,
+  SCREEN_TASKS_SURFACE,
+  SCREEN_TASKS_TITLE,
+  screenTasksQuestion,
+  screenTasksShown,
+} from "./screen-tasks";
 import type { TurnRecord } from "./types";
+import { useHelpGuide } from "./use-help-guide";
 
 const OPEN_WAIT_MS = 10_000;
 /** 화면이 조회 조건·목록을 올릴 때까지 기다리는 시간. */
@@ -41,6 +58,8 @@ const ITEMS_MAX = 200;
 const EMPTY_TEXT = "메뉴를 찾거나, 지금 화면을 조회하고 설명하고, 칸에 값을 넣어 드립니다.\n저장·삭제는 여기서 확인을 받고 누릅니다.\n\n예: 11월 폐기소모만 조회해줘";
 /** 기억하는 확인 카드에 붙는 안내 줄. */
 const ONCE_NOTE = "[계속] 하면 이 대화에서 같은 작업은 다시 묻지 않습니다.";
+/** 할 일 목록에서 고른 따라 하기를 시작하지 못했을 때(도움말을 다시 읽어야 할 때). */
+const GUIDE_START_FAILED = "따라 하기를 시작하지 못했습니다. 화면 도움말의 [AI와 따라 하기]를 눌러 주세요.";
 /** 음성 입력 — 말을 멈추고 3초 조용하면 보낸다(사용자 요청 2026-12-09). */
 const VOICE_AUTO_SEND_MS = 3000;
 /** 음성 입력 단축키(use-ai-panel 이 듣는다). */
@@ -255,20 +274,22 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     await send(question, { images });
   };
 
-  /** shown = 채팅에 보일 질문(작은 화면 단추). 없으면 question 그대로. */
+  /** shown = 채팅에 보일 질문(작은 화면 단추). 없으면 question 그대로. guide = 따라 하기가 보낸 질문(끝나도 단계 카드를 다시 붙이지 않는다). 끝난 결과를 준다. */
   const send = async (
     question: string,
-    { retryTabId, images = [], shown, picked }: { retryTabId?: string | null; images?: readonly PreparedImage[]; shown?: string; picked?: readonly string[] } = {},
-  ) => {
-    if (runRef.current) return;
+    { retryTabId, images = [], shown, picked, guide = false }: { retryTabId?: string | null; images?: readonly PreparedImage[]; shown?: string; picked?: readonly string[]; guide?: boolean } = {},
+  ): Promise<TurnOutcome | null> => {
+    if (runRef.current) return null;
     // 작은 화면 답이면 고른 값을 이 실행 동안 둔다 — 그 값만 넣은 확인 단추는 한 번 묻지 않는다.
     const pickedNow = picked && picked.length > 0 ? { values: new Set(picked), used: false } : undefined;
     // 새 질문이 시작되면 지난 작은 화면은 모두 잠근다 — 나중에 눌러 맥락 없는 값이 가지 않게 한다.
     setItems((p) => (p.some((x) => x.ui && !x.uiLocked) ? p.map((x) => (x.ui && !x.uiLocked ? { ...x, uiLocked: true } : x)) : p));
+    helpGuide.cardLocked();
     // [다시] 는 처음 물은 화면에서 한다.
     if (retryTabId != null && !tabOf(retryTabId)) {
       push({ kind: "status", text: "질문했던 화면이 닫혔습니다. 다시 입력해 주세요." });
-      return;
+      if (!guide) helpGuide.afterTurn();
+      return null;
     }
     const run = new AbortController();
     runRef.current = run;
@@ -328,6 +349,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           saved: savedRef.current,
           // 누른 단추는 「바꾼 내용」 에 되돌릴 수 없는 줄로 남긴다(내려받기에도 들어간다).
           onPressed: (label, at, skipped) => void note({ kind: "changes", changes: [{ label: pressedLine(label, at, skipped), before: "", after: "", fixed: true }] }),
+          onAnyPress: (label) => helpGuide.notePressed(label),
           open: (pageId, signal) => openPage(pageId, signal, opens),
           confirm: ask,
           ...(pickedNow ? { picked: pickedNow } : {}),
@@ -360,7 +382,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
       record: { question, messages: [], answer: "(답하지 못했습니다)" },
     }));
     // [새 대화] 나 화면 닫기로 버려진 질문이면 남기지 않는다.
-    if (runRef.current !== run) return;
+    if (runRef.current !== run) return null;
     runRef.current = null;
     setBusyText(null);
     setConfirm(null);
@@ -383,6 +405,9 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
       if (sources.length > 0) sourcesRef.current.set(id, sources);
     } else if (outcome.kind === "error") push({ kind: "error", text: outcome.text });
     else push({ kind: "status", text: "멈췄습니다" });
+    // 따라 하는 중 사용자가 따로 물었으면 답 뒤에 지금 단계 카드를 다시 보인다.
+    if (!guide) helpGuide.afterTurn();
+    return outcome;
   };
 
   const helpIndex = (audience: HelpSource["audience"]): Promise<HelpIndexItem[]> => {
@@ -434,6 +459,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
   };
 
   const reset = () => {
+    helpGuide.stop(null);
     runRef.current?.abort();
     runRef.current = null;
     historyRef.current = [];
@@ -455,18 +481,86 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     setConfirm(null);
   };
 
-  /** 「이 화면 할 일」 — 지금 탭이 AI 에 알릴 것이 없으면 AI 를 부르지 않고 안내만 한다. */
-  const askScreenTasks = () => {
-    if (runRef.current) return;
+  /**
+   * 화면 도움말의 「작업 순서」 작업 — 도움말이 없거나 읽을 수 없으면 null. 도움말 목록·문서는 한 번 받으면 다시 받지 않는다.
+   * 따라 하기 저장소에도 올린다(목록에서 고르면 링크 없이 따라 하기를 시작한다).
+   */
+  const helpTasksOf = async (pageId: string) => {
+    const access = latest.current.helpAccess;
+    if (!access.ready || !access.read) return null;
+    const help = findScreenHelp(screenHelpMap(await helpIndex("user"), []), pageId);
+    const doc = help?.user ? await loadHelpDoc(help.user.ref, "user", access.userId) : null;
+    if (!doc) return null;
+    return { ref: doc.ref, tasks: rememberGuideTasks(doc.text, { ref: doc.ref, pageId: doc.pageId ?? pageId, name: doc.name }) };
+  };
+
+  /**
+   * 「이 화면 할 일」 — 도움말에 「작업 순서」 가 있으면 AI 없이 바로 보인다. 없거나 못 읽으면 AI 에 묻는다.
+   * 지금 탭이 AI 에 알릴 것도 없고 도움말 작업도 없으면 AI 를 부르지 않고 안내만 한다.
+   */
+  const tasksBusyRef = useRef(false);
+  const askScreenTasks = async () => {
+    if (runRef.current || tasksBusyRef.current) return;
     const t = tabOf(latest.current.activeTabId);
     if (!t) return;
+    const shown = screenTasksShown(t.title);
+    tasksBusyRef.current = true;
+    let list = null;
+    try {
+      const help = await helpTasksOf(t.pageId);
+      list = help ? helpTasksSurface(help.ref, help.tasks, screenOpsStore.get(t.id) ?? null) : null;
+    } catch {
+      list = null;
+    } finally {
+      tasksBusyRef.current = false;
+    }
+    if (runRef.current) return;
+    if (list) {
+      push({ kind: "user", text: shown });
+      push({ kind: "assistant", text: list.guided > 0 ? SCREEN_TASKS_WITH_GUIDE : SCREEN_TASKS_FROM_HELP, ui: list.ui });
+      return;
+    }
     if (!createScreenSession(() => screenOpsStore.get(t.id), { blocked: blockedReason }).describe()) {
-      push({ kind: "user", text: SCREEN_TASKS_SHOWN });
+      push({ kind: "user", text: shown });
       push({ kind: "status", text: SCREEN_TASKS_NO_SCREEN });
       return;
     }
-    void send(screenTasksQuestion(), { shown: SCREEN_TASKS_SHOWN });
+    void send(screenTasksQuestion(), { shown });
   };
+
+  /** 따라 하기가 화면을 연다 — 지금 탭이 그 화면이면 그대로, 아니면 메뉴에 있을 때만 연다. */
+  const openForGuide = async (pageId: string): Promise<string> => {
+    const tail = (id: string) => id.slice(id.indexOf(":") + 1);
+    const active = tabOf(latest.current.activeTabId);
+    if (active && !active.failed && (active.pageId === pageId || tail(active.pageId) === tail(pageId))) return active.id;
+    await openPage(pageId, new AbortController().signal, { n: 0 });
+    const t = targetRef.current;
+    if (!t) throw new Error("화면을 열지 못했습니다.");
+    return t.id;
+  };
+
+  const helpGuide = useHelpGuide(
+    {
+      push,
+      setItems,
+      ask: (question, shownLine) => send(question, { shown: shownLine, guide: true }),
+      busy: () => runRef.current != null,
+      stopRun: () => runRef.current?.abort(),
+      activeTabId: () => latest.current.activeTabId,
+      openScreen: openForGuide,
+    },
+    activeTabId,
+    tabs,
+  );
+
+  // 도움말 [AI와 따라 하기] — 요청을 한 번만 받아 시작한다.
+  const guideRequest = usePendingHelpGuide();
+  useEffect(() => {
+    if (!guideRequest) return;
+    takeHelpGuide(guideRequest);
+    void helpGuide.start(guideRequest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guideRequest]);
 
   const shown = busyText != null ? target : tabs.find((t) => t.id === activeTabId);
   return (
@@ -492,7 +586,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         onRetry={() => void send(lastRef.current.question, { retryTabId: lastRef.current.tabId, images: lastRef.current.images, shown: lastRef.current.shown })}
         thinking={thinking}
         autoRun={autoRun}
-        screenTasks={{ label: SCREEN_TASKS_LABEL, title: SCREEN_TASKS_TITLE, disabled: !tabs.some((t) => t.id === activeTabId), onClick: askScreenTasks }}
+        screenTasks={{ label: SCREEN_TASKS_LABEL, title: SCREEN_TASKS_TITLE, disabled: !tabs.some((t) => t.id === activeTabId), onClick: () => void askScreenTasks() }}
         images={
           imageInput
             ? {
@@ -513,19 +607,31 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         onFeedback={rate}
         // 작은 화면 단추 — 값을 다음 질문으로 보낸다. 보낸 화면은 「보냄」 한 줄과 함께 잠긴다.
         onUiAction={(itemId, action) => {
+          if (helpGuide.onAction(itemId, action)) return;
           if (runRef.current) return;
           const line = uiActionLine(action, items.find((x) => x.id === itemId)?.ui);
+          // 할 일 목록의 「직접 따라 하기」 — AI 에 보내지 않고 도움말 따라 하기를 시작한다(AI 가 값을 넣지 않는 화면).
+          const guideTask = action.surfaceId === SCREEN_TASKS_SURFACE ? guideTaskOf(action.context.value) : null;
+          if (guideTask) {
+            setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `따라 하기: ${line}` } : x)));
+            if (!requestHelpGuide(guideTask.ref, guideTask.task)) push({ kind: "status", text: GUIDE_START_FAILED });
+            return;
+          }
           setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: `보냄: ${line}` } : x)));
           // 할 일 목록에서 고른 것은 할 일 문장이라 「고른 값」 으로 넘기지 않는다 — 저장·삭제 확인 카드를 건너뛰지 않게 한다.
           void send(uiActionQuestion(action), { shown: line, picked: pickedValuesFor(action, items.find((x) => x.id === itemId)?.ui) });
         }}
         // 작은 화면 [취소] — AI 에 보내지 않고 화면만 잠근다(2026-12-15 사용자 요청).
         onUiCancel={(itemId) => {
+          if (helpGuide.onCancel(itemId)) return;
           if (runRef.current) return;
           setItems((p) => p.map((x) => (x.id === itemId ? { ...x, uiLocked: true, uiNote: "취소함" } : x)));
+          // 따라 하는 중 AI 가 값을 묻는 칸을 취소했으면 단계 카드를 다시 보인다.
+          helpGuide.afterCancel();
         }}
       />
       {opened && <HelpRefModal open onClose={() => setOpened(null)} refId={opened.ref} audience={opened.audience} />}
+      {helpGuide.spotlight}
     </>
   );
 }

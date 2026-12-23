@@ -5,7 +5,7 @@ import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screenMessages, screenOpsStore, type ScreenAction, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
 
-const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), prepare: vi.fn(), setThinking: vi.fn() }));
+const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), loadDoc: vi.fn(), prepare: vi.fn(), setThinking: vi.fn() }));
 vi.mock("./api", () => ({ requestStep: h.step }));
 vi.mock("@/lib/portal-menu-store", () => ({
   usePortalMenuItems: () => [],
@@ -26,12 +26,15 @@ vi.mock("@/lib/help/help-doc", () => ({
   findHelp: h.find,
   fetchHelpCard: h.card,
   fetchHelpSection: h.section,
+  loadHelpDoc: h.loadDoc,
 }));
 vi.mock("./image-input", () => ({ IMAGES_MAX: 3, prepareImages: h.prepare }));
 vi.mock("@/lib/help/HelpRefModal", () => ({
   HelpRefModal: (p: { refId: string; audience: string; onClose: () => void }) => createElement("button", { "data-testid": "ref-modal", onClick: p.onClose }, `${p.audience} ${p.refId}`),
 }));
+import { setHelpGuideAvailable } from "@/lib/help-guide/guide-bus";
 import { AiPanelHost } from "./AiPanelHost";
+import { SCREEN_TASKS_FROM_HELP, SCREEN_TASKS_WITH_GUIDE } from "./screen-tasks";
 
 type Tab = { id: string; pageId: string; title: string; loading: boolean; failed?: boolean };
 const text = (t: string) => ({ text: t, toolCalls: [], finish: "stop", thinking: false, remainingToday: 1 });
@@ -100,7 +103,7 @@ beforeEach(async () => {
   h.step.mockReset();
   h.sandbox.mockReset();
   h.access = { ready: true, read: true, readIt: false, userId: "u" };
-  for (const f of [h.index, h.find, h.card, h.section]) f.mockReset();
+  for (const f of [h.index, h.find, h.card, h.section, h.loadDoc]) f.mockReset();
   h.index.mockResolvedValue([]);
   h.prepare.mockReset();
   h.setThinking.mockReset();
@@ -641,7 +644,66 @@ describe("AiPanelHost", () => {
       const sent = h.step.mock.calls[0][0].messages.at(-1).text as string;
       expect(sent).toContain("[할 일 목록]");
       expect(sent).toContain("screen_tasks");
-      expect([...el.querySelectorAll(".cm-chat__user")].at(-1)?.textContent).toBe("이 화면에서 할 수 있는 일");
+      expect([...el.querySelectorAll(".cm-chat__user")].at(-1)?.textContent).toBe("가 화면에서 할 수 있는 일");
+    });
+
+    it("도움말에 「작업 순서」 가 있으면 AI 를 부르지 않고 바로 목록을 보인다 — 권한으로 막힌 단추가 드는 일은 뺀다", async () => {
+      grid("t1", { "1": "a" });
+      const del: ScreenAction = { id: "del", label: "삭제", place: "", kind: "confirm", startsNew: false, disabled: true, disabledBy: "권한", el: () => null, run: vi.fn() };
+      const save: ScreenAction = { id: "save", label: "저장", place: "", kind: "confirm", startsNew: false, disabled: false, el: () => null, run: vi.fn() };
+      undo.push(screenOpsStore.registerAction("t1", "page", { list: () => [save, del] }));
+      h.index.mockResolvedValue([{ ref: "a", objectId: "a", pageId: "m:a/a", name: "가 화면", desc: "", group: "", type: "screen", keywords: [] }]);
+      h.loadDoc.mockResolvedValue({
+        ref: "a",
+        name: "가 화면",
+        pageId: "m:a/a",
+        docs: [],
+        sections: [],
+        text: "# 가\n\n## 작업 순서\n\n### 메모 저장\n\n1. 「메모」를 입력하세요.\n2. [저장]을 누르세요.\n\n### 행 지우기\n\n1. [삭제]를 누르세요.\n",
+      });
+      await click("chat-screen-tasks");
+      await until(() => el.querySelector('[data-testid="chat-ui"]'));
+      expect(h.step).not.toHaveBeenCalled();
+      const box = el.querySelector('[data-testid="chat-ui"]') as HTMLElement;
+      expect(box.textContent).toContain("메모 저장");
+      expect(box.textContent).toContain("2단계 · 저장 전 확인");
+      expect(box.textContent).not.toContain("행 지우기");
+      expect(el.textContent).toContain(SCREEN_TASKS_FROM_HELP);
+      // 고르면 AI 가 그 일을 한다(요청 문장).
+      h.step.mockResolvedValueOnce(text("메모 값을 알려 주세요"));
+      await act(async () => (box.querySelector('[role="radio"]') as HTMLElement).click());
+      await act(async () => ([...box.querySelectorAll("button")].find((b) => b.textContent === "이 일 하기") as HTMLElement).click());
+      await idle();
+      expect(h.step.mock.calls[0][0].messages.at(-1).text).toContain('값: {"value":"도움말 「메모 저장」 순서대로 진행해줘"}');
+    });
+
+    it("AI 가 단추를 누를 수 없는 화면(권한 작업대)은 도움말 일을 「직접 따라 하기」 로 보이고, 고르면 AI 없이 따라 하기를 시작한다", async () => {
+      grid("t1", { "1": "a" });
+      setHelpGuideAvailable(true);
+      try {
+        h.index.mockResolvedValue([{ ref: "bench", objectId: "a", pageId: "m:a/a", name: "가 화면", desc: "", group: "", type: "screen", keywords: [] }]);
+        h.loadDoc.mockResolvedValue({
+          ref: "bench",
+          name: "가 화면",
+          pageId: "m:a/a",
+          docs: [],
+          sections: [],
+          text: "# 가\n\n## 작업 순서\n\n### 초안 적용하기\n\n1. [확인하고 적용]을 누르세요.\n2. [적용]을 누르세요.\n",
+        });
+        await click("chat-screen-tasks");
+        await until(() => el.querySelector('[data-testid="chat-ui"]'));
+        const box = el.querySelector('[data-testid="chat-ui"]') as HTMLElement;
+        expect(box.textContent).toContain("2단계 · 직접 따라 하기");
+        expect(el.textContent).toContain(SCREEN_TASKS_WITH_GUIDE);
+        await act(async () => (box.querySelector('[role="radio"]') as HTMLElement).click());
+        await act(async () => ([...box.querySelectorAll("button")].find((b) => b.textContent === "이 일 하기") as HTMLElement).click());
+        await until(() => [...el.querySelectorAll('[data-testid="chat-ui"]')].length >= 2);
+        expect(h.step).not.toHaveBeenCalled();
+        expect(el.textContent).toContain("[확인하고 적용]을 누르세요.");
+        await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      } finally {
+        setHelpGuideAvailable(false);
+      }
     });
 
     it("열린 화면이 없으면 막힌다", async () => {
