@@ -121,6 +121,7 @@ import {
   type TermLookupRow,
   type WordCutResult,
 } from "./CandTypes";
+import { TermReadPane } from "./TermReadPane";
 
 const SCREEN_ID = "lgcColMng";
 /** 용어 관리 화면(componentPath). */
@@ -193,7 +194,9 @@ const PAD = { padding: "0 10px", display: "flex", flexDirection: "column", gap: 
 const ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" } as const;
 const GOAL_BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)", padding: "var(--spacing-xs) var(--spacing-sm)" } as const;
 
-/** 용어 대상 행인가 — 등록 용어 행은 체크·상세를 열 수 없다. */
+const openTerm = (t: TermLookupRow) => openMdmPage(TERM_MNG_PAGE, { keyword: t.termName, termId: String(t.termId) });
+
+/** 용어 대상 행인가 — 등록 용어 행은 체크할 수 없고 상세는 읽기 전용이다. */
 const isCandRow = (r: Record<string, unknown>) => r.candStat !== TERM_ROW_STAT;
 
 /** 제안 조각이 없을 때(같은 참조). */
@@ -273,6 +276,9 @@ export const CandTab = memo(
     const [rows, setRows] = useState<CandRow[]>([]);
     /** 찾은 말이 든 등록 용어 — 목록 맨 위에 수정 불가 행으로 보인다. */
     const [terms, setTerms] = useState<TermLookupRow[]>([]);
+    const termsRef = useRef<TermLookupRow[]>([]);
+    /** 오른쪽에 읽기 전용으로 보일 등록 용어 ID. */
+    const [termId, setTermId] = useState<number | null>(null);
     const [totalCount, setTotalCount] = useState(0);
     const [counts, setCounts] = useState<CandCounts>({});
     const [goal, setGoal] = useState<CandProgress>({});
@@ -343,6 +349,7 @@ export const CandTab = memo(
           setGoal(res.progress);
           setKeywordInfo(res.keywordInfo);
           setTerms(res.terms);
+          termsRef.current = res.terms;
           setPage(p);
           pageRef.current = p;
           setChecked([]);
@@ -369,6 +376,7 @@ export const CandTab = memo(
     const loadView = useCallback(
       async (candId: number) => {
         const seq = ++viewSeq.current;
+        setTermId(null);
         setSelectedId(candId);
         selectedRef.current = candId;
         try {
@@ -381,9 +389,10 @@ export const CandTab = memo(
       [fail],
     );
 
-    /** 상세 닫기. */
-    const clearView = useCallback(() => {
+    /** 용어 대상 상세를 닫는다. `nextTermId` 를 주면 그 자리에 등록 용어를 보인다. */
+    const clearView = useCallback((nextTermId: number | null = null) => {
       viewSeq.current += 1;
+      setTermId(nextTermId);
       setSelectedId(null);
       selectedRef.current = null;
       setView(null);
@@ -402,8 +411,8 @@ export const CandTab = memo(
       void (async () => {
         const f = { stat, keyword: keyword.trim() };
         const got = await doSearch(0, f);
-        // 찾은 낱말이 목록에 없으면 앞서 보던 다른 낱말의 상세를 닫는다 — 찾은 낱말의 상세로 잘못 읽지 않게
-        if (f.keyword && got !== SEARCH_FAILED && got.length === 0 && appliedRef.current === f && aliveRef.current) clearView();
+        // 용어 대상에 없으면 앞서 보던 다른 낱말의 상세를 닫고, 등록 용어가 있으면 첫 용어를 보인다
+        if (f.keyword && got !== SEARCH_FAILED && got.length === 0 && appliedRef.current === f && aliveRef.current) clearView(termsRef.current[0]?.termId ?? null);
       })();
     }, [clearView, doSearch, keyword, stat]);
 
@@ -1090,6 +1099,7 @@ export const CandTab = memo(
 
     // ── 그리기 ──────────────────────────────────────────────────────────
     const tabs = useMemo(() => statusTabItems(counts), [counts]);
+    const shownTerm = termId == null ? null : (terms.find((t) => t.termId === termId) ?? null);
     const termRows = useMemo(() => termListRows(terms, rows), [rows, terms]);
     const listRows = useMemo(() => [...termRows, ...rows.map(toListRow)], [rows, termRows]);
     const compoundRows = useMemo(() => compounds.map(toCompoundRow), [compounds]);
@@ -1289,8 +1299,8 @@ export const CandTab = memo(
                       selectedRows={checked}
                       isRowSelectable={isCandRow}
                       onRowSelect={(ids) => setChecked((ids as Array<string | number>).map(Number).filter((id) => id > 0))}
-                      highlightedRowKey={selectedId}
-                      onRowClick={(r) => (isCandRow(r) ? void loadView(Number(r.candId)) : clearView())}
+                      highlightedRowKey={shownTerm ? -shownTerm.termId : selectedId}
+                      onRowClick={(r) => (isCandRow(r) ? void loadView(Number(r.candId)) : clearView(Number(r.termId)))}
                       loading={listLoading}
                       emptyMessage={notice?.empty}
                       personalize={{ sort: false }}
@@ -1347,6 +1357,7 @@ export const CandTab = memo(
             </ContentPanel>
           </ContentBody>
           <ContentPanel width="40%" scrollY>
+            {shownTerm ? <TermReadPane term={shownTerm} onOpen={openTerm} /> : (
             <CandDetail
               view={view}
               focusWord={missingWord ?? focusWord}
@@ -1368,6 +1379,7 @@ export const CandTab = memo(
               onRename={() => setRenameOpen(true)}
               onUncut={() => void onUncut()}
             />
+            )}
           </ContentPanel>
         </ContentBody>
 

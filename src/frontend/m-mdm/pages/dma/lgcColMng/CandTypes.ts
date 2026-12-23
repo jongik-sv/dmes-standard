@@ -479,6 +479,16 @@ export interface TermLookupRow {
   termName: string;
   engAbbr?: string | null;
   engName?: string | null;
+  // 아래는 `candSearch.terms` 만 준다(읽기 전용 상세)
+  senseNo?: number | null;
+  definition?: string | null;
+  context?: string | null;
+  systems?: string[] | null;
+  synonyms?: string[] | null;
+  aliases?: string[] | null;
+  stdBasis?: string | null;
+  /** 구성 용어 「시트 (SHT)」 — 순서 있음. */
+  partNames?: string[] | null;
 }
 
 /** 사람 힌트 최대 글자 수(`TB_MDM_TERM_CAND.HINT`). */

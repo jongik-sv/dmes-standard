@@ -144,6 +144,25 @@ export function termListRows(terms: readonly TermLookupRow[], rows: readonly Can
     }));
 }
 
+/** 등록 용어 상세 항목 — 용어 관리 「용어 상세」와 같은 이름·순서. 값이 없으면 「—」. */
+export function termFields(t: TermLookupRow): { label: string; value: string }[] {
+  const text = (v: unknown) => (has(v) ? String(v) : "—");
+  const list = (v: readonly string[] | null | undefined, sep = ", ") => text((v ?? []).filter(has).join(sep));
+  return [
+    { label: "표기", value: text(t.termName) },
+    { label: "의미 번호", value: text(t.senseNo) },
+    { label: "정의", value: text(t.definition) },
+    { label: "맥락", value: text(t.context) },
+    { label: "사용 시스템", value: list(t.systems) },
+    { label: "구성 용어", value: list(t.partNames, " + ") },
+    { label: "영문명", value: text(t.engName) },
+    { label: "영문 약어", value: text(t.engAbbr) },
+    { label: "동의어", value: list(t.synonyms) },
+    { label: "별칭", value: list(t.aliases) },
+    { label: "표준 결정 근거", value: text(t.stdBasis) },
+  ];
+}
+
 // ── 머리·상태 탭 ────────────────────────────────────────────────────────────
 
 /** 머리 글(§4.1). 서버가 주는 값만 잇는다. 전체 낱말 수는 progress.unknownTotal, 없으면 상태별 수 「전체」. */

@@ -959,7 +959,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
   it("낱말 찾기 — 등록된 용어를 목록 맨 위에 수정 불가 행으로 함께 보인다(체크·상세 없음)", async () => {
     await render();
     searchRows = [{ candId: 5, word: "동기", stat: "REGISTERED", termId: 70 }];
-    foundTerms = [{ termId: 8494, termName: "동기화", engAbbr: "SYNC", engName: "Synchronization" }, { termId: 70, termName: "동기", engAbbr: "MTV", engName: null }, { termId: 70, termName: "모티브", engAbbr: "MTV", engName: null }];
+    foundTerms = [{ termId: 8494, termName: "동기화", engAbbr: "SYNC", engName: "Synchronization", senseNo: 1, definition: "두 자료를 같게 맞춤", systems: ["MES 1차"], synonyms: ["Sync(ERP)"], aliases: ["싱크", "맞춤"], partNames: [] }, { termId: 70, termName: "동기", engAbbr: "MTV", engName: null }, { termId: 70, termName: "모티브", engAbbr: "MTV", engName: null }];
     await click("조회", container);
     expect((mocks.grids.candList.data as { candId: number }[]).every((r) => r.candId > 0)).toBe(true);
     await typeInto(container.querySelector('[aria-label="낱말 찾기"]') as HTMLInputElement, "동기");
@@ -975,7 +975,25 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await act(async () => (mocks.grids.candList.onRowClick as (r: Record<string, unknown>) => void)(data[0]));
     await flush();
     expect(calls.filter((c) => c.action === "candView")).toHaveLength(views);
-    expect(mocks.grids.candList.highlightedRowKey).toBeNull();
+    // 오른쪽은 용어 관리와 같은 항목을 읽기 전용으로 보인다
+    expect(mocks.grids.candList.highlightedRowKey).toBe(-8494);
+    const pane = container.querySelector('[data-testid="lgc-term-read"]')!;
+    const fields = [...pane.querySelectorAll("tr")].map((tr) => [tr.querySelector("th")!.textContent, tr.querySelector("td")!.textContent]);
+    expect(fields).toEqual([
+      ["표기", "동기화"], ["의미 번호", "1"], ["정의", "두 자료를 같게 맞춤"], ["맥락", "—"], ["사용 시스템", "MES 1차"], ["구성 용어", "—"],
+      ["영문명", "Synchronization"], ["영문 약어", "SYNC"], ["동의어", "Sync(ERP)"], ["별칭", "싱크, 맞춤"], ["표준 결정 근거", "—"],
+    ]);
+    expect(pane.querySelector("input,textarea,select")).toBeNull();
+    expect(container.querySelector('[data-testid="lgc-cand-detail"]')).toBeNull();
+    // 용어 대상 행을 고르면 원래 상세로 돌아간다
+    await act(async () => (mocks.grids.candList.onRowClick as (r: Record<string, unknown>) => void)({ candId: 1, candStat: "NEW" }));
+    await flush();
+    expect(container.querySelector('[data-testid="lgc-term-read"]')).toBeNull();
+    expect(container.querySelector('[data-testid="lgc-cand-detail"]')).not.toBeNull();
+    // 용어 대상이 없고 등록 용어만 있으면 첫 용어를 바로 보인다
+    searchRows = [];
+    await click("조회", container);
+    expect(container.querySelector('[data-testid="lgc-term-read"]')?.textContent).toContain("동기화");
   });
 
   it("낱말 찾기 — 어디에도 없는 낱말은 등록이 필요하다고 알리고 [용어 대상에 넣기] 로 넣는다", async () => {

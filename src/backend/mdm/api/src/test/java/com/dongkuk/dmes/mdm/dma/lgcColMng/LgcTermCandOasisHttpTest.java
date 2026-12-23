@@ -396,7 +396,15 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
 
         // 등록된 용어도 함께 준다(수정 불가 행) — 일부 글자로도, 전체·등록 끝 조건의 첫 쪽만
         assertEquals("시험", result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시"))).path("terms").path(0).path("termName").asText());
-        assertEquals(1, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("stat", "REGISTERED"))).path("terms").size());
+        jdbc.update("UPDATE TB_MDM_TERM SET DEFINITION = '품질 확인', PART_TERM_IDS = (SELECT '[' || TERM_ID || ']' FROM TB_MDM_TERM WHERE TERM_NAME = '수량') WHERE TERM_NAME = '시험'");
+        JsonNode reg = result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("stat", "REGISTERED"))).path("terms");
+        assertEquals(1, reg.size());
+        // 오른쪽 읽기 전용 상세에 쓸 용어 관리 항목
+        assertEquals("품질 확인", reg.path(0).path("definition").asText(), reg.toString());
+        assertEquals("테스트", reg.path(0).path("aliases").path(0).asText());
+        assertEquals("MES 1차", reg.path(0).path("systems").path(0).asText());
+        assertEquals("수량 (QTY)", reg.path(0).path("partNames").path(0).asText());
+        assertTrue(reg.path(0).has("senseNo") && reg.path(0).has("context") && reg.path(0).has("synonyms") && reg.path(0).has("stdBasis"));
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("stat", "NEW"))).path("terms").size());
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("page", 2))).path("terms").size());
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode())).path("terms").size());

@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
+import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
+import com.dongkuk.dmes.mdm.dma.termMng.service.CompoundTermGraph;
 import static com.dongkuk.dmes.mdm.common.support.MdmErrors.invalid;
 
 import com.dongkuk.dmes.mdm.common.security.MdmStdAdminGuard;
@@ -259,8 +261,40 @@ public class LgcTermCandService {
         out.put("progress", store.progress());
         out.put("keywordInfo", keyword == null ? null : keywordInfo(keyword, dict));
         out.put("terms", keyword == null || page > 1 || !(stat == null || "REGISTERED".equals(stat)) ? List.of()
-                : store.termLookup(keyword, DEFAULT_LOOKUP_LIMIT));
+                : withTermDetail(store.termLookup(keyword, DEFAULT_LOOKUP_LIMIT)));
         return out;
+    }
+
+    /** 찾은 등록 용어에 용어 관리 상세와 같은 항목을 붙인다 — 화면 오른쪽 읽기 전용 상세(2026-12-23). */
+    private List<Map<String, Object>> withTermDetail(List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        Map<Long, com.dongkuk.dmes.mdm.entity.MdmTerm> terms = new HashMap<>();
+        termRepository.findAllById(rows.stream().map(r -> (Long) r.get("termId")).toList()).forEach(t -> terms.put(t.getTermId(), t));
+        Map<Long, List<Long>> partIds = new HashMap<>();
+        terms.values().forEach(t -> partIds.put(t.getTermId(), CompoundTermGraph.readIds(t.getPartTermIds())));
+        Map<Long, String> partNames = new HashMap<>();
+        List<Long> allParts = partIds.values().stream().flatMap(List::stream).distinct().toList();
+        if (!allParts.isEmpty()) {
+            termRepository.findAllById(allParts).forEach(t -> partNames.put(t.getTermId(),
+                    t.getEngAbbr() == null || t.getEngAbbr().isBlank() ? t.getTermName() : t.getTermName() + " (" + t.getEngAbbr() + ")"));
+        }
+        for (Map<String, Object> r : rows) {
+            com.dongkuk.dmes.mdm.entity.MdmTerm t = terms.get((Long) r.get("termId"));
+            if (t == null) {
+                continue;
+            }
+            r.put("senseNo", t.getSenseNo());
+            r.put("definition", t.getDefinition());
+            r.put("context", t.getContext());
+            r.put("systems", MdmJsonLists.readStrings(t.getSystems(), "SYSTEMS"));
+            r.put("synonyms", MdmJsonLists.readStrings(t.getSynonyms(), "SYNONYMS"));
+            r.put("aliases", MdmJsonLists.readStrings(t.getAliases(), "ALIASES"));
+            r.put("stdBasis", t.getStdBasis());
+            r.put("partNames", partIds.get(t.getTermId()).stream().map(id -> partNames.getOrDefault(id, "#" + id)).toList());
+        }
+        return rows;
     }
 
     /**
