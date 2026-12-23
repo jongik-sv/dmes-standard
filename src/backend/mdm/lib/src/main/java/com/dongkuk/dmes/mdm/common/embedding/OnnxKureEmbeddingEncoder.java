@@ -18,6 +18,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -106,6 +107,12 @@ public class OnnxKureEmbeddingEncoder implements TermEmbeddingEncoder, AutoClose
     private final boolean hasTokenTypeIds;
     private final Kind kind;
     private final String modelId;
+    /**
+     * 인코딩(읽기 잠금, 여럿이 함께)과 닫기(쓰기 잠금)를 겹치지 않게 한다. 서버를 끌 때 뒤에서 도는 인코딩이 끝나기 전에 세션을 닫으면
+     * onnxruntime 이 이미 푼 메모리를 읽어 JVM 이 SIGSEGV 로 죽는다(2026-12-22·23 hs_err 3건).
+     */
+    private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
+    private boolean closed;
 
     /** 스프링 빈 생성자. public 생성자가 둘이라 이 생성자를 지정해야 빈을 만들 수 있다. */
     @Autowired
@@ -159,7 +166,11 @@ public class OnnxKureEmbeddingEncoder implements TermEmbeddingEncoder, AutoClose
 
     @Override
     public float[] encode(String text) {
+        lifecycle.readLock().lock();
         try {
+            if (closed) {
+                throw new IllegalStateException("인코더가 닫혔다 — 서버가 꺼지는 중이다");
+            }
             Encoding enc = tokenizer.encode(kind.input(text == null ? "" : text));
             long[] ids = enc.getIds();
             long[] mask = enc.getAttentionMask();
@@ -182,6 +193,8 @@ public class OnnxKureEmbeddingEncoder implements TermEmbeddingEncoder, AutoClose
             }
         } catch (OrtException e) {
             throw new IllegalStateException("ONNX 인코딩 실패: " + e.getMessage(), e);
+        } finally {
+            lifecycle.readLock().unlock();
         }
     }
 
@@ -229,9 +242,19 @@ public class OnnxKureEmbeddingEncoder implements TermEmbeddingEncoder, AutoClose
         }
     }
 
+    /** 돌고 있는 인코딩이 끝나기를 기다렸다가 닫는다. 그 뒤의 인코딩은 {@link IllegalStateException} 이다. */
     @Override
     public void close() throws OrtException {
-        session.close();
-        tokenizer.close();
+        lifecycle.writeLock().lock();
+        try {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            session.close();
+            tokenizer.close();
+        } finally {
+            lifecycle.writeLock().unlock();
+        }
     }
 }

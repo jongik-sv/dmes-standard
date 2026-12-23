@@ -70,6 +70,39 @@ class OnnxKureEmbeddingEncoderManualTest {
         assertEquals(v3 ? 0.0881 : 0.5435, cosine("코일 (Coil)", "수량 (Quantity)"), 0.002);
     }
 
+    /**
+     * 서버를 끄는 동안 다른 스레드가 인코딩 중이어도 JVM 이 죽지 않는다 — 계산 중에 세션을 닫으면 onnxruntime 이 이미 푼 메모리를 읽어
+     * SIGSEGV 로 끝난다(2026-12-22·23 mdm hs_err 3건, 참고 사전 준비 스레드 {@code lgc-ref-kure-warm}).
+     */
+    @Test
+    void 인코딩_중에_닫아도_죽지_않고_뒤의_인코딩은_거절한다() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            OnnxKureEmbeddingEncoder own = new OnnxKureEmbeddingEncoder(modelDir, 1);
+            java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<Throwable> stopped = new java.util.concurrent.atomic.AtomicReference<>();
+            Thread worker = new Thread(() -> {
+                try {
+                    while (true) {
+                        own.encode("참고 사전 준비 " + done.get() + " (Reference Dictionary Warm Up)");
+                        done.incrementAndGet();
+                    }
+                } catch (Throwable t) {
+                    stopped.set(t);
+                }
+            });
+            worker.start();
+            while (done.get() < 3) {
+                Thread.sleep(1);
+            }
+            Thread.sleep(3L * round);
+            own.close();
+            worker.join(10_000);
+            assertTrue(!worker.isAlive(), "닫은 뒤에도 인코딩이 이어진다");
+            assertTrue(stopped.get() instanceof IllegalStateException, "닫힌 뒤 예외=" + stopped.get());
+            own.close(); // 두 번 닫아도 된다
+        }
+    }
+
     private static double cosine(String a, String b) {
         float[] x = encoder.encode(a);
         float[] y = encoder.encode(b);
