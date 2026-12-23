@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandRules;
 import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
@@ -50,13 +51,20 @@ public final class LgcInferCheck {
      * 사전 조회 결과 — 쓰기 트랜잭션에서 묶음 항목 전체를 한 번에 읽는다.
      *
      * @param surfaces 말의 비교 열쇠({@link TermSurfaces#key}) → 그 말을 표기·별칭·동의어로 가진 용어
+     * @param peers    대문자 약어 → 그 약어를 쓰는 확인함(등록 전) 용어 「용어명 (약어)」
      */
-    public record Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds, Map<String, List<SurfaceHit>> surfaces) {
+    public record Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds, Map<String, List<SurfaceHit>> surfaces,
+                       Map<String, String> peers) {
 
         public Dict {
             termIds = termIds == null ? Set.of() : termIds;
             abbrToTermIds = abbrToTermIds == null ? Map.of() : abbrToTermIds;
             surfaces = surfaces == null ? Map.of() : surfaces;
+            peers = peers == null ? Map.of() : peers;
+        }
+
+        public Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds, Map<String, List<SurfaceHit>> surfaces) {
+            this(termIds, abbrToTermIds, surfaces, Map.of());
         }
 
         public Dict(Set<Long> termIds, Map<String, List<Long>> abbrToTermIds) {
@@ -66,6 +74,48 @@ public final class LgcInferCheck {
 
     /** 말 하나를 가진 사전 용어 — {@code via} = {@code NAME}·{@code ALIAS}·{@code SYNONYM}. */
     public record SurfaceHit(long termId, String termName, String via) {
+    }
+
+    /**
+     * 담당자가 조치를 합성어로 정한 낱말의 답(2026-12-23) — LLM 이 다른 조치를 답해도 합성어로 둔다. 한글이 든 낱말은 낱말이 용어명이다. 서버가
+     * 나눈 구성 용어({@code parts})가 있으면 그 약어를 쓰고, 없으면 LLM 의 {@code partAbbrs}(비면 나누기 조각의 약어)를 쓴다.
+     */
+    public static JsonNode forceCompound(JsonNode item, String word, List<LgcCandRules.CompoundPart> parts) {
+        com.fasterxml.jackson.databind.node.ObjectNode o = item.deepCopy();
+        o.put("action", "COMPOUND");
+        o.putNull("repTermId");
+        if (text(o.get("termName")) == null || word.codePoints().anyMatch(c -> Character.UnicodeScript.of(c) == Character.UnicodeScript.HANGUL)) {
+            o.put("termName", word);
+        }
+        List<String> abbrs = new ArrayList<>();
+        if (!parts.isEmpty()) {
+            parts.forEach(p -> abbrs.addAll(List.of(p.abbr().split("_")))); // 합성어 조각은 그 구성 약어로 편다
+        } else {
+            abbrs.addAll(partList(o.get("partAbbrs")));
+            if (abbrs.isEmpty() && o.path("parts").isArray()) {
+                o.path("parts").forEach(p -> {
+                    String a = p.isObject() ? upper(text(p.get("engAbbr"))) : null;
+                    if (a != null) {
+                        abbrs.addAll(List.of(a.split("_")));
+                    }
+                });
+            }
+        }
+        com.fasterxml.jackson.databind.node.ArrayNode arr = o.putArray("partAbbrs");
+        abbrs.forEach(arr::add);
+        o.putNull("engAbbr"); // 약어는 구성 약어를 이은 값
+        return o;
+    }
+
+    /** 합성어로 정한 유추의 안내 — 낱말을 나누지 못했거나, 조각에 맞는 용어가 여럿이다. */
+    static List<Map<String, Object>> compoundIssues(List<LgcCandRules.CompoundPart> parts) {
+        if (parts.isEmpty()) {
+            return List.of(issue("partAbbrs", "COMPOUND_PARTS", "WARN",
+                    "낱말을 등록·확인함 용어만으로 나누지 못했습니다. 없는 조각을 용어 대상에서 먼저 확인하거나 구성 용어를 직접 넣으세요"));
+        }
+        return parts.stream().filter(p -> !p.homonyms().isEmpty()).map(p -> issue("partAbbrs", "PART_AMBIGUOUS", "WARN",
+                "조각 「" + p.piece() + "」 에 맞는 용어가 여럿입니다. 고른 용어 " + p.termName() + " (" + p.abbr() + "), 다른 용어 "
+                        + String.join(", ", p.homonyms()))).toList();
     }
 
     /** 항목들의 별칭·동의어 말(다듬기 전, 겹침 조회용). */
@@ -194,7 +244,10 @@ public final class LgcInferCheck {
                 continue;
             }
             List<Long> ids = dict.abbrToTermIds().get(p);
-            if (ids == null || ids.isEmpty()) {
+            if ((ids == null || ids.isEmpty()) && dict.peers().containsKey(p)) {
+                // 확인함 대상은 등록한 용어처럼 본다 — 용어 ID 는 등록할 때 정해진다
+                checks.add(issue("partAbbrs", "PART_PENDING", "WARN", "구성 용어 「" + dict.peers().get(p) + "」 확인함(등록 전) — 함께 등록하거나 먼저 등록하세요"));
+            } else if (ids == null || ids.isEmpty()) {
                 checks.add(issue("partAbbrs", "PART_NOT_FOUND", "ERROR", "사전에 없는 구성 약어입니다: " + p));
                 partsOk = false;
             } else {

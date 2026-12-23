@@ -454,6 +454,8 @@ flowchart TD
 ### 재분해·직접 맞추기
 
 - 재분해: `split {candIds}`(2026-12-23, 표준 관리자). 대상에 걸린 행(`LgcCandCollector.evidenceRows`)만 지금 용어 사전으로 다시 분해합니다. 이 호출은 빈 대상을 정리하지 않습니다(보던 대상 유지).
+- 조치를 정한 유추: `inferStart` 의 `fixAction` 은 `COMPOUND` 만 허용합니다(`all` 과 함께 주면 `MDM021`). 서버가 `LgcCandRules.compoundParts` 로 낱말을 사전 용어·확인함 대상으로 나누고, LLM 답은 `LgcInferCheck.forceCompound` 로 합성어로 바꿉니다. `AI_JSON.fixAction` 에 기록합니다.
+- 확인함 구성 용어: 검사 `PARTS` 를 통과합니다. `candRegister` 는 새 용어 → 합성어 → 별칭·동의어 순서로 등록합니다(`registerOrder`).
 - 유추 전 재분해: `inferStart` 는 대상에 걸린 행을 먼저 다시 분해합니다(`LgcTermCandService.inferStart`). 걸린 행이 없어진 낱말은 줄에 넣지 않고 `cleared` 로 반환합니다.
 - 직접 맞추기 저장: `candHint {candId, target: "align", lgcColIds[], align: [{surface, at[]}], sameRows}`. 응답 `{changed, resplit, newCands, left}`. 권한은 힌트와 같습니다(담당자 가능).
 - `at` = 기존 컬럼명을 `_` 로 나눈 빈 아닌 조각 순번(0부터). `align` 이 빈 목록이면 직접 맞춤을 삭제합니다. `sameRows` 면 컬럼명·다듬은 설명이 같은 행 모두에 저장합니다.

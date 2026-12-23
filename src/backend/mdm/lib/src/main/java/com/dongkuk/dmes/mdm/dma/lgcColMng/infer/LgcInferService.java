@@ -14,6 +14,7 @@ import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
 import com.dongkuk.dmes.mdm.contract.common.MdmCheckIssue;
 import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
 import com.dongkuk.dmes.mdm.contract.common.MdmNativeAuditSupport;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandRules;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
@@ -114,8 +115,8 @@ public class LgcInferService {
     /** 작업자마다 지금 부르는 묶음(시작 순서대로). */
     private final Map<Thread, Active> active = new LinkedHashMap<>();
 
-    /** 줄의 대상 하나 — 시작한 사람의 감사 값과 고른 모델 ID 를 함께 둔다. */
-    record Item(long candId, AuditStamp stamp, String modelId) {
+    /** 줄의 대상 하나 — 시작한 사람의 감사 값, 고른 모델 ID, 조치를 합성어로 정했는지를 함께 둔다. */
+    record Item(long candId, AuditStamp stamp, String modelId, boolean compound) {
     }
 
     /** 지금 부르는 묶음 — 모델 ID 와 낱말 글(입력을 읽기 전이면 null). */
@@ -190,6 +191,13 @@ public class LgcInferService {
         if (all && hint != null) {
             throw MdmErrors.invalid("힌트는 고른 낱말에만 넣습니다. 유추 전 전체 실행에는 힌트를 넣을 수 없습니다");
         }
+        String fixAction = r == null || r.getFixAction() == null || r.getFixAction().isBlank() ? null : r.getFixAction().strip();
+        if (fixAction != null && !LgcCandRules.COMPOUND.equals(fixAction)) {
+            throw MdmErrors.invalid("조치를 정한 유추는 합성어(COMPOUND)만 할 수 있습니다: " + fixAction);
+        }
+        if (all && fixAction != null) {
+            throw MdmErrors.invalid("조치를 정한 유추는 고른 낱말에만 합니다");
+        }
         List<Long> requested = all || r == null || r.getCandIds() == null ? List.of()
                 : r.getCandIds().stream().filter(Objects::nonNull).distinct().toList();
         if (!all && requested.isEmpty()) {
@@ -213,7 +221,7 @@ public class LgcInferService {
             }
             for (Long id : fresh) {
                 pending.add(id);
-                queue.addLast(new Item(id, stamp, modelId));
+                queue.addLast(new Item(id, stamp, modelId, fixAction != null));
             }
             // 남은 줄에 필요한 만큼만 작업자를 더한다(도는 작업자 + 새 작업자 ≤ concurrency)
             int size = llm.batchSize();
@@ -423,7 +431,9 @@ public class LgcInferService {
         MdmLlm chosen = models.get(batch.get(0).modelId());
         List<Long> ids = batch.stream().map(Item::candId).toList();
         Map<Long, AuditStamp> stamps = batch.stream().collect(Collectors.toMap(Item::candId, Item::stamp, (a, b) -> a));
-        List<LgcInferInput> inputs = readTx.execute(s -> store.loadInputs(ids));
+        Set<Long> compound = batch.stream().filter(Item::compound).map(Item::candId).collect(Collectors.toSet());
+        List<LgcInferInput> inputs = readTx.execute(s -> store.loadInputs(ids).stream()
+                .map(in -> compound.contains(in.candId()) ? in.withCompound(store.compoundParts(in.word())) : in).toList());
         if (inputs == null || inputs.isEmpty()) {
             return new Counts(0, 0, ids.size());
         }
@@ -445,7 +455,12 @@ public class LgcInferService {
             if ("length".equalsIgnoreCase(stop) || "max_tokens".equalsIgnoreCase(stop)) {
                 batchErr = "답이 잘렸습니다(max-tokens)";
             } else {
-                items = LgcInferReply.parse(reply.text(), words);
+                items = new LinkedHashMap<>(LgcInferReply.parse(reply.text(), words));
+                for (LgcInferInput in : inputs) {
+                    if (in.compound() != null) {
+                        items.computeIfPresent(in.word(), (w, n) -> LgcInferCheck.forceCompound(n, w, in.compound()));
+                    }
+                }
             }
         } catch (LlmTimeoutException e) {
             batchErr = "LLM 시간 초과";
@@ -478,7 +493,8 @@ public class LgcInferService {
             LgcInferCheck.Dict dict = new LgcInferCheck.Dict(
                     repIds.isEmpty() ? Set.of() : store.existingTermIds(repIds),
                     abbrs.isEmpty() ? Map.of() : store.termIdsByAbbr(abbrs),
-                    surfaces.isEmpty() ? Map.of() : store.termsBySurface(surfaces));
+                    surfaces.isEmpty() ? Map.of() : store.termsBySurface(surfaces),
+                    abbrs.isEmpty() ? Map.of() : store.peersByAbbr(abbrs));
             for (LgcInferInput in : inputs) {
                 AuditStamp st = stamp(stamps.get(in.candId()));
                 JsonNode item = got.get(in.word());
@@ -491,6 +507,12 @@ public class LgcInferService {
                     Map<String, Object> checked = LgcInferCheck.check(item, in.word(), dict, model, at);
                     if (in.hint() != null) {
                         checked.put("hint", in.hint()); // 이 유추에 실제로 넣은 사람 힌트
+                    }
+                    if (in.compound() != null) {
+                        checked.put("fixAction", LgcCandRules.COMPOUND); // 담당자가 정한 조치
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> checks = (List<Map<String, Object>>) checked.get("checks");
+                        checks.addAll(LgcInferCheck.compoundIssues(in.compound()));
                     }
                     String json = JSON.writeValueAsString(checked);
                     store.saveResult(in.candId(), json, st);

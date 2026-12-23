@@ -37,6 +37,7 @@ import {
   evidenceMark,
   evidenceRows,
   evidenceTables,
+  inferFixAction,
   initialDraft,
   isFailedCheck,
   isListKey,
@@ -68,6 +69,7 @@ import {
   type CandView,
   type KureRow,
   type TermLookupRow,
+  type InferFixAction,
 } from "./CandTypes";
 
 const EMPTY_TEXT = "—";
@@ -219,7 +221,8 @@ export interface CandDetailProps {
   perms: CandDetailPerms;
   /** KURE 행 단추 문맥. */
   kureAction: KureActionValue;
-  onReinfer: () => void;
+  /** `fixAction` = 사람이 정한 조치(합성어). 없으면 LLM 이 고른다. */
+  onReinfer: (fixAction?: InferFixAction) => void;
   onHold: () => void;
   onReject: () => void;
   onRelease: () => void;
@@ -232,7 +235,7 @@ export interface CandDetailProps {
   /** 사람 옛 약어 저장 — 빈 글이면 지운다(계산 값으로). */
   onSaveOldAbbr: (oldAbbr: string) => void;
   /** [힌트 넣고 유추 다시] — 힌트를 저장한 뒤 이 낱말을 다시 유추한다. */
-  onHintReinfer: (hint: string) => void;
+  onHintReinfer: (hint: string, fixAction?: InferFixAction) => void;
   /** [재분해] — 이 낱말에 걸린 행을 지금 용어 사전으로 다시 분해한다(표준 관리자). */
   onResplit: () => void;
   /** 직접 맞추기 저장·되돌리기. */
@@ -401,6 +404,7 @@ export const CandDetail = memo(function CandDetail({
     setDraft((p) => ({ ...p, [k]: v.slice(0, CAND_SURFACES_MAX) }));
   };
 
+  const fixAction = inferFixAction(draft, ai);
   const registered = stat === "REGISTERED";
   const splitDone = stat === "SPLIT";
   const parked = stat === "HOLD" || stat === "REJECTED" || splitDone;
@@ -524,7 +528,7 @@ export const CandDetail = memo(function CandDetail({
       >
         <div style={BODY}>
           <div style={ACTION_BAR} data-testid="lgc-cand-detail-buttons">
-            <Button aiPress="confirm" disabled={locked || !perms.infer} onClick={settle(onReinfer)}>
+            <Button aiPress="confirm" disabled={locked || !perms.infer} onClick={settle(() => onReinfer(fixAction))}>
               유추 다시
             </Button>
             {parked ? (
@@ -751,7 +755,11 @@ export const CandDetail = memo(function CandDetail({
               <Button size="sm" disabled={hintOff || hintTooLong} onClick={settleHint(onSaveHint)}>
                 힌트 저장
               </Button>
-              <Button size="sm" aiPress="confirm" disabled={hintOff || hintTooLong || !perms.infer} onClick={settleHint(onHintReinfer)}>
+              <Button size="sm" aiPress="confirm" disabled={hintOff || hintTooLong || !perms.infer} onClick={settleHint((h) => {
+                // 정한 조치로 유추하면 확정 칸을 새 유추 값으로 채운다
+                if (fixAction) dirtyRef.current = false;
+                onHintReinfer(h, fixAction);
+              })}>
                 힌트 넣고 유추 다시
               </Button>
             </div>

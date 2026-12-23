@@ -587,6 +587,22 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(last("inferStart")).toEqual({ candIds: [1], modelId: "inhouse" });
   });
 
+  it("조치를 합성어로 바꾸고 [유추 다시] — fixAction 을 싣고, 바꾸지 않으면 싣지 않는다", async () => {
+    // 시작하자마자 끝난 작업으로 답한다 — 도는 동안에는 단추가 비활성이다
+    startReply = { jobId: "INF1", queued: 1, skipped: 0 };
+    view = { ...view, ai: { ...(view.ai as Record<string, unknown>), action: "SPLIT" } };
+    await render();
+    await openRow(1);
+    await click("유추 다시", detail());
+    expect(last("inferStart")).not.toHaveProperty("fixAction");
+    await selectValue(container.querySelector('[aria-label="조치 확정 값"]') as unknown as HTMLSelectElement, "COMPOUND");
+    await click("유추 다시", detail());
+    expect(last("inferStart")).toMatchObject({ candIds: [1], fixAction: "COMPOUND" });
+    await selectValue(container.querySelector('[aria-label="조치 확정 값"]') as unknown as HTMLSelectElement, "COMPOUND");
+    await click("힌트 넣고 유추 다시", detail());
+    expect(last("inferStart")).toMatchObject({ candIds: [1], fixAction: "COMPOUND" });
+  });
+
   it("선택 유추 — 체크한 ID 로 inferStart, 도는 동안 진행 글, 끝나면 목록 다시 조회(고치던 칸은 남음)", async () => {
     await render();
     await openRow(1);

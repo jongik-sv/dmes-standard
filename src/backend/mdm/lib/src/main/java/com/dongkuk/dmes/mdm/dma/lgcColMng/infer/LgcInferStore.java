@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
 import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandRules;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,12 @@ public interface LgcInferStore {
 
     /** 유추 입력(§9.3). 지금 유추할 수 없는 대상은 빠진다. */
     List<LgcInferInput> loadInputs(List<Long> candIds);
+
+    /** 조치를 합성어로 정한 낱말의 구성 용어({@code LgcCandRules.compoundParts}). 사전·확인함 용어만으로 못 나누면 빈 목록. */
+    List<LgcCandRules.CompoundPart> compoundParts(String word);
+
+    /** 대문자 약어 → 그 약어를 쓰는 확인함(등록 전) 새 용어·합성어 「용어명 (약어)」. */
+    Map<String, String> peersByAbbr(Collection<String> abbrs);
 
     /** 사전에 있는 용어 ID. */
     Set<Long> existingTermIds(Collection<Long> termIds);

@@ -37,6 +37,7 @@ import {
   type SplitPartPreview,
   type TermLookupRow,
   type WordCutResult,
+  InferFixAction,
 } from "./CandTypes";
 
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v.toLocaleString() : "—");
@@ -364,6 +365,11 @@ export function repCandIdOf(v: string | null | undefined): number | null {
   if (!v || !v.startsWith(REP_CAND_PREFIX)) return null;
   const n = Number(v.slice(REP_CAND_PREFIX.length));
   return Number.isFinite(n) ? n : null;
+}
+
+/** 유추에 같이 보낼 조치 — 사람이 조치를 합성어로 바꿨거나, 앞서 합성어로 정하고 유추한 대상이면 합성어. 아니면 LLM 이 고른다. */
+export function inferFixAction(draft: CandDraft, ai: CandAiFields | null | undefined): InferFixAction | undefined {
+  return draft.action === "COMPOUND" && (ai?.action !== "COMPOUND" || ai.fixAction === "COMPOUND") ? "COMPOUND" : undefined;
 }
 
 /** 유추 값 칸 글. 별칭·동의어는 「어닐링, 풀림」. */

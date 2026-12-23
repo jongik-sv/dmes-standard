@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcTermCandStore;
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandRules;
 import com.dongkuk.dmes.mdm.common.support.MdmTemporalBinder;
 import com.dongkuk.dmes.mdm.contract.common.AuditStamp;
 import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcAlign;
@@ -54,13 +56,15 @@ public class LgcInferJdbcStore implements LgcInferStore {
 
     private final LgcTokenSimilarity similarity;
     private final MdmTermRepository termRepository;
+    private final LgcTermCandStore cands;
 
     public LgcInferJdbcStore(JdbcTemplate jdbc, MdmTemporalBinder temporal, LgcTokenSimilarity similarity,
-                             MdmTermRepository termRepository) {
+                             MdmTermRepository termRepository, LgcTermCandStore cands) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
         this.temporal = temporal;
         this.similarity = similarity;
         this.termRepository = termRepository;
+        this.cands = cands;
     }
 
     @Override
@@ -387,6 +391,22 @@ public class LgcInferJdbcStore implements LgcInferStore {
             m.put("synonyms", rs.getString("SYNONYMS"));
             return m;
         });
+    }
+
+    @Override
+    public List<LgcCandRules.CompoundPart> compoundParts(String word) {
+        return LgcCandRules.compoundParts(word, TermDictionaryLoader.load(termRepository), cands.confirmedPeers());
+    }
+
+    @Override
+    public Map<String, String> peersByAbbr(Collection<String> abbrs) {
+        Map<String, String> out = new HashMap<>();
+        for (LgcCandRules.Peer p : cands.confirmedPeers()) {
+            if (p.repCapable() && p.engAbbr() != null && abbrs.contains(p.engAbbr().toUpperCase(Locale.ROOT))) {
+                out.putIfAbsent(p.engAbbr().toUpperCase(Locale.ROOT), p.label());
+            }
+        }
+        return out;
     }
 
     @Override

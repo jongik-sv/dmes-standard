@@ -20,6 +20,7 @@ import type {
   CandSearchResult,
   CandView,
   CompoundSuggest,
+  InferFixAction,
   InferModel,
   InferStartResult,
   InferStatus,
@@ -194,11 +195,12 @@ export function candAdd(words: string[]): Promise<Record<string, unknown>> {
 
 /**
  * 유추 시작(B-101) — 고른 대상 또는 유추 전 전체. 곧바로 작업 ID 를 돌려준다. `modelId` 가 있으면 그 모델로 유추한다(없으면 기본 모델).
+ * `fixAction` 이 있으면(합성어) 서버가 그 조치로 유추하고 구성 용어를 사전·확인함 대상에서 찾는다.
  * `hint` 가 있으면 서버가 고른 대상마다 사람 힌트로 먼저 저장한다(비면 기존 힌트 그대로, 전체 실행에는 넣지 않는다).
  */
-export function inferStart(target: { candIds: number[] } | { all: true }, modelId?: string | null, hint?: string | null): Promise<InferStartResult> {
+export function inferStart(target: { candIds: number[] } | { all: true }, modelId?: string | null, hint?: string | null, fixAction?: InferFixAction): Promise<InferStartResult> {
   const h = hint?.trim() ?? "";
-  return call<InferStartResult>("inferStart", { ...target, ...(modelId ? { modelId } : {}), ...(h !== "" && "candIds" in target ? { hint: h } : {}) });
+  return call<InferStartResult>("inferStart", { ...target, ...(modelId ? { modelId } : {}), ...(h !== "" && "candIds" in target ? { hint: h } : {}), ...(fixAction ? { fixAction } : {}) });
 }
 
 function inferModels(v: unknown): InferModel[] {

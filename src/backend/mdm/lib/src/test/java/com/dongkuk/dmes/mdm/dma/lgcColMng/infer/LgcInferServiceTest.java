@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandRules;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -158,6 +159,42 @@ class LgcInferServiceTest {
         Map<String, Object> st = service.status();
         assertEquals(2, st.get("done"));
         assertEquals(1, st.get("failed"));
+    }
+
+    @Test
+    void 조치를_합성어로_정하면_LLM_이_나누기로_답해도_서버가_찾은_구성_용어로_합성어가_된다() throws Exception {
+        store.add(1, "결정법", "INFERRED");
+        store.add(2, "모름법", "INFERRED");
+        store.terms.put(8397L, "MTH");
+        store.peers.put("DCS", "결정 (DCS)");
+        store.compounds.put("결정법", List.of(new LgcCandRules.CompoundPart("결정", "결정", "DCS", false, List.of()),
+                new LgcCandRules.CompoundPart("법", "방법", "MTH", true, List.of())));
+        service = service(llm(words -> "[{\"word\":\"결정법\",\"action\":\"SPLIT\",\"termName\":\"결정방법\",\"engName\":\"Decision Method\","
+                + "\"definition\":\"정하는 방법\",\"parts\":[\"결정\",\"법\"],\"confidence\":\"M\"},"
+                + "{\"word\":\"모름법\",\"action\":\"SPLIT\",\"parts\":[\"모름\",\"법\"],\"confidence\":\"L\"}]", 5), true);
+        LgcInferStartRequest r = new LgcInferStartRequest(List.of(1L, 2L), null);
+        r.setFixAction("COMPOUND");
+        service.start(r);
+        awaitIdle();
+
+        com.fasterxml.jackson.databind.JsonNode ai = new com.fasterxml.jackson.databind.ObjectMapper().readTree(store.ai(1));
+        assertEquals("COMPOUND", ai.path("action").asText());
+        assertEquals("COMPOUND", ai.path("fixAction").asText());
+        assertEquals("결정법", ai.path("termName").asText());
+        assertEquals("DCS_MTH", ai.path("engAbbr").asText());
+        assertEquals("[\"DCS\",\"MTH\"]", ai.path("partAbbrs").toString());
+        assertEquals("Decision Method", ai.path("engName").asText());
+        assertTrue(ai.path("checks").toString().contains("PART_PENDING"), ai.toString());
+        // 못 나눈 낱말도 합성어로 두고 안내를 남긴다
+        com.fasterxml.jackson.databind.JsonNode none = new com.fasterxml.jackson.databind.ObjectMapper().readTree(store.ai(2));
+        assertEquals("COMPOUND", none.path("action").asText());
+        assertTrue(none.path("checks").toString().contains("COMPOUND_PARTS"), none.toString());
+
+        r.setFixAction("ALIAS");
+        assertThrows(RuntimeException.class, () -> service.start(r));
+        LgcInferStartRequest all = new LgcInferStartRequest(null, true);
+        all.setFixAction("COMPOUND");
+        assertThrows(RuntimeException.class, () -> service.start(all));
     }
 
     @Test
@@ -766,6 +803,22 @@ class LgcInferServiceTest {
         final Map<Long, String> terms = new ConcurrentHashMap<>();
         /** 말 비교 열쇠(대문자) → 그 말을 가진 사전 용어. */
         final Map<String, List<LgcInferCheck.SurfaceHit>> surfaces = new ConcurrentHashMap<>();
+
+        /** 낱말 → 합성어 구성 용어, 약어 → 확인함 용어. */
+        final Map<String, List<LgcCandRules.CompoundPart>> compounds = new ConcurrentHashMap<>();
+        final Map<String, String> peers = new ConcurrentHashMap<>();
+
+        @Override
+        public List<LgcCandRules.CompoundPart> compoundParts(String w) {
+            assertTrue(TransactionSynchronizationManager.isCurrentTransactionReadOnly(), "구성 용어는 읽기 트랜잭션에서 찾는다");
+            return compounds.getOrDefault(w, List.of());
+        }
+
+        @Override
+        public Map<String, String> peersByAbbr(Collection<String> abbrs) {
+            return peers.entrySet().stream().filter(e -> abbrs.contains(e.getKey()))
+                    .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        }
 
         void add(long id, String w, String s) {
             word.put(id, w);

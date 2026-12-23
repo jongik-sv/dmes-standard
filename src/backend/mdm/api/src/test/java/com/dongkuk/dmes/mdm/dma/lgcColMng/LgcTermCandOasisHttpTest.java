@@ -1023,6 +1023,28 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void C16b_합성어의_구성_용어가_확인함이면_저장되고_등록은_구성_용어부터_한다() throws Exception {
+        insertTerm("방법", "MTH");
+        load(row("A", "TB_A", "DCS_CLS", "결정 구분자"), row("A", "TB_B", "WGT_DCS_MTH", "결정법 구분자"));
+        result(post("candAdd", STD_ADMIN, json.createObjectNode().set("words", json.createArrayNode().add("결정").add("결정법"))));
+        long part = candIdOf("결정");
+        long comp = candIdOf("결정법");
+        result(post("candSave", STEWARD, saveParams(part, fix("NEW_TERM").put("termName", "결정").put("engAbbr", "DCS")
+                .put("definition", "정함"))));
+        JsonNode saved = result(post("candSave", STEWARD, saveParams(comp, fix("COMPOUND").put("termName", "결정법")
+                .put("engAbbr", "DCS_MTH").put("partAbbrs", "DCS_MTH"))));
+        assertTrue(saved.path("checks").toString().contains("등록 전"), saved.path("checks").toString());
+        // 합성어만 등록하면 구성 용어를 먼저 등록하라고 한다
+        JsonNode alone = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(comp))));
+        assertEquals(0, alone.path("okCount").asInt(), alone.toString());
+        assertTrue(alone.path("results").path(0).path("message").asText().contains("먼저 등록"), alone.toString());
+        // 함께 고르면 합성어를 앞에 줘도 구성 용어부터 등록한다
+        JsonNode r = result(post("candRegister", STD_ADMIN, json.createObjectNode().set("candIds", ids(comp, part))));
+        assertEquals(2, r.path("okCount").asInt(), r.toString());
+        assertEquals("DCS_MTH", jdbc.queryForObject("SELECT ENG_ABBR FROM TB_MDM_TERM WHERE TERM_NAME = '결정법'", String.class));
+    }
+
+    @Test
     void C16c_확인함_대상을_대표로_별칭을_잇고_등록은_대표부터_하며_겹침은_겹쳐도_등록으로만_넘긴다() throws Exception {
         insertTerm("번호", "NO");
         load(row("A", "TB_A", "ANN_BASE_NO", "ANN 소둔 번호"), row("A", "TB_B", "HT_NO", "가열처리 번호"));

@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.infer;
 
+import com.dongkuk.dmes.mdm.dma.lgcColMng.service.LgcCandRules;
 import java.util.List;
 import java.util.Map;
 
@@ -20,11 +21,13 @@ import java.util.Map;
  * @param pieces        엔진이 사전 최장 일치로 자른 조각 {@code {piece, known, termName?, abbr?}} — 낱말 안에 사전 용어가 들어 있을 때만
  *                      (2개 이상, 붙여 쓴 덩어리 나누기 단서). 없으면 빈 목록
  * @param abbrHintsUncertain 자리를 못 맞춘 남은 조각(자리 불확실, 다른 낱말 것일 수 있음) — {@code abbrHints} 가 비었을 때만. 없으면 빈 목록
+ * @param compound      담당자가 조치를 합성어로 정했을 때 서버가 나눈 구성 용어. 정하지 않았으면 null, 못 나눴으면 빈 목록
  */
 public record LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames,
                             List<String> abbrHints, List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms,
                             List<Map<String, Object>> refs, String hint, List<Map<String, Object>> examples,
-                            List<Map<String, Object>> pieces, List<String> abbrHintsUncertain) {
+                            List<Map<String, Object>> pieces, List<String> abbrHintsUncertain,
+                            List<LgcCandRules.CompoundPart> compound) {
 
     public LgcInferInput {
         descriptions = descriptions == null ? List.of() : List.copyOf(descriptions);
@@ -37,6 +40,13 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
         examples = examples == null ? List.of() : List.copyOf(examples);
         pieces = pieces == null ? List.of() : List.copyOf(pieces);
         abbrHintsUncertain = abbrHintsUncertain == null ? List.of() : List.copyOf(abbrHintsUncertain);
+    }
+
+    /** 조치를 정하지 않은 입력. */
+    public LgcInferInput(long candId, String word, List<String> descriptions, List<String> columnNames, List<String> abbrHints,
+                         List<Map<String, Object>> kure, List<Map<String, Object>> sameAbbrTerms, List<Map<String, Object>> refs,
+                         String hint, List<Map<String, Object>> examples, List<Map<String, Object>> pieces, List<String> abbrHintsUncertain) {
+        this(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, hint, examples, pieces, abbrHintsUncertain, null);
     }
 
     /** 자리 불확실 조각 없는 입력. */
@@ -74,6 +84,12 @@ public record LgcInferInput(long candId, String word, List<String> descriptions,
     /** 이 입력에 힌트를 붙인 사본. */
     public LgcInferInput withHint(String h) {
         return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, h, examples, pieces,
-                abbrHintsUncertain);
+                abbrHintsUncertain, compound);
+    }
+
+    /** 담당자가 조치를 합성어로 정한 사본. {@code parts} = 서버가 나눈 구성 용어(못 나눴으면 빈 목록). */
+    public LgcInferInput withCompound(List<LgcCandRules.CompoundPart> parts) {
+        return new LgcInferInput(candId, word, descriptions, columnNames, abbrHints, kure, sameAbbrTerms, refs, hint, examples, pieces,
+                abbrHintsUncertain, parts == null ? List.of() : List.copyOf(parts));
     }
 }

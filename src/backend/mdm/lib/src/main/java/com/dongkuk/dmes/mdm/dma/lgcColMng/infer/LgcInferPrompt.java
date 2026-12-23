@@ -35,6 +35,11 @@ public final class LgcInferPrompt {
             - hint 를 따랐으면 reason 에 「힌트」를 넣는다. hint 가 없는 낱말은 평소대로 정한다.
             - 짧은 낱말(특히 한 글자)에 더 긴 말이 hint 로 오면(예 재 → 「재처리」), 그 말은 걸린 예 중 한 뜻의 맥락이다. 모든 행의 용어명이 아니다.
 
+            [담당자가 정한 조치 fixAction]
+            - fixAction 이 COMPOUND 인 낱말은 담당자가 합성어로 정했다. action 은 COMPOUND 로만 답한다(SPLIT·NEW_TERM·ALIAS 금지).
+            - termName 은 낱말 그대로 둔다(영문 낱말이면 한글 이름). engName·definition 은 구성 용어를 이은 뜻으로 채운다.
+            - compoundParts 는 서버가 정한 구성 용어다. 있으면 partAbbrs 에 그 약어를 순서대로 쓴다. 없으면 사전 약어로 네가 찾는다.
+
             [뜻이 여럿인 낱말]
             - 걸린 예(descriptions·examples)에서 낱말이 두 가지 이상 뜻으로 쓰이면(예 재: 재처리·재투입의 「다시」와 포장재·일반재의 「자재」)
               termName 은 낱말 그대로 두거나 그 낱말이 뜻하는 한 말로만 정한다. 낱말을 품은 더 긴 말(예 재처리)을 termName 으로 쓰지 않는다.
@@ -115,6 +120,18 @@ public final class LgcInferPrompt {
             m.put("refs", in.refs());
             if (in.hint() != null) {
                 m.put("hint", in.hint());
+            }
+            if (in.compound() != null) {
+                m.put("fixAction", "COMPOUND");
+                if (!in.compound().isEmpty()) {
+                    m.put("compoundParts", in.compound().stream().map(p -> {
+                        Map<String, Object> c = new LinkedHashMap<>();
+                        c.put("piece", p.piece());
+                        c.put("termName", p.termName());
+                        c.put("abbr", p.abbr());
+                        return c;
+                    }).toList());
+                }
             }
             if (!in.examples().isEmpty()) {
                 m.put("examples", in.examples());

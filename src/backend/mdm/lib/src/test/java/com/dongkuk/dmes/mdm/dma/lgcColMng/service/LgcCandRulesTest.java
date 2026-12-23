@@ -336,6 +336,27 @@ class LgcCandRulesTest {
     }
 
     @Test
+    @DisplayName("합성어 구성 용어 — 사전·확인함 대상만으로 낱말 전체를 나누고, 빈틈이 있으면 빈 목록, 확인함 구성 용어는 등록 전 안내")
+    void compoundParts() {
+        TermDictionary dict = TermDictionary.of(List.of(new TermEntry(2L, "방법", 1, "", null, "Method", "MTH", "[\"법\"]", "[]"),
+                new TermEntry(3L, "시트", 1, "", null, "Sheet", "SHT", "[]", "[]")));
+        List<LgcCandRules.Peer> peers = List.of(LgcCandRules.peerOf(10L, "결정",
+                LgcCandRules.normalizeFix(Map.of("action", "NEW_TERM", "termName", "결정", "engAbbr", "DCS", "definition", "정함"))));
+        List<LgcCandRules.CompoundPart> parts = LgcCandRules.compoundParts("결정법", dict, peers);
+        assertThat(parts).extracting(LgcCandRules.CompoundPart::piece).containsExactly("결정", "법");
+        assertThat(parts).extracting(LgcCandRules.CompoundPart::abbr).containsExactly("DCS", "MTH");
+        assertThat(parts).extracting(LgcCandRules.CompoundPart::registered).containsExactly(false, true);
+        assertThat(LgcCandRules.compoundParts("모름법", dict, peers)).isEmpty();
+        assertThat(LgcCandRules.compoundParts("시트", dict, peers)).as("낱말 전체가 한 용어면 나누지 않는다").isEmpty();
+
+        Map<String, Object> fix = LgcCandRules.normalizeFix(Map.of("action", "COMPOUND", "termName", "결정법", "partAbbrs", "DCS_MTH"));
+        List<Map<String, Object>> checks = LgcCandRules.checks(fix, dict, Map.of(), 1L, null, peers);
+        assertThat(LgcCandRules.blocked(checks)).isFalse();
+        assertThat(checks).filteredOn(m -> "PARTS".equals(m.get("code"))).first().extracting(m -> m.get("message")).asString()
+                .contains("결정 (DCS)").contains("등록 전");
+    }
+
+    @Test
     @DisplayName("추천 합성어 — 70% 이상 같은 약어 묶음이고 조각이 모두 사전 약어면 추천, 다른 모르는 낱말이 있는 행은 세지 않음")
     void compoundSuggest() {
         Object s1 = split("FORWARD", List.of(token(1, "시트수", "UNKNOWN", "*", false), token(2, "코드", "MATCHED", "CD", false)));

@@ -17,6 +17,8 @@ public class LgcInferStartRequest {
     private String modelId;
     /** 고른 대상 모두에 저장할 사람 힌트. 비면 기존 힌트 그대로. {@code all} 과 함께 쓸 수 없다. 최대 1,000자. */
     private String hint;
+    /** 담당자가 정한 조치. 합성어({@code COMPOUND})만 받는다. 비면 LLM 이 고른다. {@code all} 과 함께 쓸 수 없다. */
+    private String fixAction;
 
     public LgcInferStartRequest() {
         // 바인딩용
@@ -36,9 +38,11 @@ public class LgcInferStartRequest {
     public Boolean getAll() { return all; }
     public String getModelId() { return modelId; }
     public String getHint() { return hint; }
+    public String getFixAction() { return fixAction; }
 
     public void setCandIds(List<Long> v) { this.candIds = v; }
     public void setAll(Boolean v) { this.all = v; }
     public void setModelId(String v) { this.modelId = v; }
     public void setHint(String v) { this.hint = v; }
+    public void setFixAction(String v) { this.fixAction = v; }
 }

@@ -120,6 +120,7 @@ import {
   type KeywordInfo,
   type TermLookupRow,
   type WordCutResult,
+  type InferFixAction,
 } from "./CandTypes";
 import { TermReadPane } from "./TermReadPane";
 
@@ -485,10 +486,10 @@ export const CandTab = memo(
     const modelOpts = useMemo(() => modelOptions(infer?.models ?? []), [infer?.models]);
 
     const startInfer = useCallback(
-      (target: { candIds: number[] } | { all: true }, hint?: string) =>
+      (target: { candIds: number[] } | { all: true }, hint?: string, fixAction?: InferFixAction) =>
         run("infer", async () => {
           try {
-            const r = await inferStart(target, modelId, hint);
+            const r = await inferStart(target, modelId, hint, fixAction);
             if (r.enabled === false) {
               showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
               return;
@@ -710,13 +711,13 @@ export const CandTab = memo(
       [act, candId, word],
     );
 
-    const onReinfer = useCallback(() => {
+    const onReinfer = useCallback((fixAction?: InferFixAction) => {
       if (candId == null) return;
       if (!llmOn) {
         showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
         return;
       }
-      void startInfer({ candIds: [candId] });
+      void startInfer({ candIds: [candId] }, undefined, fixAction);
     }, [candId, llmOn, showMessage, startInfer]);
 
     const onSaveHint = useCallback(
@@ -786,7 +787,7 @@ export const CandTab = memo(
 
     /** [힌트 넣고 유추 다시] — 힌트를 먼저 저장(빈 글이면 지움)하고 이 낱말만 다시 유추한다. */
     const onHintReinfer = useCallback(
-      (hint: string) => {
+      (hint: string, fixAction?: InferFixAction) => {
         if (candId == null) return;
         if (!llmOn) {
           showMessage({ message: LLM_OFF_MESSAGE, alertType: "warning" });
@@ -799,7 +800,7 @@ export const CandTab = memo(
             fail(e);
             return;
           }
-          await startInfer({ candIds: [candId] });
+          await startInfer({ candIds: [candId] }, undefined, fixAction);
         });
       },
       [candId, fail, llmOn, run, showMessage, startInfer],

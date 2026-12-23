@@ -918,9 +918,22 @@ public final class LgcCandRules {
                 } else {
                     @SuppressWarnings("unchecked")
                     List<String> parts = (List<String>) v.getOrDefault("partAbbrs", List.of());
-                    List<String> missing = parts.stream().filter(p -> dict.byAbbr(p) == null).toList();
+                    List<String> pending = new ArrayList<>();
+                    List<String> missing = new ArrayList<>();
+                    for (String p : parts) {
+                        if (dict.byAbbr(p) != null) {
+                            continue;
+                        }
+                        Peer peer = others.stream().filter(o -> o.repCapable() && p.equalsIgnoreCase(o.engAbbr())).findFirst().orElse(null);
+                        if (peer == null) {
+                            missing.add(p);
+                        } else {
+                            pending.add("「" + peer.label() + "」");
+                        }
+                    }
                     boolean ok = parts.size() >= 2 && missing.isEmpty();
                     out.add(check("PARTS", ok, "BLOCK", parts.size() < 2 ? "구성 약어가 2개 이상이어야 합니다."
+                            : ok && !pending.isEmpty() ? "구성 용어 " + String.join("·", pending) + " 확인함(등록 전) — 함께 등록하거나 먼저 등록하세요."
                             : ok ? "구성 용어 모두 등록됨" : "사전에 없는 구성 약어: " + String.join("·", missing)));
                     abbr = parts.isEmpty() ? null : String.join("_", parts);
                 }
@@ -1098,6 +1111,66 @@ public final class LgcCandRules {
     public static String failMessage(List<Map<String, Object>> checks) {
         return String.join(" ", checks.stream().filter(c -> "BLOCK".equals(c.get("level")) && !Boolean.TRUE.equals(c.get("ok")))
                 .map(c -> (String) c.get("message")).toList());
+    }
+
+    /**
+     * 합성어 구성 조각 하나 — 낱말 조각과 그 조각의 용어. {@code registered} 가 false 면 확인함 대상(등록 전). {@code homonyms} 는 그 조각에 맞는
+     * 사전 용어가 여럿일 때 고르지 않은 용어명이다.
+     */
+    public record CompoundPart(String piece, String termName, String abbr, boolean registered, List<String> homonyms) {
+    }
+
+    /**
+     * 조치를 합성어로 정한 낱말의 구성 용어(2026-12-23) — 낱말 전체를 사전 용어·확인함 대상(표기·별칭·동의어)만으로 나눈다. 조각이 2개 이상이고
+     * 빈틈이 없어야 한다. 여러 길이면 조각이 적은 길, 같으면 앞 조각이 긴 길이다. 못 나누면 빈 목록. 예: 결정법 → 결정(DCS) + 법(방법 MTH).
+     */
+    public static List<CompoundPart> compoundParts(String word, TermDictionary dict, List<Peer> peers) {
+        String w = word == null ? "" : word.replaceAll("\\s+", "");
+        int n = w.length();
+        if (n < 2 || n > 100) {
+            return List.of();
+        }
+        List<List<CompoundPart>> best = new ArrayList<>(java.util.Collections.nCopies(n + 1, null));
+        best.set(n, List.of());
+        for (int i = n - 1; i >= 0; i--) {
+            for (int j = n; j > i; j--) {
+                List<CompoundPart> rest = best.get(j);
+                if (rest == null || (i == 0 && j == n) || (best.get(i) != null && best.get(i).size() <= rest.size() + 1)) {
+                    continue;
+                }
+                CompoundPart p = compoundPart(w.substring(i, j), dict, peers);
+                if (p != null) {
+                    List<CompoundPart> path = new ArrayList<>(rest.size() + 1);
+                    path.add(p);
+                    path.addAll(rest);
+                    best.set(i, path);
+                }
+            }
+        }
+        return best.get(0) == null ? List.of() : List.copyOf(best.get(0));
+    }
+
+    /** 조각 → 용어. 사전이 먼저, 없으면 확인함 새 용어·합성어, 없으면 확인함 별칭·동의어의 대표. 약어가 없는 용어는 쓰지 않는다. */
+    private static CompoundPart compoundPart(String piece, TermDictionary dict, List<Peer> peers) {
+        List<TermEntry> hits = new ArrayList<>(dict.candidates(piece).stream().map(TermCandidate::term).toList());
+        if (hits.isEmpty() && piece.matches("[A-Za-z]+") && dict.byLatinWord(piece) != null) {
+            hits.add(dict.byLatinWord(piece));
+        }
+        hits.removeIf(t -> t.engAbbr() == null || t.engAbbr().isBlank());
+        if (!hits.isEmpty()) {
+            TermEntry t = hits.get(0);
+            List<String> others = hits.stream().filter(h -> !java.util.Objects.equals(h.termId(), t.termId()))
+                    .map(h -> h.termName() + " (" + h.engAbbr() + ")").distinct().toList();
+            return new CompoundPart(piece, t.termName(), upper(t.engAbbr()), true, others);
+        }
+        String key = TermSurfaces.key(piece);
+        for (Peer p : peers) {
+            if (p.repCapable() && p.engAbbr() != null && java.util.stream.Stream.concat(java.util.stream.Stream.of(p.word(), p.termName()),
+                    java.util.stream.Stream.concat(p.aliases().stream(), p.synonyms().stream())).anyMatch(s -> key.equals(TermSurfaces.key(s)))) {
+                return new CompoundPart(piece, p.termName(), upper(p.engAbbr()), false, List.of());
+            }
+        }
+        return null;
     }
 
     // ── 추천 합성어(설계 §8.2) ───────────────────────────────────────

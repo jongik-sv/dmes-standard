@@ -110,11 +110,16 @@ export interface CandAiFields {
   checks?: CandCheck[] | null;
   /** 이 유추에 넣은 사람 힌트(`AI_JSON.hint`). 힌트 없이 유추했으면 없다. */
   hint?: string | null;
+  /** 담당자가 정하고 유추한 조치(합성어). 정하지 않았으면 없다. */
+  fixAction?: string | null;
   /** 나누기 조각(조치 SPLIT) — 이으면 낱말과 같다. */
   parts?: string[] | null;
   /** 나누기 조각마다 모델이 본 용어(참고만). */
   partNotes?: CandPartNote[] | null;
 }
+
+/** 담당자가 정하고 유추할 수 있는 조치. */
+export type InferFixAction = "COMPOUND";
 
 /** LLM 나누기 조각 메모 — 모델이 그 조각이라고 본 용어. 사전 여부는 [제안대로 나누기] 창 미리 보기가 다시 본다. */
 export interface CandPartNote {

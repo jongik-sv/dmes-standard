@@ -1448,15 +1448,18 @@ public class LgcTermCandService {
         }
     }
 
-    /** 등록 순서 — 별칭·동의어(대표가 확인함 대상일 수 있음)를 뒤로. 나머지는 준 순서. */
+    /** 등록 순서 — 합성어(구성 용어가 확인함 대상일 수 있음), 별칭·동의어(대표가 확인함 대상일 수 있음)를 차례로 뒤로. 나머지는 준 순서. */
     private List<Long> registerOrder(List<Long> ids) {
         List<Long> first = new ArrayList<>();
+        List<Long> compounds = new ArrayList<>();
         List<Long> later = new ArrayList<>();
         for (Long id : ids) {
             Map<String, Object> fix = store.find(id).map(c -> asMap(parseJson(c.fixJson()))).orElse(null);
             Object act = fix == null ? null : fix.get("action");
-            (LgcCandRules.ALIAS.equals(act) || LgcCandRules.SYNONYM.equals(act) ? later : first).add(id);
+            (LgcCandRules.ALIAS.equals(act) || LgcCandRules.SYNONYM.equals(act) ? later
+                    : LgcCandRules.COMPOUND.equals(act) ? compounds : first).add(id);
         }
+        first.addAll(compounds);
         first.addAll(later);
         return first;
     }
@@ -1697,7 +1700,7 @@ public class LgcTermCandService {
         for (String a : abbrs) {
             TermEntry t = dict.byAbbr(a);
             if (t == null) {
-                throw invalid("사전에 없는 구성 약어: " + a);
+                throw invalid("구성 용어를 먼저 등록하세요. 사전에 없는 구성 약어: " + a);
             }
             out.add(t);
         }
