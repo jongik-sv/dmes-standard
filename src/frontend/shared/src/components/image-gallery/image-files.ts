@@ -53,10 +53,11 @@ export function formatFileSize(bytes: number): string {
   return `${Number((bytes / (1024 * 1024)).toFixed(1))}MB`;
 }
 
+const TYPE_LABEL: Record<string, string> = { "image/jpeg": "jpg", "video/quicktime": "mov" };
+
 /** `image/jpeg` → `jpg`. 안내 글에 쓴다. */
 export function imageTypeLabel(mime: string): string {
-  const name = mime.slice(mime.indexOf("/") + 1);
-  return name === "jpeg" ? "jpg" : name;
+  return TYPE_LABEL[mime] ?? mime.slice(mime.indexOf("/") + 1);
 }
 
 /** 받지 않은 파일 한 건의 안내 글. */

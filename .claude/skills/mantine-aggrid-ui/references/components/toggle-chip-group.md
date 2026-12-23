@@ -51,6 +51,7 @@ export function FeaturePicker({ saved }: { saved: string[] }) {
 | `baseValue` | `readonly string[]` | — | 비교 기준. 주면 추가·제거 모양을 보인다 |
 | `readOnly` | `boolean` | `false` | 바꿀 수 없다(모양 유지, 일괄 단추 숨김) |
 | `size` | `"xs" \| "sm" \| "md"` | `"sm"` | 칩 높이·글자 크기 |
+| `labelFont` | `"mono" \| "text"` | `"mono"` | 칩 글꼴. 권한 코드처럼 자리를 맞출 값은 `mono`, 우리말 이름은 `text` |
 | `presets` | `ToggleChipPreset[]` = `{ id?; label; pick(all); title? }` | — | 칩 뒤 일괄 선택 단추 |
 | `diffTitles` | `{ added?; removed? }` | `추가됨` / `빠짐` | 추가·제거 칩 설명 |
 | `aria-label` | `string` | — | 묶음 라벨(`role="group"`) |

@@ -61,6 +61,7 @@ public final class ObjPermCatalog {
         BTN.put("metaFeed", "save,search,view");
         BTN.put("noticeBoard", "search");
         BTN.put("noticeMgmt", "changeStatus,delete,save,search");
+        BTN.put("photoMng", "delete,save,search");
         BTN.put("ruleCalc", "execute,search,view");
         BTN.put("ruleConfirm", "confirm,search,validate,view");
         BTN.put("ruleEdit", "execute,save,search,validate,view");

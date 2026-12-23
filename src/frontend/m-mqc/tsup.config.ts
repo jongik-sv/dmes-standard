@@ -42,8 +42,8 @@ export default defineConfig([
       // 별도 exports 수정 없이 서브패스 import 가 가능하다.
       "pages/sample": "pages/sample/index.tsx",
       // 새 화면은 호스트 codegen 이 `{pkg}/pages/{group}/{leaf}/page` 로 import 하므로 entry key 도 `page` 로 끝나야 한다.
-      // 품질관리(qca) 샘플 — 표본 데이터만 쓴다(pages/qca/_data). tests/page-entries.test.ts 가 빠진 진입점을 잡는다.
-      "pages/qca/defectImgMng/page": "pages/qca/defectImgMng/page.tsx",
+      // 품질관리(qca). tests/page-entries.test.ts 가 빠진 진입점을 잡는다.
+      "pages/qca/photoMng/page": "pages/qca/photoMng/page.tsx",
     },
   },
 ]);

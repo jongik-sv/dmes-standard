@@ -229,16 +229,16 @@ export async function guardApiRequest(req: NextRequest): Promise<NextResponse | 
 }
 
 /**
- * /api/* 중 미디어 올리기 한 경로(widget-types/media/upload.ts MEDIA_UPLOAD_URL)만 뺀다 — 그 경로는 본문을 복제·절단하지 않고
- * 전용 라우트(app/api/mcm/rest/commWidgetMng/upload/api/mcm/commWidgetMng/upload/route.ts)가 guardApiRequest 뒤 BE 로 흘려보낸다.
+ * /api/* 중 큰 파일 올리기 두 경로만 뺀다 — 미디어 위젯(widget-types/media/upload.ts MEDIA_UPLOAD_URL)과 사진 관리(m-mqc photo-api.ts
+ * PHOTO_UPLOAD_URL). 본문을 복제·절단하지 않고 전용 라우트(lib/http/upload-route.ts)가 guardApiRequest 뒤 BE 로 흘려보낸다.
  * 반드시 경로 전체를 `$` 로 고정한다 — 접두만 빼면 `…/upload/api/<다른 BE 경로>` 가 일반 rest 라우트로 가서 RBAC 를 건너뛴다.
  * Next 는 원 경로·디코드한 경로 중 하나라도 맞으면 proxy 를 돌리고 대소문자를 가린다(resolve-routes.js, middleware-route-matcher.js)
- * — 빠지는 것은 이 문자열과 글자까지 같은 경로 하나뿐이다. tests/http/proxy-body-limit.test.ts 가 Next 의 matcher 해석기로 확인한다.
+ * — 빠지는 것은 이 문자열과 글자까지 같은 경로뿐이다. tests/http/proxy-body-limit.test.ts 가 Next 의 matcher 해석기로 확인한다.
  */
 export const config = {
   matcher: [
     "/portal/:path*",
     "/login",
-    "/api/((?!mcm/rest/commWidgetMng/upload/api/mcm/commWidgetMng/upload$).*)",
+    "/api/((?!mcm/rest/commWidgetMng/upload/api/mcm/commWidgetMng/upload$|mqc/rest/photoMng/save/api/mms/files$).*)",
   ],
 };

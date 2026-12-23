@@ -26,6 +26,14 @@ import { isBlockedBackendPath, isUnsafeApiPath } from "./path-guard";
 const BACKEND_API_URL = process.env.BACKEND_API_URL ?? "http://localhost:8080";
 const BACKEND_CLIENT_KEY = process.env.BACKEND_CLIENT_KEY;
 
+/**
+ * 모듈에 보낼 키 — `${MODULE}_CLIENT_KEY` 가 있으면 그것, 없으면 BACKEND_CLIENT_KEY.
+ * BACKEND_CLIENT_KEY 를 가진 쪽은 아무 사용자로나 DMES 백엔드를 부를 수 있다. 저장소 밖 서버(MMS)에는 따로 정한 키를 준다.
+ */
+function clientKeyOf(moduleId: string): string | undefined {
+  return process.env[`${moduleId.toUpperCase()}_CLIENT_KEY`]?.trim() || BACKEND_CLIENT_KEY;
+}
+
 const AUTH_SECRET = process.env.AUTH_SECRET;
 
 const BACKEND_UNAVAILABLE_MESSAGE =
@@ -40,6 +48,9 @@ const LONG_RUNNING_TIMEOUT_MS = 30 * 60 * 1000;
 const MEDIA_UPLOAD_PATH = /\/commWidgetMng\/upload(?:\/|$)/;
 /** 미디어 위젯 파일 내려받기(GET·HEAD) — 동영상 구간 스트림. */
 const MEDIA_FILE_PATH = /\/widgetMedia\/file\//;
+/** 미디어 관리 서버(MMS)의 올리기(POST)와 원본 내려받기(GET·HEAD) — 파일 하나 최대 100MB. */
+const MMS_UPLOAD_PATH = /^\/api\/mms\/files$/;
+const MMS_ORIGINAL_PATH = /^\/api\/mms\/files\/[0-9a-f]{32}\/original$/;
 /** AI 예약의 보고서 구성(설계 2026-12-23-ai-scheduled-tasks §12). */
 const REPORT_DRAFT_PATH = /\/aiAgentJob\/draft$/;
 /** ERD 실시간 반영 SSE(GET, 단계 1 S15) — 화면을 연 동안 이어지는 스트림. */
@@ -66,8 +77,8 @@ export function backendTimeoutMs(method: string, backendPath: string): number {
   // 미디어 위젯 — 타이머는 본문 올리기·응답 스트림이 끝날 때까지 돈다. 느린 회선의 100MB 동영상 올리기나
   // 긴 구간 스트림이 기본 2분에 끊기지 않게 export 와 같은 5분을 준다.
   if (
-    (method === "POST" && MEDIA_UPLOAD_PATH.test(backendPath)) ||
-    ((method === "GET" || method === "HEAD") && MEDIA_FILE_PATH.test(backendPath))
+    (method === "POST" && (MEDIA_UPLOAD_PATH.test(backendPath) || MMS_UPLOAD_PATH.test(backendPath))) ||
+    ((method === "GET" || method === "HEAD") && (MEDIA_FILE_PATH.test(backendPath) || MMS_ORIGINAL_PATH.test(backendPath)))
   ) {
     return EXPORT_TIMEOUT_MS;
   }
@@ -146,6 +157,14 @@ export function resolveBackendBase(moduleId: string): BackendBase {
     return { baseUrl: wasUrl.trim(), modulePathPrefix: "" };
   }
   return { baseUrl: BACKEND_API_URL, modulePathPrefix: `/${moduleId}` };
+}
+
+/**
+ * 호출을 받을 서버. `/api/mms/…` 는 어느 화면이 부르든 미디어 관리 서버(MMS)로 보낸다 — 화면은 자기 모듈의 권한키로 부르고
+ * (`/api/mqc/rest/photoMng/search/api/mms/files` → 권한 mqc/photomng/search), 부를 수 있는 경로는 rest-routes.ts 가 정한다.
+ */
+export function backendModuleOf(moduleId: string, backendPath: string): string {
+  return backendPath.startsWith("/api/mms/") ? "mms" : moduleId;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -227,7 +246,8 @@ export async function forwardToBackend(
   backendPath: string,
   options: { body?: ReadableStream<Uint8Array> | null } = {},
 ): Promise<NextResponse> {
-  if (!BACKEND_CLIENT_KEY) {
+  const clientKey = clientKeyOf(moduleId);
+  if (!clientKey) {
     console.error("[BFF] BACKEND_CLIENT_KEY 환경변수가 설정되지 않았습니다.");
     return NextResponse.json(
       { success: false, error: { code: "SERVER_ERROR", message: "서버 설정 오류입니다." } },
@@ -301,7 +321,7 @@ export async function forwardToBackend(
   const roleHeader = roles.length > 0 ? roles.join(",") : fallbackRole;
   const headers: Record<string, string> = {
     ...pickRequestHeaders(req.headers),
-    "X-Client-Key": BACKEND_CLIENT_KEY,
+    "X-Client-Key": clientKey,
     "X-Authenticated-User": (token.sub as string) ?? "",
     "X-Authenticated-Role": roleHeader,
   };

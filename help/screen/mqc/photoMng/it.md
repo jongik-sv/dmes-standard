@@ -1,0 +1,78 @@
+---
+이름: 사진 관리 — IT 담당자 안내
+설명: 미디어 관리 서버(MMS)와의 연결, 권한, 저장 규칙, 장애 대응입니다
+찾는 말: [MMS, 미디어 관리 서버, MMS_WAS_URL, MMS_CLIENT_KEY, 사진 업로드, "413", 용도 등록, 불량 유형 태그, image-gallery, ImageGroupList]
+---
+
+# 사진 관리 IT 담당자 안내
+
+사진과 업무 정보는 DMES DB 가 아니라 미디어 관리 서버(MMS)에 저장합니다. 포털이 권한을 확인하고 MMS 를 부릅니다.
+화면 사용법은 「사용 방법」 탭에 있습니다.
+
+## 시스템 개요
+
+| 항목 | 내용 |
+|---|---|
+| 화면 | 사진 관리 · `mqc:qca/photoMng` |
+| 현행 화면 | 없음(신규) |
+| OASIS 서비스 · BPMN | 없음 |
+| REST | `/api/mqc/rest/photoMng/{search\|save\|delete}/api/mms/...` → `${MMS_WAS_URL}/api/mms/...` |
+| 테이블 | DMES 에는 없음. MMS 가 자기 DB 와 저장 폴더에 보관 |
+| 동작 | `search`(조회·원본·축소본) · `save`(등록·수정·태그) · `delete`(휴지통·되돌리기) |
+| 줄 번호 기준 | `b55c60ffa` 에 이 화면을 더한 상태 |
+
+- 줄 번호만 적은 것은 `page.tsx` 의 줄입니다. 다른 파일의 줄은 파일 이름을 함께 적습니다.
+
+## 연결과 권한
+
+| 설정 (포털 환경변수) | 뜻 |
+|---|---|
+| `MMS_WAS_URL` | MMS 주소. 포트는 MMS 기본값이 8097 입니다 |
+| `MMS_CLIENT_KEY` | MMS 가 DMES 에 내준 키. 비면 `BACKEND_CLIENT_KEY` 를 보냅니다. 운영에서는 반드시 따로 정합니다 |
+
+- `BACKEND_CLIENT_KEY` 를 가진 쪽은 아무 사용자로나 DMES 백엔드를 부를 수 있습니다. 그래서 MMS 에는 다른 키를 줍니다(`be-proxy.ts` :31).
+- 권한키는 `mqc/photomng/search` · `save` · `delete` 입니다. 키마다 부를 수 있는 경로가 `rest-routes.ts` :42 에 정해져 있고, 없는 경로는 403 입니다.
+- MMS 는 DMES 의 화면 권한을 모릅니다. 포털을 거치지 않은 요청은 키를 가진 서버만 할 수 있습니다.
+- 등록(`POST .../api/mms/files`)은 전용 라우트가 받습니다. 일반 라우트는 본문 10MB 를 넘기면 413 입니다.
+
+## 화면 동작
+
+| 동작 | 메서드 | MMS 호출 | 처리 내용 |
+|---|---|---|---|
+| 화면 열기 | `PhotoMngPage` | `GET purposes` · `tags` | 용도와 태그를 받은 뒤 조건과 입력 칸을 만듭니다 |
+| [조회] | `search` :117 | `GET files/groups`(코일별) · `files`(사진별·휴지통) | 실패하면 앞 결과를 지우고 까닭을 표시합니다 |
+| [n장 더] | `expand` :284 | `GET files` | 그 묶음의 사진을 200장까지 받습니다 |
+| 사진 선택 | `loadSiblings` :159 | `GET files` | 같은 묶음의 사진을 200장까지 받습니다 |
+| [저장] | `handleSave` :212 | `PATCH files/{id}` → `POST files/tags` | 고친 칸만 `version` 과 함께 보냅니다. 태그가 실패해도 정보는 저장된 상태입니다 |
+| [삭제] · [되돌리기] | `handleTrash` :240 · `handleRestore` :255 | `DELETE files/{id}` · `POST files/{id}/restore` | 휴지통에 넣고 꺼냅니다. 파일은 지우지 않습니다 |
+| 등록 [저장] | `save` (`RegisterModal.tsx` :83) | `POST files` | 파일마다 한 번씩 부릅니다. 하나가 실패해도 계속합니다 |
+
+## 데이터 규칙
+
+- 용도와 입력 칸은 MMS 의 용도 정의에서 옵니다. MMS 에 용도나 항목을 등록하면 화면을 고치지 않아도 나옵니다.
+- 불량 유형은 MMS 의 태그입니다. 화면의 [새로 만들기]로 늘어납니다. 태그 그룹 `USAGE`(학습 사용)는 화면에 표시하지 않습니다(`photo-model.ts` :30).
+- 라인 이름은 마스터 코드 `LINE_CD` 입니다. 받지 못하면 `PhotoFields.tsx` :17 의 이름을 씁니다. MMS 에는 코드 값만 저장합니다.
+- 코일 번호가 실제로 있는 번호인지는 확인하지 않습니다.
+- 촬영 일시는 JPEG 에 기록된 시각(EXIF)이고, 없으면 파일의 수정 시각입니다(`taken-at.ts` :52).
+- 파일 형식은 MMS 가 내용으로 다시 확인합니다. 화면의 검사는 안내용입니다. 동영상은 H.264(소리 AAC·MP3)만 받습니다.
+
+## 장애 대응
+
+| 증상 | 원인 | 조치 |
+|---|---|---|
+| 화면을 열면 연결 오류 | MMS 가 멈췄거나 `MMS_WAS_URL` 이 다름 | `GET {MMS}/actuator/health` 확인 |
+| 모든 호출이 로그인 만료로 처리됨 | `MMS_CLIENT_KEY` 가 MMS 에 등록된 키와 다름 | 두 값을 맞추고 포털 재시작 |
+| 「등록된 용도가 없습니다」 | MMS 에 이 시스템의 용도가 없음 | MMS README 의 「용도 등록」 |
+| 10MB 넘는 파일만 실패(413) | 앞단 프록시의 본문 제한 | Nginx 에 `location = /api/mqc/rest/photoMng/save/api/mms/files` 를 두고 `client_max_body_size 101m` 을 줍니다 |
+| 동영상만 저장 실패(503) | MMS 서버에 ffmpeg 가 없거나 처리 시간 초과 | MMS README 의 「동영상」 |
+| 메뉴에 화면이 없음 | 메뉴·오브젝트가 등록되지 않음 | 상위 메뉴 `qca`, 모듈 `mqc`, 오브젝트 `photoMng`, 동작 `search`·`save`·`delete` 로 등록 |
+
+## 소스 위치
+
+| 층 | 경로 | 역할 |
+|---|---|---|
+| 화면 | `src/frontend/m-mqc/pages/qca/photoMng/` | `page.tsx` 조회·목록, `PhotoDetail.tsx` 상세, `PhotoFields.tsx` 입력 칸, `RegisterModal.tsx` 등록, `HistoryModal.tsx` 이력 |
+| 호출·규칙 | `photo-api.ts` · `photo-model.ts` · `taken-at.ts` (같은 폴더) | MMS 호출, 조회 조건·입력 검사, 촬영 시각 |
+| 포털 | `src/frontend/m-mcm/lib/http/rest-routes.ts` · `be-proxy.ts` · `upload-route.ts` | 허용 경로, 서버 선택과 키, 큰 파일 전달 |
+| 공통 | `src/frontend/shared/src/components/image-gallery/` | 묶음 목록·격자·원본 크기 창·파일 첨부 칸 |
+| 시험 | `src/frontend/m-mqc/tests/photo-mng.test.ts` · `src/frontend/m-mcm/tests/http/` | 화면 동작, 포털 연결 |
