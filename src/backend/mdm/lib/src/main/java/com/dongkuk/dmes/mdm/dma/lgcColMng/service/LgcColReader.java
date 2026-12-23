@@ -194,7 +194,7 @@ public class LgcColReader {
         return sb.append(", 'EXCLUDED')").toString();
     }
 
-    /** 묶음 한 쪽. {@code procStat} 은 null(전체)·상태 코드·{@code MIXED}. */
+    /** 묶음 한 쪽 — 컬럼명 순(어디까지 확인했는지 알 수 있게). {@code procStat} 은 null(전체)·상태 코드·{@code MIXED}. */
     public List<Map<String, Object>> page(Filter f, String procStat, int offset, int size) {
         MapSqlParameterSource p = new MapSqlParameterSource(f.params().getValues())
                 .addValue("off", offset).addValue("size", size);
@@ -210,7 +210,7 @@ public class LgcColReader {
                      , A.PLACEHOLDER_YN, A.REP_TYPE, A.TYPE_CNT, A.GRP_STAT, A.MIXED_YN, A.EXCL_CAND_CNT
                      , A.MAPPED_CNT, A.MAP_COL_CNT, A.MAP_COL_ID, A.TGT_CNT, A.MAP_STAT
                 FROM   H A
-                %sORDER BY A.TBL_CNT DESC, A.COLUMN_NAME
+                %sORDER BY A.COLUMN_NAME
                 OFFSET :off ROWS FETCH NEXT :size ROWS ONLY""".formatted(stat);
         return jdbc.query(sql, p, (rs, i) -> groupRow(rs));
     }
@@ -527,7 +527,7 @@ public class LgcColReader {
         return new Filter(sql, p);
     }
 
-    /** 등록 대상 묶음 한 쪽 — 행 수 많은 순. {@code mapStat} 은 null(전체) 또는 {@link #TARGET_MAP_STATS} 하나. */
+    /** 등록 대상 묶음 한 쪽 — 컬럼명 순. {@code mapStat} 은 null(전체) 또는 {@link #TARGET_MAP_STATS} 하나. */
     public List<Map<String, Object>> targetPage(Filter f, String mapStat, int offset, int size) {
         MapSqlParameterSource p = new MapSqlParameterSource(f.params().getValues())
                 .addValue("off", offset).addValue("size", size);
@@ -539,7 +539,7 @@ public class LgcColReader {
         return jdbc.query(f.withSql() + """
                 SELECT A.*
                 FROM   H A
-                %sORDER BY A.ROW_CNT DESC, A.COLUMN_NAME, A.DESC_KEY
+                %sORDER BY A.COLUMN_NAME, A.DESC_KEY
                 OFFSET :off ROWS FETCH NEXT :size ROWS ONLY""".formatted(stat), p, (rs, i) -> {
             Map<String, Object> m = new LinkedHashMap<>();
             String columnName = rs.getString("COLUMN_NAME");

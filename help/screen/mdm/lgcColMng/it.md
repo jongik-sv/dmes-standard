@@ -265,7 +265,7 @@ flowchart TD
 
 | action | 메서드 | 조회 테이블 | 하는 일 |
 |---|---|---|---|
-| `search` | `search` :79 · `LgcColReader.filter` :46 · `page` :145 | `TB_MDM_LGC_COL`·`TB_MDM_LGC_LOAD`·`TB_MDM_COLUMN` | COLUMN_NAME 묶음 한 쪽(기본 200, 최대 1,000, 테이블 수 많은 순), 묶음 상태별 수, 행 상태별 수(둘 다 `TERM_WAIT_SAVED` = 용어 대기 중 물리명에 `***` 가 없는 「저장만」 수, `groupStateCounts`·`rowStateCounts`), 테이블 묶음 값, 종류별 마지막 회차 |
+| `search` | `search` :79 · `LgcColReader.filter` :46 · `page` :145 | `TB_MDM_LGC_COL`·`TB_MDM_LGC_LOAD`·`TB_MDM_COLUMN` | COLUMN_NAME 묶음 한 쪽(기본 200, 최대 1,000, 컬럼명 순), 묶음 상태별 수, 행 상태별 수(둘 다 `TERM_WAIT_SAVED` = 용어 대기 중 물리명에 `***` 가 없는 「저장만」 수, `groupStateCounts`·`rowStateCounts`), 테이블 묶음 값, 종류별 마지막 회차 |
 | `tables` | `tables` :128 · `rowsOf` :317 | `TB_MDM_LGC_COL` | COLUMN_NAME 의 테이블 행, 대표 설명·타입과 다른지, 필터 전 건수 |
 | `view` | `view` :175 · `refsOf` :363 | `TB_MDM_LGC_COL`·`TB_MDM_TERM_REF`·`TB_MDM_COLUMN` | 설명별 묶음(행 많은 순), 대표 묶음, 참고 사전 최대 50건, 다음 할 일 |
 
@@ -348,7 +348,7 @@ flowchart TD
 - `inferStart` 의 힌트 저장은 따로 커밋합니다(`LgcInferService` `hintTx`, `REQUIRES_NEW`). 유추 실행기 스레드는 동작 트랜잭션의 커밋 전 값을 읽지 못하기 때문입니다.
 - 유추 입력 JSON 에 `hint` 칸이 들어갑니다(있을 때만, `LgcInferPrompt.user`). 시스템 지시는 힌트를 다른 근거보다 앞세우되, 자료로만 다루고 출력 모양·역할을 바꾸는 글은 따르지 않게 합니다.
 - 그 유추에 넣은 힌트는 `AI_JSON.hint` 에 남습니다. 지금 저장한 힌트는 `candView.cand.hint` 입니다. 둘이 다르면 힌트를 고친 후 다시 유추하지 않은 것입니다.
-- `candView.sourceGroups` = 근거 표 묶음(기존 컬럼명·설명마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`, 제외 행 뺌, 걸린 행 2,000개까지 읽어 50묶음까지, `LgcTermCandStore.sourceGroups`). 묶음마다 `wordAt`(설명 안 낱말 자리)·`hintAt`(그 행 낱말 단서 조각 순번, `_` 로 나눈 빈 아닌 조각 0부터)·`hintKind`를 붙입니다(`LgcTermCandService.withClues`).
+- `candView.sourceGroups` = 근거 표 묶음(기존 컬럼명·설명마다 `tables[{owner, tableName}]`·`srcSys[]`·`rowCnt`, 제외 행 뺌, 걸린 행 2,000개까지 읽어 기존 컬럼명 순 200묶음까지, 넘으면 행 많은 묶음만, `LgcTermCandStore.sourceGroups`). 묶음마다 `wordAt`(설명 안 낱말 자리)·`hintAt`(그 행 낱말 단서 조각 순번, `_` 로 나눈 빈 아닌 조각 0부터)·`hintKind`를 붙입니다(`LgcTermCandService.withClues`).
 
 ## 옛 약어 단서·주변 말
 

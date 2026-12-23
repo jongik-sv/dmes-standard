@@ -66,6 +66,23 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         insertTerm("수량", "QTY");
     }
 
+    /** 어디까지 확인했는지 알 수 있게 컬럼명 순(2026-12-23) — 행이 많은 컬럼이 앞에 오지 않는다. */
+    @Test
+    void 기존_컬럼_목록과_근거_표는_컬럼명_순이다() throws Exception {
+        load(row("A", "TB_A", "SHIP_DEV", "출고 편차"), row("A", "TB_B", "SHIP_DEV", "출고 편차"),
+                row("A", "TB_A", "COIL_DEV", "코일 편차"));
+
+        JsonNode rows = result(post("search", STEWARD, json.createObjectNode())).path("rows");
+        assertEquals("COIL_DEV", rows.get(0).path("columnName").asText(), rows.toString());
+        assertEquals("SHIP_DEV", rows.get(1).path("columnName").asText());
+
+        long candId = result(post("candSearch", STEWARD, json.createObjectNode())).path("rows").get(0).path("candId").asLong();
+        JsonNode g = result(post("candView", STEWARD, json.createObjectNode().put("candId", candId))).path("sourceGroups");
+        assertEquals("COIL_DEV", g.get(0).path("columnName").asText(), g.toString());
+        assertEquals("SHIP_DEV", g.get(1).path("columnName").asText());
+        assertEquals(2, g.get(1).path("rowCnt").asInt());
+    }
+
     // ── 모으기·목록·상세 ─────────────────────────────────────────────
 
     @Test

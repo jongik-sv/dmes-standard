@@ -488,7 +488,7 @@ public class LgcTermCandStore {
 
     /**
      * 근거 표 묶음 — 걸린 행(제외 행 뺌)을 (기존 컬럼명, 설명 = 다듬은 설명 없으면 원문)으로 묶어 사용 테이블·원천 시스템·행 수를 모은다.
-     * 행 많은 순, 최대 {@code limit} 묶음. 행은 {@code rowLimit} 개까지만 읽는다(근거 보기용).
+     * 기존 컬럼명 순. {@code limit} 묶음을 넘으면 행 많은 묶음을 남긴다. 행은 {@code rowLimit} 개까지만 읽는다(근거 보기용).
      */
     public List<Map<String, Object>> sourceGroups(long candId, int limit, int rowLimit) {
         Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
@@ -530,8 +530,15 @@ public class LgcTermCandStore {
             g.put("rowCnt", (Integer) g.get("rowCnt") + 1);
         });
         List<Map<String, Object>> out = new ArrayList<>(groups.values());
-        out.sort((a, b) -> Integer.compare((Integer) b.get("rowCnt"), (Integer) a.get("rowCnt")));
-        return out.size() > limit ? List.copyOf(out.subList(0, limit)) : out;
+        if (out.size() <= limit) {
+            return out;
+        }
+        List<Map<String, Object>> top = new ArrayList<>(out);
+        top.sort((a, b) -> Integer.compare((Integer) b.get("rowCnt"), (Integer) a.get("rowCnt")));
+        java.util.Set<Object> keep = new java.util.HashSet<>();
+        top.subList(0, limit).forEach(g -> keep.add(g.get("groupKey")));
+        out.removeIf(g -> !keep.contains(g.get("groupKey")));
+        return out;
     }
 
     /**

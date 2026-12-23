@@ -66,8 +66,8 @@ public class LgcTermCandService {
     static final int DEFAULT_COLLECT_CHUNK = 1000;
     static final int MAX_COLLECT_CHUNK = 5000;
     static final int SOURCE_LIMIT = 20;
-    /** 근거 표 — (기존 컬럼명, 설명) 묶음 최대 수와 읽는 걸린 행 최대 수. */
-    static final int SOURCE_GROUP_LIMIT = 50;
+    /** 근거 표 — (기존 컬럼명, 설명) 묶음 최대 수(단서 계산 {@link #CLUE_GROUP_LIMIT} 과 같게)와 읽는 걸린 행 최대 수. */
+    static final int SOURCE_GROUP_LIMIT = 200;
     static final int SOURCE_GROUP_ROWS = 2000;
     /** 단서(옛 약어·주변 말) 계산 — 대상마다 행 많은 (기존 컬럼명, 설명) 묶음 수. 목록과 상세가 같은 값을 쓴다. */
     static final int CLUE_GROUP_LIMIT = 200;

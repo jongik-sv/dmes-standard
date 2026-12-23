@@ -277,7 +277,7 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         JsonNode all = result(post("search", STEWARD, json.createObjectNode()));
         assertEquals(2, all.path("totalCount").asInt(), all.toString());
         JsonNode first = all.path("rows").get(0);
-        assertEquals("COIL_THK", first.path("columnName").asText(), "테이블 수 많은 순");
+        assertEquals("COIL_THK", first.path("columnName").asText(), "컬럼명 순");
         assertEquals(3, first.path("tableCnt").asInt());
         assertEquals(2, first.path("descCnt").asInt());
         assertEquals("TERM_WAIT", first.path("groupStat").asText(), "가장 덜 된 상태");
@@ -496,12 +496,12 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         // 탭 ③ 목록 — 사람 지정 이름을 싣는다
         JsonNode list = result(post("targetSearch", STEWARD, json.createObjectNode()));
         assertEquals(2, list.path("totalCount").asInt(), list.toString());
-        JsonNode thk = list.path("rows").get(0);
+        JsonNode thk = list.path("rows").get(1);
         assertEquals("코일 두께", thk.path("regLogical").asText(), thk.toString());
         assertEquals("COIL_THK", thk.path("regPhys").asText());
         assertEquals(2, thk.path("regCnt").asInt());
         assertTrue(thk.path("dictColId").isNull(), thk.toString());
-        JsonNode devRow = list.path("rows").get(1);
+        JsonNode devRow = list.path("rows").get(0);
         assertEquals("COIL_DEV_VAL", devRow.path("regPhys").asText(), devRow.toString());
         assertEquals("COIL_***", devRow.path("propPhys").asText(), "가안은 그대로(편차는 미등록)");
 
@@ -644,10 +644,10 @@ class LgcColMngOasisHttpTest extends AbstractMdmSharedDbTest {
         JsonNode list = result(post("targetSearch", STEWARD, json.createObjectNode()));
         assertEquals(2, list.path("totalCount").asInt(), list.toString());
         assertEquals(2, list.path("counts").path("UNMAPPED").asInt());
-        JsonNode thk = list.path("rows").get(0);
-        assertEquals("COIL_THK", thk.path("columnName").asText());
+        JsonNode thk = list.path("rows").get(1);
+        assertEquals("COIL_THK", thk.path("columnName").asText(), "행 수가 많아도 컬럼명 순");
         assertEquals(2, thk.path("lgcColIds").size());
-        JsonNode dev = list.path("rows").get(1);
+        JsonNode dev = list.path("rows").get(0);
         assertEquals("편차", dev.path("unknownWords").get(0).asText(), dev.toString());
         assertEquals("코일:TERM 편차:UNKNOWN", marks(dev.path("tokens")), dev.toString());
 
