@@ -378,23 +378,23 @@ Flyway 위치는 모듈마다 다릅니다. 정본은 [schema-owners.md](oracle-
 | 라이브러리 | 버전 | 쓰는 곳 | 이유 |
 |---|---|---|---|
 | Java | 21 | 대부분(`oasis-core`는 17) | 언어 |
-| Spring Boot | 4.0.6 (`analog`는 3.4.3) | 전 모듈 | 앱 골격. 버전 카탈로그 `gradle/libs.versions.toml` |
+| Spring Boot | 4.2.1 | 전 모듈 | 앱 골격. 버전 카탈로그 `gradle/libs.versions.toml` |
 | Gradle | 9.3.1 (wrapper) | `src/backend` | 빌드. `oasis` 폴더 자체 wrapper는 9.4.1 |
 | Spring Data JPA / Hibernate | Boot BOM | `cactus-core`, `mcm-core`, 업무 `lib` | 기본 DB 접근 |
-| MyBatis Spring Boot Starter | 3.0.5 | `cactus-core`, `caravan-hub` | SQL 스크립트 태스크와 일부 조회 |
+| MyBatis Spring Boot Starter | 4.1.0 | `cactus-core`, `caravan-hub` | SQL 스크립트 태스크와 일부 조회 |
 | Flyway (core, database-oracle, spring-boot-flyway) | Boot BOM | 업무 모듈 | 스키마 버전 관리. Boot 4에서 자동 설정이 `spring-boot-flyway`로 분리됐습니다 |
-| Oracle JDBC (ojdbc11) | 23.9.0.25.07 | 전 모듈 | Oracle 접속 |
+| Oracle JDBC (ojdbc11) | 23.26.4.0.0 | 전 모듈 | Oracle 접속 |
 | jjwt | 0.12.5 | `cactus-core` | JWT 발급과 검증 (비밀번호 해시는 jbcrypt 0.4) |
 | Spring Security | Boot BOM | `cactus-core`, `mcm` | 보안 체인 |
-| springdoc-openapi, MapStruct | 2.8.14 / 1.6.3 | `mcm-core` | API 문서, 객체 매핑 |
-| Apache Camel | 4.20.0 | `caravan-hub` | 인터페이스 라우팅 |
-| spring-kafka, embedded-kafka | Boot BOM / 4.2.0 | `caravan-core`, `localKafka` | Kafka 연계, 로컬 브로커 |
+| springdoc-openapi, MapStruct | 3.3.0 / 1.6.3 | `mcm-core` | API 문서, 객체 매핑 |
+| Apache Camel | 4.24.0 | `caravan-hub` | 인터페이스 라우팅 |
+| spring-kafka, embedded-kafka | Boot BOM / 4.4.0 | `caravan-core`, `localKafka` | Kafka 연계, 로컬 브로커 |
 | EvalEx | 3.7.0 | `maru-mdm-engine` | 룰 식 평가 |
 | ONNX Runtime, DJL tokenizers, jsoup | 1.30.0 / 0.38.0 / 1.23.2 | `mdm/lib`, `mcm/lib` | 용어 임베딩, HTML 정화 |
 | ArchUnit | 1.3.0 | 시험 | 구조 규칙 시험 |
 
 - 확인한 범위에서 Redis, Camunda, Flowable, Testcontainers는 없습니다.
-- `caravan-hub/README.md`의 Java 11, Spring Boot 2.7 표기는 오래된 값입니다. 현재 빌드는 Java 21, Boot 4.0.6입니다.
+- `caravan-hub/README.md`의 Java 11, Spring Boot 2.7 표기는 오래된 값입니다. 현재 빌드는 Java 21, Boot 4.2.1입니다.
 
 ---
 

@@ -3,10 +3,10 @@
 # 같은 좌표의 판이 모듈마다 다르면 -vNNN(버전 고정)·-managed(BOM 관리) 처럼 항목을 나눠 둔다(통일은 다음 단계).
 
 [versions]
-spring-boot = "4.0.6"
+spring-boot = "4.2.1"
 jjwt = "0.12.5"
 mapstruct = "1.6.3"
-camel = "4.20.0"
+camel = "4.24.0"
 # 내부 모듈 자기 판 — 각 모듈 build.gradle 의 version 이 여기서 읽는다
 cactus-core = "1.0.22-SNAPSHOT"
 caravan-core = "3.0.0"
@@ -57,7 +57,7 @@ spring-security-config = { module = "org.springframework.security:spring-securit
 spring-security-core = { module = "org.springframework.security:spring-security-core" }
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
 spring-security-web = { module = "org.springframework.security:spring-security-web" }
-springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version = "2.8.14" }
+springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version = "3.3.0" }
 
 # ── Apache Camel(caravan-hub, camel-spring-boot-bom 이 버전 관리) ──
 camel-spring-boot-starter = { module = "org.apache.camel.springboot:camel-spring-boot-starter" }
@@ -75,7 +75,7 @@ json-schema-validator = { module = "com.networknt:json-schema-validator", versio
 # ── DB·ORM·마이그레이션 ──
 hibernate-core = { module = "org.hibernate.orm:hibernate-core" }
 mybatis-base = { module = "org.mybatis:mybatis", version = "3.5.16" }
-mybatis-spring-boot-starter = { module = "org.mybatis.spring.boot:mybatis-spring-boot-starter", version = "3.0.5" }
+mybatis-spring-boot-starter = { module = "org.mybatis.spring.boot:mybatis-spring-boot-starter", version = "4.1.0" }
 flyway-core = { module = "org.flywaydb:flyway-core" }
 # Oracle(oracle-1007): 버전은 Spring Boot BOM 이 관리한다.
 ojdbc11 = { module = "com.oracle.database.jdbc:ojdbc11" }
@@ -83,7 +83,7 @@ flyway-database-oracle = { module = "org.flywaydb:flyway-database-oracle" }
 
 # ── Kafka ──
 kafka-clients = { module = "org.apache.kafka:kafka-clients" }
-embedded-kafka = { module = "io.github.embeddedkafka:embedded-kafka_2.13", version = "4.2.0" }
+embedded-kafka = { module = "io.github.embeddedkafka:embedded-kafka_2.13", version = "4.4.0" }
 
 # ── 보안·웹 ──
 jjwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jjwt" }

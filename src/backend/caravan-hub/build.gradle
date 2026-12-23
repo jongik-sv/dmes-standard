@@ -22,7 +22,7 @@ tasks.withType(JavaCompile).configureEach {
 
 def nexusUrl = "http://172.31.1.96:8889/nexus"
 
-// ── Apache Camel 4.20 (Spring Boot 4.x 지원은 Camel 4.19+; PoC-2b WildFly 실배포 검증 완료) ──
+// ── Apache Camel 4.24 (Spring Boot 4.2 기준 판. PoC-2b WildFly 실배포 검증은 Camel 4.20 때 했다) ──
 dependencyManagement {
     imports {
         mavenBom "org.apache.camel.springboot:camel-spring-boot-bom:${libs.versions.camel.get()}"

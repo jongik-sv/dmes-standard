@@ -127,7 +127,7 @@ MPN은 ERP DB를 변경하지 않으며 기존 IF 팀이 제공하는 계약 경
 
 #### 2.5.1 ojdbc 모듈 등록
 
-드라이버는 `com.oracle.database.jdbc:ojdbc11`이다. 저장소는 이 라이브러리의 버전을 `libs.versions.toml`에 고정하지 않고 Spring Boot 4.0.6 BOM에 맡긴다(`src/backend/gradle/libs.versions.toml`). 따라서 WildFly에 올릴 jar 버전은 릴리스 빌드에 실제로 해석된 버전(`dependencies` 결과 또는 `release-manifest.json`의 라이브러리 버전)과 맞춘다.
+드라이버는 `com.oracle.database.jdbc:ojdbc11`이다. 저장소는 이 라이브러리의 버전을 `libs.versions.toml`에 고정하지 않고 Spring Boot 4.2.1 BOM에 맡긴다(`src/backend/gradle/libs.versions.toml`). 따라서 WildFly에 올릴 jar 버전은 릴리스 빌드에 실제로 해석된 버전(`dependencies` 결과 또는 `release-manifest.json`의 라이브러리 버전)과 맞춘다.
 
 모듈 이름 `com.oracle.jdbc`는 Oracle 드라이버 모듈에 흔히 쓰는 관례이며 저장소나 WildFly가 정한 이름이 아니다. 다른 이름을 써도 되지만 드라이버 등록 명령의 `driver-module-name`과 같아야 한다.
 
