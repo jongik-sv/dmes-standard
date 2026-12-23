@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e2e2b42095bb425ebf50a06d2b33d947b39372698a3d229ff9ecb4ecfa0b9199 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=acfe5fe66850319462bac4dcc148105148107de3b1c3550c5ea1a823f59dc51f -->
 # 불량 이미지 관리(샘플) (mqc:qca/defectImgMng)
 하는 일: 불량 이미지를 올리고 모아 보는 화면을 샘플 자료로 미리 확인합니다
 담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com

@@ -18,7 +18,7 @@ tests/                          vitest — page.tsx 와 tsup entry 정합, 화�
 
 | componentPath | 화면 | 비고 |
 | --- | --- | --- |
-| `qca/defectImgMng` | 불량 이미지 관리 | 샘플(신규), mock data. 추가한 이미지를 저장하지 않는다. 입력 항목은 제안이며 확정 전이다 |
+| `qca/defectImgMng` | 불량 이미지 관리 | 샘플(신규), mock data. 추가한 이미지를 저장하지 않는다. 불량 유형은 표본 값이다 |
 
 `qca` 화면의 표본 데이터는 `pages/qca/_data/`, 샘플 표식은 `pages/qca/_shared/sample-notice.tsx` 에 있다.
 표본 그림은 실제 사진이 아니라 코드로 그린 도형이다.
