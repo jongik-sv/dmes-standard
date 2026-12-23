@@ -406,6 +406,7 @@ flowchart TD
 | 서비스 | `…/erdEdit/service/ErdCommandService.java` | 명령 처리 순서, 잠금, 기록 |
 | 서비스 | `…/erdEdit/engine/` | 명령 엔진(순수), 충돌·무결성·관계 규칙 |
 | 서비스 | `…/erdEdit/service/ErdVersionService.java` · `ErdConfirmCheck.java` · `ErdDraftDeletion.java` · `ErdModelDeletion.java` | 모델·버전·확정 검사·삭제 |
+| 서비스 | `…/erdEdit/service/ErdPhysUsers.java` | 용어 관리 저장 때 옛 물리명을 쓰는 최신 확정 ERD 조회(후속 조치 목록, D-174). ERD 모델은 바꾸지 않음 |
 | 서비스 | `…/erdEdit/standard/` | 사전 적재, 표준 판정, 타입 대응 |
 | 서비스 | `…/erdEdit/dbmeta/` · `infer/` · `importing/` | DB 메타, 관계 추정, 가져오기·차이 |
 | 실시간 | `…/erdEdit/stream/ErdStreamController.java` · `ErdEventHub.java` | SSE 구독, 발행, 접속자, 작업 중 표시 |

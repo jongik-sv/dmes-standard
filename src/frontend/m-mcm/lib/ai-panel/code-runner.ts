@@ -235,6 +235,8 @@ export interface CodeRunnerDeps {
   saved?: Map<string, Set<string>>;
   /** 사용자가 확인 카드에서 [계속] 한 단추를 눌렀다. at 은 확인한 시각. skipped 면 묻지 않고 누른 까닭이다. */
   onPressed?: (label: string, at: Date, skipped?: SkipReason) => void;
+  /** 단추를 눌렀다(확인 여부와 상관없이 모두) — 도움말 따라 하기가 AI 가 누른 단추를 셀 때 쓴다. */
+  onAnyPress?: (label: string) => void;
   /**
    * 지금 대상 화면의 설명(JSON) — 질문 첫머리에 붙는 것과 같은 글. 폼·행을 열거나 단추를 누른 코드의 결과에 다시 붙인다(13f A2).
    * 없으면 붙이지 않는다.
@@ -1002,6 +1004,7 @@ export async function runScreenCode(code: string, deps: CodeRunnerDeps): Promise
         // 확인 창에 대신 답하는 것은 코드가 도는 동안, 같은 탭이 보일 때, 그 탭이 띄운 창만이다.
         const pressedOut = await session.pressButton(button, { confirmed, tabId: tab, stillValid: () => running && !ended.signal.aborted && deps.isTargetActive() && deps.targetId() === tab });
         pressed.push(`[${button.label}]`);
+        deps.onAnyPress?.(button.label);
         if (applyBefore) markApplied(applyBefore);
         // 창이 열리거나 칸이 켜지고 꺼질 수 있다.
         reshaped = true;

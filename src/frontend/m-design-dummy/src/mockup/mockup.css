@@ -1,0 +1,224 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  color: var(--color-text);
+  background: var(--color-bg-app);
+  font-family: var(--font-family);
+}
+
+.mk {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+}
+
+.mk--customer {
+  flex-direction: column;
+}
+
+.mk-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mk-surfaces {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+}
+
+.mk-surfaces button {
+  padding: 6px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mk-surfaces button[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.mk-surfaces em {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font-size: var(--font-size-sm);
+  font-style: normal;
+}
+
+.mk-surface {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mk-surface[hidden] {
+  display: none;
+}
+
+.mk-tag {
+  padding: 2px var(--spacing-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: right;
+}
+
+.mk-wait {
+  margin: auto;
+  color: var(--color-text-muted);
+}
+
+.mk-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 300px;
+  gap: var(--spacing-sm);
+  min-height: 0;
+  padding: var(--spacing-sm);
+  background: var(--color-bg-light);
+  border-left: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+
+.mk-panel--closed {
+  flex-basis: auto;
+}
+
+.mk-panel__version,
+.mk-panel__title {
+  margin: 0;
+}
+
+.mk-requests {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mk-requests li {
+  padding: var(--spacing-sm) 0;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.mk-requests__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.mk-requests__note {
+  color: var(--color-text-muted);
+}
+
+.mk-form {
+  height: 100%;
+  padding: var(--spacing-sm);
+  overflow-y: auto;
+}
+
+.mk-form__title {
+  margin: 0 0 var(--spacing-sm);
+}
+
+.mk-fields {
+  table-layout: fixed;
+}
+
+.mk-fields .form-required {
+  color: var(--color-danger);
+}
+
+/* 바뀐 곳(진행자 화면) */
+.mk-changed-box {
+  outline: 2px solid var(--color-warning);
+  outline-offset: -1px;
+  background: var(--color-warning-soft);
+}
+
+.mk-screen--title-changed .page-layout__title {
+  background: var(--color-warning-soft);
+  outline: 2px solid var(--color-warning);
+}
+
+/* 행 강조 */
+.mk .cm-data-grid .ag-row.mk-tone--info { background: var(--color-primary-soft); }
+.mk .cm-data-grid .ag-row.mk-tone--success { background: var(--color-success-soft); }
+.mk .cm-data-grid .ag-row.mk-tone--warning { background: var(--color-warning-soft); }
+.mk .cm-data-grid .ag-row.mk-tone--danger { background: var(--color-danger-soft); }
+.mk .cm-data-grid .ag-row.mk-tone--muted { color: var(--color-text-muted); }
+
+.mk .cm-data-grid .ag-row.mk-tone.ag-row-highlighted {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+.mk .cm-data-grid .ag-cell.mk-changed-cell {
+  background: var(--color-warning-soft);
+  box-shadow: inset 0 0 0 1px var(--color-warning);
+}
+
+/* 회의록용 캡처(view=shot) */
+html.mk-shot-page,
+.mk-shot-page body,
+.mk-shot-page #root {
+  height: auto;
+  overflow: visible;
+}
+
+.mk--shot {
+  flex-direction: column;
+}
+
+.mk-shot__screen {
+  display: flex;
+  flex-direction: column;
+  height: 860px;
+}
+
+.mk-shot__info {
+  padding: var(--spacing-md) var(--spacing-lg);
+  background: var(--color-bg);
+  border-top: 2px solid var(--color-border-strong);
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+}
+
+.mk-shot__info h2,
+.mk-shot__info h3 {
+  margin: var(--spacing-sm) 0 0;
+}
+
+.mk-shot__info p,
+.mk-shot__info ul {
+  margin: var(--spacing-xs) 0;
+}
+
+.mk-shot__instruction {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mk-shot__note,
+.mk-shot__legend {
+  color: var(--color-text-muted);
+}

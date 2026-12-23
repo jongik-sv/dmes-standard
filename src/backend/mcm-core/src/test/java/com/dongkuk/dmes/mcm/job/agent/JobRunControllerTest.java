@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.dongkuk.dmes.cactus.job.JobRunDispatcher;
+import com.dongkuk.dmes.cactus.oasis.OasisServiceCatalog;
 import com.dongkuk.dmes.cactus.job.JobRunDispatcher.SubmitResult;
 import com.dongkuk.dmes.cactus.job.JobRunRequest;
 import com.dongkuk.dmes.cactus.web.inbound.CactusRequestMappingHandlerMapping;
@@ -18,6 +19,7 @@ import java.security.Principal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,11 +42,16 @@ class JobRunControllerTest {
         when(dispatcher.submit(any())).thenReturn(SubmitResult.ACCEPTED);
         org.springframework.beans.factory.ObjectProvider<JobRunDispatcher> provider = mock(org.springframework.beans.factory.ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(dispatcher);
+        OasisServiceCatalog services = mock(OasisServiceCatalog.class);
+        when(services.actions("mdmDailyClose")).thenReturn(Optional.of(List.of("run")));
+        when(services.actions("noSuch")).thenReturn(Optional.empty());
+        org.springframework.beans.factory.ObjectProvider<OasisServiceCatalog> catalog = mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(catalog.getIfAvailable()).thenReturn(services);
         JobHandlerRegistry handlers = new JobHandlerRegistry(JobModule.MDM,
                 List.of(new SimpleScheduledJob("mdm.sync", JobModule.MDM, "동기화", null, Duration.ofMinutes(5), c -> 1)));
         // 운영은 CactusRequestMappingHandlerMapping 이 클래스 @RequestMapping 만 단 컨트롤러를 인식한다(Spring 7 기본 매핑은 @Controller 만 본다).
         // standaloneSetup 도 같은 매핑으로 맞춘다(OasisControllerTest 선례).
-        mvc = MockMvcBuilders.standaloneSetup(new JobRunController(new JobRunAcceptor(JobModule.MDM, provider, handlers)))
+        mvc = MockMvcBuilders.standaloneSetup(new JobRunController(new JobRunAcceptor(JobModule.MDM, provider, handlers), new JobServiceLookup(JobModule.MDM, catalog)))
                 .setCustomHandlerMapping(CactusRequestMappingHandlerMapping::new).build();
     }
 
@@ -101,5 +108,20 @@ class JobRunControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body("MCM")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("JOB_MODULE_MISMATCH"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions findService(Principal who, String module, String serviceId) throws Exception {
+        return mvc.perform(post("/internal/job/service").principal(who).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(new JobServiceLookup.Query(module, serviceId))));
+    }
+
+    @Test
+    @DisplayName("서비스 확인 — 있으면 동작 이름과 함께, 없으면 found=false 로 200. 실행과 같은 주체만 부를 수 있다")
+    void findsService() throws Exception {
+        Principal mcm = principal("system:mcm", "ROLE_SYSTEM");
+        findService(mcm, "MDM", "mdmDailyClose").andExpect(status().isOk()).andExpect(jsonPath("$.found").value(true)).andExpect(jsonPath("$.actions[0]").value("run"));
+        findService(mcm, "MDM", "noSuch").andExpect(status().isOk()).andExpect(jsonPath("$.found").value(false));
+        findService(mcm, "MLS", "noSuch").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("JOB_MODULE_MISMATCH"));
+        findService(principal("admin", "ROLE_SYSADMIN"), "MDM", "mdmDailyClose").andExpect(status().isForbidden());
     }
 }

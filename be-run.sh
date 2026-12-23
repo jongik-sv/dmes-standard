@@ -50,9 +50,10 @@
 #   BE_JAVA_OPTS_MDM="-Xmx1g"    모듈 하나에만 덧붙인다(BE_JAVA_OPTS_<모듈 대문자>)
 #   BE_MCM_BIG_POOL=1|0          mcm 연결 풀 8·minIdle 2·idle 60s 강제 켜기·끄기(기본: --pdb=L_MAIN 일 때만 켬, 값은 BE_MCM_POOL_MAX 등)
 #   엑셀 내보내기처럼 큰 요청이 OOM 이면 그 모듈의 -Xmx 를 올린다. 실측 힙은 모듈당 66~141MB 였다.
-#   KURE 임베딩 인코더(용어 2차 의미 추천)는 ~/.cache/kure-v1-onnx-int8 에 model.onnx·tokenizer.json 이 있으면 mdm 에 켠다
-#   (아래 「mdm 임베딩 인코더」). 켜면 mdm RSS 가 약 1.3 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로는 막을 수 없다).
-#   메모리가 모자라면 MDM_EMBEDDING_ENCODER=none ./be-run.sh --mdm 으로 끈다.
+#   KURE 임베딩 인코더(용어 2차 의미 추천)는 ~/.cache/kure-<v1|v3>-onnx-int8 에 model.onnx·tokenizer.json 이 있으면 mdm 에 켠다
+#   (아래 「mdm 임베딩 인코더」). 모델은 BE_KURE=v1|v3 로 고른다(기본 v1, .run.env 에 둬도 된다).
+#   켜면 mdm RSS 가 v1 약 1.3 GB, v3 약 2-2.6 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로는 막을 수 없다).
+#   메모리가 모자라면 BE_KURE=none ./be-run.sh --mdm 으로 끈다.
 #
 # 이미 돌고 있는 be-run 이 있어도 고른 모듈만 가져온다: 같은 체크아웃의 이전 be-run 은 끝내지 않고 그 모듈의 앱 JVM 만 내린다
 #   (모듈마다 .be-run/<모듈>.own 에 맡은 be-run·앱 JVM pid 를 남긴다). 이전 be-run 이 맡은 다른 모듈은 계속 돈다.
@@ -279,29 +280,57 @@ be_mcm_pool_unset() {
   unset SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT
 }
 
-# ── mdm 임베딩 인코더(KURE-v1 INT8, 용어 2차 의미 추천) ────────────────
+# ── mdm 임베딩 인코더(KURE INT8, 용어 2차 의미 추천) ────────────────
 # 운영 기본은 꺼짐(application.yml mdm.embedding.encoder=none)이고, 로컬은 모델 파일이 있으면 켠다(2026-12-17 결정).
-#   적용 조건  mdm 모듈이고, MDM_EMBEDDING_ENCODER 가 비어 있고, BE_KURE_MODEL_DIR(기본 ~/.cache/kure-v1-onnx-int8)에
+#   모델 고르기  BE_KURE=v1|v3|none (기본 v1). .run.env 에 export BE_KURE="${BE_KURE:-v3}" 로 두면 계속 그 모델로 켜고,
+#             한 번만 바꿀 때는 BE_KURE=v1 ./be-run.sh --mdm [--pdb=<PDB>] 이 이긴다(2026-12-23).
+#   적용 조건  mdm 모듈이고, MDM_EMBEDDING_ENCODER 가 비어 있고, BE_KURE_MODEL_DIR(기본 ~/.cache/kure-<모델>-onnx-int8)에
 #             model.onnx·tokenizer.json 이 둘 다 있다. 값은 mdm 프로세스에만 넘긴다(다른 모듈에는 넘기지 않는다).
-#   끄기      MDM_EMBEDDING_ENCODER=none ./be-run.sh --mdm  (직접 정한 값은 건드리지 않는다)
-#   메모리    켜면 mdm RSS 가 약 1.3 GB 늘어난다(대부분 힙 밖 ONNX 네이티브라 -Xmx 로 막히지 않는다).
-#   처음 켠 뒤 용어 관리 [재인코딩 배치 실행] 을 한 번 돌려야 저장된 용어에 벡터가 생긴다(이미 지금 모델 값인 용어는 건너뛴다).
+#             BE_KURE 를 직접 정했는데 파일이 없으면 조용히 끄지 않고 오류 줄을 남긴다(서버는 인코더 없이 뜬다).
+#   끄기      BE_KURE=none 또는 MDM_EMBEDDING_ENCODER=none ./be-run.sh --mdm  (직접 정한 MDM_* 값은 건드리지 않는다)
+#   메모리    켜면 mdm RSS 가 v1 약 1.3 GB, v3 약 2-2.6 GB 늘어난다(대부분 힙 밖 ONNX 네이티브라 -Xmx 로 막히지 않는다).
+#   모델마다 벡터가 달라 서로 비교할 수 없다. 처음 켜거나 모델을 바꾸면 mdm 이 뜬 뒤 용어 벡터를 뒤에서 다시 계산한다
+#   (MDM_EMBEDDING_REENCODE_ON_START=true, 이미 지금 모델 값인 용어는 건너뛴다). 끝날 때까지 의미 추천은 계산된 용어만 나온다.
 be_mdm_embedding_export() {
   BE_MDM_EMB_SET=0
   [ "$1" = "mdm" ] || return 0
   [ -z "${MDM_EMBEDDING_ENCODER:-}" ] || return 0
-  local dir="${BE_KURE_MODEL_DIR:-$HOME/.cache/kure-v1-onnx-int8}"
-  [ -f "$dir/model.onnx" ] && [ -f "$dir/tokenizer.json" ] || return 0
+  local kure="${BE_KURE:-v1}" mem
+  case "$kure" in
+    v1) mem="약 +1.3GB" ;;
+    v3) mem="약 +2-2.6GB" ;;
+    none) return 0 ;;
+    *) dev_log_error "be-mdm 임베딩 인코더 끔 — BE_KURE 는 v1·v3·none 중 하나여야 한다(지금 값: $kure)"; return 0 ;;
+  esac
+  local dir="${BE_KURE_MODEL_DIR:-$HOME/.cache/kure-$kure-onnx-int8}"
+  if [ ! -f "$dir/model.onnx" ] || [ ! -f "$dir/tokenizer.json" ]; then
+    [ -z "${BE_KURE:-}" ] || dev_log_error "be-mdm 임베딩 인코더 끔 — BE_KURE=$kure 인데 모델 파일(model.onnx·tokenizer.json)이 없다: $dir"
+    return 0
+  fi
   BE_MDM_EMB_SET=1
   export MDM_EMBEDDING_ENCODER=onnx
   export MDM_EMBEDDING_MODEL_DIR="$dir"
-  dev_log_print "be" "be-mdm 임베딩 인코더 켬(onnx, RSS 약 +1.3GB): $dir — 끄려면 MDM_EMBEDDING_ENCODER=none"
+  # 직접 정한 값은 그대로 둔다. 여기서 넣은 값만 be_mdm_embedding_unset 이 지운다.
+  BE_MDM_EMB_THREADS_SET=0
+  if [ -z "${MDM_EMBEDDING_THREADS:-}" ] && [ "$kure" = "v3" ]; then
+    BE_MDM_EMB_THREADS_SET=1
+    export MDM_EMBEDDING_THREADS=4
+  fi
+  BE_MDM_EMB_REENC_SET=0
+  if [ -z "${MDM_EMBEDDING_REENCODE_ON_START:-}" ]; then
+    BE_MDM_EMB_REENC_SET=1
+    export MDM_EMBEDDING_REENCODE_ON_START=true
+  fi
+  dev_log_print "be" "be-mdm 임베딩 인코더 켬(KURE-$kure, RSS $mem): $dir — 바꾸려면 BE_KURE=v1|v3, 끄려면 BE_KURE=none"
 }
 
 be_mdm_embedding_unset() {
   [ "${BE_MDM_EMB_SET:-0}" = "1" ] || return 0
   BE_MDM_EMB_SET=0
   unset MDM_EMBEDDING_ENCODER MDM_EMBEDDING_MODEL_DIR
+  [ "${BE_MDM_EMB_THREADS_SET:-0}" = "1" ] && unset MDM_EMBEDDING_THREADS
+  [ "${BE_MDM_EMB_REENC_SET:-0}" = "1" ] && unset MDM_EMBEDDING_REENCODE_ON_START
+  return 0
 }
 
 # ── 선빌드 ───────────────────────────────────────────────────

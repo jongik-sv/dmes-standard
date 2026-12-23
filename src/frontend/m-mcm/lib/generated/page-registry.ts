@@ -15,6 +15,7 @@
  */
 export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> = {
   "anl/logViewer": () => import("@/page-components/anl/logViewer/page"),
+  "cmq/aiAgentJob": () => import("@/page-components/cmq/aiAgentJob/page"),
   "cmq/userQuery": () => import("@/page-components/cmq/userQuery/page"),
   "cmq/userQueryMng": () => import("@/page-components/cmq/userQueryMng/page"),
   "csa/commMenuMng": () => import("@/page-components/csa/commMenuMng/page"),
@@ -36,6 +37,7 @@ export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> 
   "dma/columnMng": () => import("@dk-oasis/m-mdm/pages/dma/columnMng/page"),
   "dma/domainMng": () => import("@dk-oasis/m-mdm/pages/dma/domainMng/page"),
   "dma/erdEdit": () => import("@dk-oasis/m-mdm/pages/dma/erdEdit/page"),
+  "dma/lgcColMng": () => import("@dk-oasis/m-mdm/pages/dma/lgcColMng/page"),
   "dma/mdmSample": () => import("@dk-oasis/m-mdm/pages/dma/mdmSample/page"),
   "dma/termMng": () => import("@dk-oasis/m-mdm/pages/dma/termMng/page"),
   "dma/unitMng": () => import("@dk-oasis/m-mdm/pages/dma/unitMng/page"),

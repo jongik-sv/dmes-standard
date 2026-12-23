@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   PLACEHOLDER,
+  bareSurface,
+  bareText,
   composeLogicalName,
   composePhysName,
   hasPlaceholder,
@@ -12,6 +14,7 @@ import {
   repeatedTerms,
   replaceToken,
   tokenWord,
+  withTokenNumber,
   wordOptions,
   wordValue,
   TOKEN_CHECK_COLUMN_WIDTH,
@@ -67,7 +70,7 @@ describe("tokens", () => {
     expect(hasPlaceholder([token(1, "편성", "NO_ABBR", "***")])).toBe(true);
   });
 
-  it("논리명은 동의어·미등록은 입력한 말, 그 밖은 대표 용어 이름이다(D-170)", () => {
+  it("논리명은 별칭·미등록은 입력한 말, 그 밖은 대표 용어 이름이다(D-170)", () => {
     expect(composeLogicalName(tokens)).toBe("원자재 코일 두께 편차");
   });
 
@@ -135,7 +138,7 @@ describe("사용할 말(D-170)", () => {
   };
   const typed: NameToken = { ...token(2, "유형", "SYNONYM", "TP", "구분"), termId: 318, word: "유형", candidates: [gubun] };
 
-  it("후보 용어의 대표 이름과 동의어를 고를 수 있고, 값은 용어ID|낱말이다", () => {
+  it("후보 용어의 대표 이름과 별칭을 고를 수 있고, 값은 용어ID|낱말이다", () => {
     expect(wordOptions(typed).map((o) => o.label)).toEqual(["구분 (대표)", "유형", "종류", "타입"]);
     expect(wordValue(typed)).toBe("318|유형");
     expect(parseWordValue("318|유형")).toEqual({ termId: 318, word: "유형" });
@@ -209,7 +212,7 @@ describe("띄어 쓴 합성어 토큰(D-172)", () => {
     expect(wordOptions(plain).map((o) => o.label)).toEqual(["작업자사번 (대표)", "작업자번호"]);
   });
 
-  it("입력한 말을 다시 골라도 동의어가 되지 않는다 — 대표 이름과 빈칸만 다르다", () => {
+  it("입력한 말을 다시 골라도 별칭이 되지 않는다 — 대표 이름과 빈칸만 다르다", () => {
     const pick = { termId: 77, termName: "작업자사번", senseNo: 1, engAbbr: "WK_UID" };
     expect(replaceToken([spaced], 1, pick, "작업자 사번")[0].status).toBe("MATCHED");
     expect(replaceToken([spaced], 1, pick, "작업자사번")[0].status).toBe("MATCHED");
@@ -225,5 +228,47 @@ describe("띄어 쓴 합성어 토큰(D-172)", () => {
     expect(mergeTokensInInput("작업자 사번 코드", [spaced, code], 0, 1)).toBe('"작업자사번코드"');
     expect(splitTokenInInput("작업자 사번 코드", [spaced, code], 0, 3)).toBe('"작업자" "사번" 코드');
     expect(splitTokenInInput("작업자 사번 코드", [spaced, code], 0, 4)).toBe('"작업자" "사번" 코드');
+  });
+});
+
+/** 용어 뒤 숫자·{N}(2026-12-21) — 서버가 앞 용어 토큰에 붙여 준다. 용어 등록·새 도메인에는 숫자를 뗀 말만 넘긴다. */
+describe("용어 뒤 숫자·{N}", () => {
+  const cell: NameToken = { ...token(1, "셀{N}", "MATCHED", "CEL{N}"), word: "셀{N}", number: "{N}" };
+  const roll: NameToken = { ...token(1, "압연롤{N}", "UNKNOWN", PLACEHOLDER), word: "압연롤{N}", number: "{N}" };
+  const index: NameToken = { ...token(2, "두께 1", "MATCHED", "THK_1"), word: "두께 1", number: "1" };
+
+  it("조각을 이으면 숫자는 용어 뒤, 순번은 끝에 붙는다", () => {
+    expect(composePhysName([cell, index])).toBe("CEL{N}_THK_1");
+    expect(composeLogicalName([cell, index])).toBe("셀{N} 두께 1");
+    expect(hasPlaceholder([cell, index])).toBe(false);
+  });
+
+  it("숫자를 뗀 말", () => {
+    expect(bareSurface(roll)).toBe("압연롤");
+    expect(bareSurface(index)).toBe("두께");
+    expect(bareText("THK_1", "1")).toBe("THK");
+    expect(bareText("L2", null)).toBe("L2");
+  });
+
+  it("등록한 용어에 숫자를 다시 붙인다", () => {
+    const term = { termId: 5, termName: "압연롤", senseNo: 1, engAbbr: "RROL" };
+    const next = replaceToken([roll, { ...index }], 1, withTokenNumber(term, roll));
+    expect(composePhysName(next)).toBe("RROL{N}_THK_1");
+    expect(inputFromTokens(next)).toBe("압연롤{N} 두께 1");
+    expect(withTokenNumber({ ...term, engAbbr: "RROL" }, index).engAbbr).toBe("RROL_1");
+    expect(withTokenNumber({ ...term, engAbbr: null }, roll).engAbbr).toBeNull();
+  });
+
+  it("따옴표 묶음은 숫자를 밖에 두고, 나누기는 숫자를 자르지 않는다", () => {
+    expect(inputFromTokens([roll, index])).toBe('"압연롤"{N} 두께 1');
+    expect(locateTokens("압연롤{N} 두께 1", [roll, index])).toEqual([{ start: 0, end: 6 }, { start: 7, end: 11 }]);
+    expect(splitTokenInInput("압연롤{N} 두께 1", [roll, index], 0, 2)).toBe('"압연" 롤{N} 두께 1');
+    expect(splitTokenInInput("압연롤{N} 두께 1", [roll, index], 0, 3)).toBeNull();
+    expect(mergeTokensInInput("압연 롤{N} 두께", [token(1, "압연", "UNKNOWN", PLACEHOLDER), { ...roll, seq: 2, surface: "롤{N}" }], 0, 1)).toBe('"압연롤"{N} 두께');
+  });
+
+  it("띄어 쓴 순번은 합성어의 빈칸이 아니다", () => {
+    const c = { termId: 20, termName: "두께 1", senseNo: 1, engAbbr: "THK_1", via: "NAME" as const, synonyms: [] };
+    expect(wordOptions({ ...index, candidates: [c] }).map((o) => o.label)).toEqual(["두께 1 (대표)"]);
   });
 });

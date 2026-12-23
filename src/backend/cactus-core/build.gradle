@@ -24,19 +24,19 @@ repositories {
 }
 
 ext {
-    springVersion = '7.0.6'
+    springVersion = '7.1.1'
     log4jVersion = '2.24.3'
     jpaVersion = '3.2.0'
     mybatis = '3.5.19'
-    mybatisSpring = '3.0.4'
+    mybatisSpring = '4.1.0'
     slf4j = '2.0.16'
     gson = '2.12.1'
     assertj = '3.27.3'
     junit = '5.11.4'
     jackson = '2.18.2'
-    springDataJpa = '4.0.4'
+    springDataJpa = '4.2.1'
     hikari = '6.2.1'
-    hibernate = '7.0.5.Final'
+    hibernate = '7.4.18.Final'
     jsr305 = '3.0.2'
     findbugs = '3.0.1'
 }

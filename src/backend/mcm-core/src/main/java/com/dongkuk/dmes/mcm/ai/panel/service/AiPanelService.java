@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mcm.ai.panel.service;
 
+import com.dongkuk.dmes.mcm.ai.agent.run.AgentWorker;
 import com.dongkuk.dmes.mcm.ai.panel.AiPanelConfig;
 import com.dongkuk.dmes.mcm.ai.panel.AiPanelProperties;
 import com.dongkuk.dmes.mcm.ai.panel.dto.AiPanelRequest;
@@ -14,6 +15,7 @@ import com.dongkuk.dmes.mcm.widget.chat.llm.LlmMessage;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmReply;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTimeoutException;
+import com.dongkuk.dmes.mcm.widget.chat.llm.LlmTool;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmToolCall;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmToolResult;
 import com.dongkuk.dmes.mcm.widget.common.WidgetUserQuota;
@@ -38,6 +40,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -119,19 +122,22 @@ public class AiPanelService {
     private final Clock clock;
     private final int dailyLimit;
     private final boolean everyone;
+    /** AI 예약이 도는 서버인가 — 그때만 등록 도구(make_schedule)를 준다. 사용자별 권한은 도구가 부르는 aiAgentJob 이 본다. */
+    private final boolean schedulable;
     private final Set<String> allowedUsers = new HashSet<>();
     /** 사용자 → 오늘(서울 날짜 epochDay) AI 호출 수. */
     private final WidgetUserQuota quota = new WidgetUserQuota(MAX_QUOTA_USERS);
 
     @Autowired
     public AiPanelService(AiPanelProperties props, SecurityIdentity securityIdentity, PlatformTransactionManager transactionManager,
-                          AiFeedbackStore feedbackStore) {
+                          AiFeedbackStore feedbackStore, ObjectProvider<AgentWorker> agentWorker) {
         this(props, securityIdentity, transactionManager, AiPanelConfig.createClient(props),
-                AiPanelConfig.createThinkingClient(props), Clock.system(ZoneId.of("Asia/Seoul")), feedbackStore);
+                AiPanelConfig.createThinkingClient(props), Clock.system(ZoneId.of("Asia/Seoul")), feedbackStore, agentWorker.getIfAvailable() != null);
     }
 
     AiPanelService(AiPanelProperties props, SecurityIdentity securityIdentity, PlatformTransactionManager transactionManager,
-                   LlmClient llmClient, LlmClient thinkingClient, Clock clock, AiFeedbackStore feedbackStore) {
+                   LlmClient llmClient, LlmClient thinkingClient, Clock clock, AiFeedbackStore feedbackStore, boolean schedulable) {
+        this.schedulable = schedulable;
         this.props = props;
         this.feedbackStore = feedbackStore;
         this.securityIdentity = securityIdentity;
@@ -235,7 +241,7 @@ public class AiPanelService {
         // 그래도 도구를 부르거나 빈 글을 주면 그대로 돌려준다 — 마지막 답은 한 일을 정확히 아는 브라우저가 맡는다(최종 검토 2 G6).
         // 그 뒤 요청은 parseMessages 가 상한으로 거절한다.
         boolean lastCall = turn.stream().filter(m -> LlmMessage.ASSISTANT.equals(m.role())).count() >= MAX_CALLS_PER_TURN - 1;
-        String system = lastCall ? AiPanelPrompt.SYSTEM + AiPanelPrompt.LAST_CALL_NOTE : AiPanelPrompt.SYSTEM;
+        String system = AiPanelPrompt.SYSTEM + (schedulable ? AiPanelPrompt.SCHEDULE_NOTE : "") + (lastCall ? AiPanelPrompt.LAST_CALL_NOTE : "");
         LlmReply reply = callLlm(userId, request, messages, thinking, startedAt, system);
         boolean truncated = reply.stopReason() != null && TRUNCATED_STOPS.contains(reply.stopReason());
         String finish = truncated ? FINISH_TRUNCATED : reply.hasToolCalls() ? FINISH_TOOL : FINISH_STOP;
@@ -244,7 +250,7 @@ public class AiPanelService {
         log.info("[aiPanel] step userId={} turnId={} stepNo={} pageId={} ms={} finish={} thinking={} images={} tools={} invalid={}",
                 userId, request.getTurnId(), request.getStepNo(), pageIdForLog(request), elapsedMs(startedAt), finish, thinking,
                 turn.get(0).images().size(),
-                toolCalls.stream().map(c -> AiPanelPrompt.requiredArgument((String) c.get("name")) == null ? "?" : c.get("name")).toList(),
+                toolCalls.stream().map(c -> AiPanelPrompt.known((String) c.get("name")) ? c.get("name") : "?").toList(),
                 toolCalls.stream().filter(c -> Boolean.TRUE.equals(c.get("invalid"))).count());
         String text = withoutThoughts(reply.text(), thinking);
         // 마지막 호출의 빈 답은 오류가 아니다 — 브라우저가 한 일·못 한 일로 답한다.
@@ -266,13 +272,14 @@ public class AiPanelService {
         try {
             LlmClient client = thinking ? thinkingClient : llmClient;
             LlmOptions options = props.isThinkingParam() ? new LlmOptions(thinking) : null;
+            List<LlmTool> tools = schedulable ? AiPanelPrompt.TOOLS_WITH_SCHEDULE : AiPanelPrompt.TOOLS;
             try {
-                return client.chat(system, messages, AiPanelPrompt.TOOLS, options);
+                return client.chat(system, messages, tools, options);
             } catch (LlmConnectException e) {
                 // 연결이 드물게 끊긴다(실측 64번 중 2번, 21초 뒤). 답을 받지 못한 요청이라 한 번만 다시 보낸다.
                 log.info("[aiPanel] AI 연결 실패 — 다시 보냄 userId={} turnId={} stepNo={} ms={}", userId, request.getTurnId(),
                         request.getStepNo(), elapsedMs(startedAt));
-                return client.chat(system, messages, AiPanelPrompt.TOOLS, options);
+                return client.chat(system, messages, tools, options);
             }
         } catch (RuntimeException e) {
             log.warn("[aiPanel] AI 호출 실패 userId={} turnId={} stepNo={} pageId={} ms={} cause={}", userId, request.getTurnId(),

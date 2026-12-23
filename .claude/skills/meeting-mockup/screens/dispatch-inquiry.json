@@ -1,0 +1,107 @@
+{
+  "screenId": "M301001010",
+  "title": "배차정보 조회",
+  "breadcrumb": "부재료관리 > 입고관리 > 배차정보 조회",
+  "buttons": [
+    {"id": "btn_search", "label": "조회", "primary": true},
+    {"id": "btn_new", "label": "신규"},
+    {"id": "btn_modify", "label": "수정"},
+    {"id": "btn_cancel", "label": "배차취소"},
+    {"id": "btn_confirm", "label": "확정"}
+  ],
+  "filters": [
+    {"key": "alcCarRgsDh", "label": "배차등록일자", "type": "dateRange", "value": ["2026-12-18", "2026-12-24"]},
+    {"key": "rfidNo", "label": "RFID번호", "type": "text"},
+    {"key": "carNoFul", "label": "차량번호", "type": "text"},
+    {"key": "alcCarNo", "label": "배차번호", "type": "text"},
+    {"key": "smtlClrCd", "label": "칼라코드", "type": "text"},
+    {"key": "smtlId", "label": "포장ID", "type": "text"},
+    {"key": "smtlSlpCd", "label": "공급업체코드", "type": "text"},
+    {"key": "includeTp", "label": "포함", "type": "select", "options": [{"value": "", "label": "포함 안 함"}, {"value": "CNL", "label": "배차취소 포함"}, {"value": "CLT", "label": "입고완료 포함"}, {"value": "ALL", "label": "둘 다 포함"}], "value": ""}
+  ],
+  "grids": [
+    {
+      "id": "master",
+      "title": "배차 공통 정보",
+      "rowKey": "alcCarNo",
+      "buttons": [
+        {"id": "btn_ret_print", "label": "반출증"},
+        {"id": "btn_doc_print", "label": "배차지시서"}
+      ],
+      "columns": [
+        {"key": "alcCarNo", "header": "배차번호", "width": 130, "kind": "text", "pinned": true},
+        {"key": "smtlAlcPrgNm", "header": "상태", "width": 70, "kind": "badge", "tones": {"확정": "info", "완료": "success", "취소": "danger", "등록": "warning"}},
+        {"key": "carNoFul", "header": "차량번호", "width": 90, "kind": "text"},
+        {"key": "rfidNo", "header": "RFID", "width": 70, "kind": "text"},
+        {"key": "drvTelNo", "header": "운전자 전화번호", "width": 130, "kind": "text"},
+        {"key": "drvNm", "header": "운전자명", "width": 90, "kind": "text"},
+        {"key": "alcCarDd", "header": "입(출)문예정일", "width": 110, "kind": "date"},
+        {"key": "alcCarRgsDh", "header": "배차등록일시", "width": 140, "kind": "date"},
+        {"key": "meaReqNo", "header": "계량요청번호", "width": 130, "kind": "text"},
+        {"key": "rgsUiNm", "header": "구분", "width": 70, "kind": "text"},
+        {"key": "smtlSlpNm", "header": "공급(반출)업체", "width": 220, "kind": "text"},
+        {"key": "sampleYn", "header": "샘플링요청", "width": 90, "kind": "text"}
+      ],
+      "rowTone": null,
+      "rows": [
+        {"alcCarNo": "D1218-001", "smtlAlcPrgNm": "완료", "carNoFul": "시험1000", "rfidNo": "TG01", "drvTelNo": "000-0000-0000", "drvNm": "기사 1", "alcCarDd": "2026-12-18", "alcCarRgsDh": "2026-12-18 08:10", "meaReqNo": "TMR-18001", "rgsUiNm": "입고", "smtlSlpNm": "가상소재A", "sampleYn": "Y", "smtlSlpCd": "T101", "smtlClrCd": "ZC01 ZC02", "smtlId": "PK-T0001 PK-T0002"},
+        {"alcCarNo": "D1219-001", "smtlAlcPrgNm": "완료", "carNoFul": "시험1011", "rfidNo": "TG02", "drvTelNo": "000-0000-0000", "drvNm": "기사 2", "alcCarDd": "2026-12-19", "alcCarRgsDh": "2026-12-18 09:10", "meaReqNo": "TMR-19002", "rgsUiNm": "입고", "smtlSlpNm": "가상필름B", "sampleYn": "N", "smtlSlpCd": "T102", "smtlClrCd": "ZC03 ZC04", "smtlId": "PK-T0003 PK-T0004"},
+        {"alcCarNo": "D1221-001", "smtlAlcPrgNm": "확정", "carNoFul": "시험1022", "rfidNo": "TG03", "drvTelNo": "000-0000-0000", "drvNm": "기사 3", "alcCarDd": "2026-12-21", "alcCarRgsDh": "2026-12-20 10:10", "meaReqNo": "TMR-21003", "rgsUiNm": "입고", "smtlSlpNm": "가상도료C", "sampleYn": "N", "smtlSlpCd": "T103", "smtlClrCd": "ZC05 ZC01", "smtlId": "PK-T0005 PK-T0006"},
+        {"alcCarNo": "D1221-002", "smtlAlcPrgNm": "취소", "carNoFul": "시험1033", "rfidNo": "TG04", "drvTelNo": "000-0000-0000", "drvNm": "기사 4", "alcCarDd": "2026-12-21", "alcCarRgsDh": "2026-12-20 11:10", "meaReqNo": "TMR-21004", "rgsUiNm": "반출", "smtlSlpNm": "가상포장D", "sampleYn": "Y", "smtlSlpCd": "T104", "smtlClrCd": "ZC02 ZC03", "smtlId": "PK-T0007 PK-T0008"},
+        {"alcCarNo": "D1222-001", "smtlAlcPrgNm": "확정", "carNoFul": "시험1044", "rfidNo": "TG05", "drvTelNo": "000-0000-0000", "drvNm": "기사 5", "alcCarDd": "2026-12-22", "alcCarRgsDh": "2026-12-21 12:10", "meaReqNo": "TMR-22005", "rgsUiNm": "입고", "smtlSlpNm": "가상소재A", "sampleYn": "N", "smtlSlpCd": "T101", "smtlClrCd": "ZC04 ZC05", "smtlId": "PK-T0009 PK-T0010"},
+        {"alcCarNo": "D1222-002", "smtlAlcPrgNm": "등록", "carNoFul": "시험1055", "rfidNo": "TG06", "drvTelNo": "000-0000-0000", "drvNm": "기사 6", "alcCarDd": "2026-12-22", "alcCarRgsDh": "2026-12-21 13:10", "meaReqNo": "TMR-22006", "rgsUiNm": "입고", "smtlSlpNm": "가상필름B", "sampleYn": "N", "smtlSlpCd": "T102", "smtlClrCd": "ZC01 ZC02", "smtlId": "PK-T0011 PK-T0012"},
+        {"alcCarNo": "D1223-001", "smtlAlcPrgNm": "확정", "carNoFul": "시험1066", "rfidNo": "TG07", "drvTelNo": "000-0000-0000", "drvNm": "기사 7", "alcCarDd": "2026-12-23", "alcCarRgsDh": "2026-12-22 14:10", "meaReqNo": "TMR-23007", "rgsUiNm": "입고", "smtlSlpNm": "가상도료C", "sampleYn": "Y", "smtlSlpCd": "T103", "smtlClrCd": "ZC03 ZC04", "smtlId": "PK-T0013 PK-T0014"},
+        {"alcCarNo": "D1224-001", "smtlAlcPrgNm": "등록", "carNoFul": "시험1077", "rfidNo": "TG08", "drvTelNo": "000-0000-0000", "drvNm": "기사 8", "alcCarDd": "2026-12-24", "alcCarRgsDh": "2026-12-23 15:10", "meaReqNo": "TMR-24008", "rgsUiNm": "입고", "smtlSlpNm": "가상포장D", "sampleYn": "N", "smtlSlpCd": "T104", "smtlClrCd": "ZC05 ZC01", "smtlId": "PK-T0015 PK-T0016"}
+      ]
+    },
+    {
+      "id": "detail",
+      "title": "배차 상세 정보",
+      "rowKey": "smtlId",
+      "parentKey": "alcCarNo",
+      "buttons": [
+        {"id": "btn_sum", "label": "품목별 배차 수량 합계"},
+        {"id": "btn_tag", "label": "TAG 출력"},
+        {"id": "btn_lamina_tag", "label": "라미나 TAG 출력"}
+      ],
+      "columns": [
+        {"key": "smtlId", "header": "포장ID", "width": 100, "kind": "text", "pinned": true},
+        {"key": "smtlSpc", "header": "규격", "width": 300, "kind": "text"},
+        {"key": "smtlCd", "header": "부재료코드", "width": 130, "kind": "text"},
+        {"key": "smtlCharNo", "header": "배치번호", "width": 80, "kind": "text"},
+        {"key": "whsTp", "header": "입고구분", "width": 70, "kind": "text"},
+        {"key": "smtlLotNo", "header": "LOT번호", "width": 120, "kind": "text"},
+        {"key": "smtlPrNo", "header": "PR번호", "width": 100, "kind": "text"},
+        {"key": "procCd", "header": "공정코드", "width": 70, "kind": "text"},
+        {"key": "smtlFlowChl", "header": "유통경로", "width": 70, "kind": "text"},
+        {"key": "alcGroup", "header": "배차", "children": [{"key": "alcCarQty", "header": "수량", "width": 80, "kind": "number"}, {"key": "crynRepQty", "header": "대체", "width": 70, "kind": "number"}, {"key": "alcCarUnt", "header": "단위", "width": 60, "kind": "text"}]},
+        {"key": "deGroup", "header": "공제물", "children": [{"key": "deTp", "header": "유형", "width": 110, "kind": "text"}, {"key": "deCnt", "header": "개수", "width": 60, "kind": "number"}]},
+        {"key": "pltGroup", "header": "파렛트", "children": [{"key": "pltTp", "header": "유형", "width": 110, "kind": "text"}, {"key": "pltCnt", "header": "개수", "width": 60, "kind": "number"}]},
+        {"key": "carLodCpltYn", "header": "하차상차여부", "width": 90, "kind": "badge", "tones": {"Y": "success"}},
+        {"key": "crytApprYn", "header": "반출결제", "width": 80, "kind": "text"},
+        {"key": "sampleYn", "header": "샘플요청", "width": 80, "kind": "text"}
+      ],
+      "rowTone": null,
+      "rows": [
+        {"alcCarNo": "D1218-001", "smtlId": "PK-T0001", "smtlSpc": "시안 규격 A 0.3T x 900W", "smtlCd": "TMAT-ZC01-1", "smtlCharNo": "B01", "whsTp": "사급", "smtlLotNo": "TL18-001", "smtlPrNo": "TPR-700", "procCd": "Z1", "smtlFlowChl": "창고", "alcCarQty": 1037, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "목재", "pltCnt": 1, "carLodCpltYn": "Y", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC01"},
+        {"alcCarNo": "D1218-001", "smtlId": "PK-T0002", "smtlSpc": "시안 규격 B 0.3T x 950W", "smtlCd": "TMAT-ZC02-2", "smtlCharNo": "B01", "whsTp": "사급", "smtlLotNo": "TL18-002", "smtlPrNo": "TPR-700", "procCd": "Z2", "smtlFlowChl": "창고", "alcCarQty": 1074, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "목재", "pltCnt": 2, "carLodCpltYn": "Y", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC02"},
+        {"alcCarNo": "D1219-001", "smtlId": "PK-T0003", "smtlSpc": "시안 규격 A 0.4T x 900W", "smtlCd": "TMAT-ZC03-1", "smtlCharNo": "B02", "whsTp": "구매", "smtlLotNo": "TL19-003", "smtlPrNo": "TPR-701", "procCd": "Z1", "smtlFlowChl": "직납", "alcCarQty": 1111, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "철재", "pltCnt": 1, "carLodCpltYn": "Y", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC03"},
+        {"alcCarNo": "D1219-001", "smtlId": "PK-T0004", "smtlSpc": "시안 규격 B 0.4T x 950W", "smtlCd": "TMAT-ZC04-2", "smtlCharNo": "B02", "whsTp": "구매", "smtlLotNo": "TL19-004", "smtlPrNo": "TPR-701", "procCd": "Z2", "smtlFlowChl": "직납", "alcCarQty": 1148, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "철재", "pltCnt": 2, "carLodCpltYn": "Y", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC04"},
+        {"alcCarNo": "D1221-001", "smtlId": "PK-T0005", "smtlSpc": "시안 규격 A 0.5T x 900W", "smtlCd": "TMAT-ZC05-1", "smtlCharNo": "B03", "whsTp": "구매", "smtlLotNo": "TL21-005", "smtlPrNo": "TPR-702", "procCd": "Z1", "smtlFlowChl": "창고", "alcCarQty": 1185, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "목재", "pltCnt": 1, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "Y", "smtlClrCd": "ZC05"},
+        {"alcCarNo": "D1221-001", "smtlId": "PK-T0006", "smtlSpc": "시안 규격 B 0.5T x 950W", "smtlCd": "TMAT-ZC01-2", "smtlCharNo": "B03", "whsTp": "구매", "smtlLotNo": "TL21-006", "smtlPrNo": "TPR-702", "procCd": "Z2", "smtlFlowChl": "창고", "alcCarQty": 1223, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "목재", "pltCnt": 2, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC01"},
+        {"alcCarNo": "D1221-002", "smtlId": "PK-T0007", "smtlSpc": "시안 규격 A 0.3T x 900W", "smtlCd": "TMAT-ZC02-1", "smtlCharNo": "B04", "whsTp": "사급", "smtlLotNo": "TL21-007", "smtlPrNo": "TPR-703", "procCd": "Z1", "smtlFlowChl": "직납", "alcCarQty": 1259, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "철재", "pltCnt": 1, "carLodCpltYn": "N", "crytApprYn": "Y", "sampleYn": "N", "smtlClrCd": "ZC02"},
+        {"alcCarNo": "D1221-002", "smtlId": "PK-T0008", "smtlSpc": "시안 규격 B 0.3T x 950W", "smtlCd": "TMAT-ZC03-2", "smtlCharNo": "B04", "whsTp": "사급", "smtlLotNo": "TL21-008", "smtlPrNo": "TPR-703", "procCd": "Z2", "smtlFlowChl": "직납", "alcCarQty": 1296, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "철재", "pltCnt": 2, "carLodCpltYn": "N", "crytApprYn": "Y", "sampleYn": "N", "smtlClrCd": "ZC03"},
+        {"alcCarNo": "D1222-001", "smtlId": "PK-T0009", "smtlSpc": "시안 규격 A 0.4T x 900W", "smtlCd": "TMAT-ZC04-1", "smtlCharNo": "B05", "whsTp": "구매", "smtlLotNo": "TL22-009", "smtlPrNo": "TPR-704", "procCd": "Z1", "smtlFlowChl": "창고", "alcCarQty": 1333, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "목재", "pltCnt": 1, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC04"},
+        {"alcCarNo": "D1222-001", "smtlId": "PK-T0010", "smtlSpc": "시안 규격 B 0.4T x 950W", "smtlCd": "TMAT-ZC05-2", "smtlCharNo": "B05", "whsTp": "구매", "smtlLotNo": "TL22-010", "smtlPrNo": "TPR-704", "procCd": "Z2", "smtlFlowChl": "창고", "alcCarQty": 1370, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "목재", "pltCnt": 2, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "Y", "smtlClrCd": "ZC05"},
+        {"alcCarNo": "D1222-002", "smtlId": "PK-T0011", "smtlSpc": "시안 규격 A 0.5T x 900W", "smtlCd": "TMAT-ZC01-1", "smtlCharNo": "B06", "whsTp": "구매", "smtlLotNo": "TL22-011", "smtlPrNo": "TPR-705", "procCd": "Z1", "smtlFlowChl": "직납", "alcCarQty": 1407, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "철재", "pltCnt": 1, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC01"},
+        {"alcCarNo": "D1222-002", "smtlId": "PK-T0012", "smtlSpc": "시안 규격 B 0.5T x 950W", "smtlCd": "TMAT-ZC02-2", "smtlCharNo": "B06", "whsTp": "구매", "smtlLotNo": "TL22-012", "smtlPrNo": "TPR-705", "procCd": "Z2", "smtlFlowChl": "직납", "alcCarQty": 1444, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "철재", "pltCnt": 2, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC02"},
+        {"alcCarNo": "D1223-001", "smtlId": "PK-T0013", "smtlSpc": "시안 규격 A 0.3T x 900W", "smtlCd": "TMAT-ZC03-1", "smtlCharNo": "B07", "whsTp": "사급", "smtlLotNo": "TL23-013", "smtlPrNo": "TPR-706", "procCd": "Z1", "smtlFlowChl": "창고", "alcCarQty": 1481, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "목재", "pltCnt": 1, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC03"},
+        {"alcCarNo": "D1223-001", "smtlId": "PK-T0014", "smtlSpc": "시안 규격 B 0.3T x 950W", "smtlCd": "TMAT-ZC04-2", "smtlCharNo": "B07", "whsTp": "사급", "smtlLotNo": "TL23-014", "smtlPrNo": "TPR-706", "procCd": "Z2", "smtlFlowChl": "창고", "alcCarQty": 1518, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "목재", "pltCnt": 2, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC04"},
+        {"alcCarNo": "D1224-001", "smtlId": "PK-T0015", "smtlSpc": "시안 규격 A 0.4T x 900W", "smtlCd": "TMAT-ZC05-1", "smtlCharNo": "B08", "whsTp": "구매", "smtlLotNo": "TL24-015", "smtlPrNo": "TPR-707", "procCd": "Z1", "smtlFlowChl": "직납", "alcCarQty": 1555, "crynRepQty": 0, "alcCarUnt": "KG", "deTp": "지관", "deCnt": 2, "pltTp": "철재", "pltCnt": 1, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "Y", "smtlClrCd": "ZC05"},
+        {"alcCarNo": "D1224-001", "smtlId": "PK-T0016", "smtlSpc": "시안 규격 B 0.4T x 950W", "smtlCd": "TMAT-ZC01-2", "smtlCharNo": "B08", "whsTp": "구매", "smtlLotNo": "TL24-016", "smtlPrNo": "TPR-707", "procCd": "Z2", "smtlFlowChl": "직납", "alcCarQty": 1592, "crynRepQty": 5, "alcCarUnt": "KG", "deTp": "포장재", "deCnt": 3, "pltTp": "철재", "pltCnt": 2, "carLodCpltYn": "N", "crytApprYn": "N", "sampleYn": "N", "smtlClrCd": "ZC01"}
+      ]
+    }
+  ],
+  "form": null,
+  "popup": null
+}

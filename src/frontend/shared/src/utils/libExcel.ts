@@ -118,3 +118,137 @@ export function toExcelColumns(
 
 /** @deprecated 같은 모듈의 `exportToExcel` 을 쓴다. */
 export const gfn_exportToExcel = exportToExcel;
+
+/** `importExcel` 선택 값. */
+export interface ImportExcelOptions {
+  /** 읽을 시트. 이름(문자열) 또는 0부터 센 순번(숫자). 기본은 첫 시트(0). */
+  sheet?: string | number;
+  /** 머리 줄의 엑셀 줄 번호(1부터). 기본 1. 이 줄 위의 줄은 버린다. */
+  headerRow?: number;
+}
+
+/** `importExcel` 결과. */
+export interface ImportExcelResult {
+  /** 파일의 시트 이름 전체(파일 순서). */
+  sheetNames: string[];
+  /** 읽은 시트 이름. */
+  sheet: string;
+  /** 머리 줄 이름(앞뒤 공백 뺌). 빈 칸은 「열n」(n = 1부터 센 열 번호), 겹치는 이름은 뒤 열에 「(2)」 를 붙인다. */
+  header: string[];
+  /** 머리 줄 아래 행. 키는 `header` 이름이고 빈 칸은 `""` 이다. 모든 칸이 빈 행은 뺀다. */
+  rows: Record<string, unknown>[];
+}
+
+/** BOM(U+FEFF)을 뗀다. 엑셀이 저장한 UTF-8 CSV 앞에 붙는다. */
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+/** File·Blob 을 ArrayBuffer 로 읽는다. `arrayBuffer()` 가 없는 환경은 FileReader 로 읽는다. */
+function readArrayBuffer(file: Blob): Promise<ArrayBuffer> {
+  if (typeof file.arrayBuffer === "function") return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error ?? new Error("파일을 읽지 못했습니다."));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+/** File·Blob 을 UTF-8 글로 읽는다. */
+function readText(file: Blob): Promise<string> {
+  if (typeof file.text === "function") return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("파일을 읽지 못했습니다."));
+    reader.readAsText(file, "UTF-8");
+  });
+}
+
+/** 칸 값이 비었는지(null·undefined·공백뿐인 글). */
+function isBlankCell(v: unknown): boolean {
+  return v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+}
+
+/**
+ * 머리 줄 이름 목록을 만든다. 앞뒤 공백을 빼고, 빈 칸은 「열n」, 겹치는 이름은 뒤 열에 「(2)」「(3)」 을 붙인다.
+ * `importExcel` 안에서 쓰며, 시험을 위해 내보낸다.
+ */
+export function toExcelHeader(cells: readonly unknown[]): string[] {
+  const used = new Set<string>();
+  return cells.map((c, i) => {
+    const base = isBlankCell(c) ? `열${i + 1}` : String(c).trim();
+    let name = base;
+    for (let n = 2; used.has(name); n += 1) name = `${base}(${n})`;
+    used.add(name);
+    return name;
+  });
+}
+
+/**
+ * 머리 줄에 없는 필수 이름을 돌려준다. 대소문자와 앞뒤 공백은 무시한다. 다 있으면 빈 배열.
+ * 예: `missingExcelHeaders(header, ["OWNER", "TABLE_NAME"])`.
+ */
+export function missingExcelHeaders(header: readonly string[], required: readonly string[]): string[] {
+  const have = new Set(header.map((h) => h.trim().toUpperCase()));
+  return required.filter((r) => !have.has(r.trim().toUpperCase()));
+}
+
+/**
+ * 엑셀(.xlsx·.xls)·CSV 파일을 브라우저에서 읽어 시트 하나를 머리 줄 이름을 키로 한 행 목록으로 돌려준다.
+ *
+ * - `xlsx`(SheetJS)를 호출 시점에 불러온다(`exportToExcel` 과 같다).
+ * - CSV(파일 이름이 `.csv`)는 UTF-8 글로 읽는다. 앞의 BOM 은 뗀다. CSV 값은 모두 글(string)이다(00123 이 123 이 되지 않는다).
+ * - 엑셀 값은 칸의 값 그대로다(숫자는 number, 글은 string). 날짜 칸은 엑셀 일련번호(number)로 온다.
+ * - 시트가 없거나 머리 줄 번호가 범위 밖이면 Error 를 던진다.
+ */
+export async function importExcel(file: File, opts: ImportExcelOptions = {}): Promise<ImportExcelResult> {
+  const XLSX = await import("xlsx");
+  const isCsv = /\.csv$/i.test(file.name ?? "");
+  const workbook = isCsv
+    ? // raw: true — CSV 값을 숫자·날짜로 바꾸지 않는다(00123 → 123, 1-2 → 날짜 일련번호가 되지 않게). CSV 값은 모두 글이다.
+      XLSX.read(stripBom(await readText(file)), { type: "string", raw: true })
+    : XLSX.read(await readArrayBuffer(file), { type: "array" });
+
+  const sheetNames = [...workbook.SheetNames];
+  const want = opts.sheet ?? 0;
+  const sheet = typeof want === "number" ? sheetNames[want] : sheetNames.find((n) => n === want);
+  if (sheet === undefined || !workbook.Sheets[sheet]) {
+    throw new Error(`시트 「${String(want)}」 이(가) 파일에 없습니다.`);
+  }
+
+  const headerRow = opts.headerRow ?? 1;
+  if (!Number.isInteger(headerRow) || headerRow < 1) {
+    throw new Error(`머리 줄 번호는 1 이상의 정수여야 합니다(받은 값: ${String(headerRow)}).`);
+  }
+
+  // header: 1 → 줄마다 칸 배열. blankrows: true 로 받아야 줄 번호가 엑셀 줄 번호와 맞는다(빈 줄은 아래에서 뺀다).
+  // 시트 범위(!ref)가 A1 이 아닌 곳에서 시작하면 앞의 빈 줄을 채워 줄 번호를 맞춘다.
+  const ws = workbook.Sheets[sheet];
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: "", blankrows: true, raw: true });
+  const range = ws["!ref"] ? XLSX.utils.decode_range(ws["!ref"]) : null;
+  const firstRow = range ? range.s.r : 0;
+  const firstCol = range ? range.s.c : 0;
+  const lines: unknown[][] = [
+    ...Array.from({ length: firstRow }, () => [] as unknown[]),
+    ...matrix.map((line) => [...Array.from({ length: firstCol }, () => ""), ...line]),
+  ];
+
+  if (headerRow > lines.length) {
+    throw new Error(`머리 줄 ${headerRow} 번 줄이 시트에 없습니다(시트 줄 수: ${lines.length}).`);
+  }
+  const header = toExcelHeader(lines[headerRow - 1]);
+
+  const rows: Record<string, unknown>[] = [];
+  for (const line of lines.slice(headerRow)) {
+    if (line.every(isBlankCell)) continue;
+    const row: Record<string, unknown> = {};
+    header.forEach((name, i) => {
+      const v = line[i];
+      row[name] = v === null || v === undefined ? "" : v;
+    });
+    rows.push(row);
+  }
+  return { sheetNames, sheet, header, rows };
+}

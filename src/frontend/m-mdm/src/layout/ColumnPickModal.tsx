@@ -4,7 +4,7 @@
  * 컬럼 사전 검색 팝업(TSK-05-02 design.md §2 — 두 화면 공용). 항목은 사전 검색 결과에서 고른 행으로만 만든다 —
  * 자유 입력 경로가 없다(수용 기준 1 화면 쪽, 불변 I5). 검색은 각 서비스 `search` 의 `target=COLUMN`(D8).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Input } from "@dk-oasis/shared/form";
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Modal } from "@dk-oasis/shared/modal";
@@ -39,21 +39,23 @@ export interface ColumnPickModalProps {
   used?: string[];
   /** 그리드 이름 — 호출처가 구분 값을 넘긴다(기본 modal-columnPick). */
   gridId?: string;
+  /** 열 때 조회조건에 넣을 검색어 — 값이 있으면 열자마자 조회한다(2026-12-21, 기존 컬럼 관리). 없으면 빈 칸(기존 동작). */
+  initialKeyword?: string;
 }
 
-export function ColumnPickModal({ open, onClose, onPick, search, used = [], gridId = "modal-columnPick" }: ColumnPickModalProps) {
+export function ColumnPickModal({ open, onClose, onPick, search, used = [], gridId = "modal-columnPick", initialKeyword }: ColumnPickModalProps) {
   const [keyword, setKeyword] = useState("");
   const [rows, setRows] = useState<ColumnInfo[] | null>(null);
   const [selected, setSelected] = useState<ColumnInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async () => {
+  const run = async (kw: string = keyword) => {
     setBusy(true);
     setError(null);
     setSelected(null);
     try {
-      setRows(await search(keyword.trim()));
+      setRows(await search(kw.trim()));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setRows([]);
@@ -61,6 +63,16 @@ export function ColumnPickModal({ open, onClose, onPick, search, used = [], grid
       setBusy(false);
     }
   };
+
+  // 열 때 호출처가 준 검색어를 조회조건에 넣고 바로 조회한다.
+  useEffect(() => {
+    if (!open) return;
+    const kw = initialKeyword?.trim() ?? "";
+    if (!kw) return;
+    setKeyword(kw);
+    void run(kw);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 열릴 때 한 번만
+  }, [open, initialKeyword]);
 
   const close = () => {
     setSelected(null);

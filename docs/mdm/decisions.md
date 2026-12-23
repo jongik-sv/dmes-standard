@@ -1626,3 +1626,19 @@
 - **Scope**: mdm V20(`TB_MDM_TERM.PART_TERM_IDS`), `TermMngService`·`TermCompoundSupport`·`CompoundTermGraph`(저장 검사·약어 연쇄·영향 목록·삭제 거부·compare 의 구성 후보), `ColumnNameComposer.forward`(띄어 쓴 합성어)·`wordOf`, `TermRegPopService`(인라인 등록은 단일어만 — `_` 거부), 화면 `termMng`(구성 용어·후보·영향 확인)·`columnMng`(띄어 쓴 합성어 토큰), 검사 스크립트. 새 동작 이름은 두지 않는다 — 권한 카탈로그(`compare,delete,execute,save,search`)가 고정이라 구성 확인은 `compare`, 영향 확인은 `save` 의 `impactConfirmed` 로 한다. 옛 단일어 행이 `_` 약어를 그대로 두고 다른 칸만 고치는 저장은 받는다(개편 용어집을 다시 올리기 전까지). 번호: 커밋 전 `jongik-sv/master-code-module` 의 V20 이 있다 — 늦게 머지하는 쪽이 V21 로 바꾼다
 - **Follow-up (2026-12-17 밤, 사용자 「진행해」)**: ① 약어 변경 영향 확인 창은 화면이 직접 띄우는 `MessageModal` — AI 도우미가 누른 저장도 사람이 목록을 확인한다 ② `compare` 의 `withCompound` 는 구성 용어가 있거나 약어가 비었거나 `_` 가 있을 때만 보낸다(사전 전체 읽기를 줄인다) ③ `search` 행마다 `homonym`(동음이의어 여부)을 채워 구성 용어 고르기가 짐작하지 않는다
 - **Reversible**: partial(칸 추가는 남는다. 구성 용어를 비우면 단일어로 돌아간다)
+
+## D-173 (2026-12-21T06:00:00Z)
+- **Phase**: feat(용어 사전 — 동의어·별칭 뜻 나누기)
+- **Decision needed**: 용어의 「동의어」·「별칭」 두 칸의 뜻이 섞여 있다. 동의어 칸에 MES 안 한글 다른 말(유형·건수·사포)이, 별칭 칸에 영문 꼴(VEL·VELOCITY·DIAM)이 들어 있다. 기존 컬럼 이관(시안 6kfWSfUswYA58RxfqQAphD)에서 KURE 로 고른 기존 용어에 낱말을 바로 붙일 칸을 정해야 한다
+- **Decision made**: ① 별칭(`ALIASES`) = MES 안에서 같은 단어를 다르게 부르는 말, 동의어(`SYNONYMS`) = 다른 시스템에서 같은 뜻으로 쓰는 말 ② 지금 값은 한글이 든 말은 별칭, 한글이 없는 말은 동의어로 옮긴다(mdm V22, 같은 칸 안 중복은 대소문자 무시로 하나만) ③ 용어 화면 추천 행·같은 구성 합성어의 [동의어로 등록] → [별칭으로 등록](요청 `aliasOf`, 경고 `ALIAS_EXISTS`). 저장 때 겹침 경고(`SYNONYM_CLASH`)는 동의어·별칭을 모두 비교한다 ④ D-170 의 뜻은 그대로 둔다 — MES 안 다른 말은 논리명에 입력한 말 그대로, 다른 시스템 말은 대표 용어 이름. 그래서 엔진에서 두 칸의 역할을 바꾼다: `wordOf` 는 별칭으로 찾았을 때 입력한 말을 남기고, 토큰 상태 `SYNONYM`(화면 표시 「별칭」)도 별칭으로 찾았을 때다. 「사용할 말」 후보(`synonyms` 키, 이름은 화면 계약 그대로)는 별칭 낱말이다. 후보 순서는 NAME < ALIAS < SYNONYM(I6)
+- **Rationale**: 사용자 지시(2026-12-21, 「동의어는 다른 시스템과의 동의어 … 별칭은 MES 에서의 같은 단어의 별칭」, 「동의어 칸 한글 말은 별칭으로 옮기고 VEL 류는 동의어로」). 엔진 역할을 함께 바꾸지 않으면 옛 동의어 칸의 한글 말 138개가 별칭으로 옮겨지면서 논리명이 대표 이름으로 바뀐다(입고 건수 → 입고 수). 역할을 바꾸면 L_MAIN 기준 논리명이 바뀌는 말은 8개다 — 항구 ← 항·포트(이제 입력한 말을 남김), 아이디 ← ID, 리드타임 ← LT, 레벨2·3 ← L2·Level2·L3·Level3(이제 대표 이름). 물리명은 바뀌지 않는다
+- **Scope**: mdm V22(`TB_MDM_TERM.SYNONYMS`·`ALIASES` 값 이동), `MatchVia`(순서), `ColumnNameComposer.wordOf`·`resolved`, `TermDictionary.aliasWords`(옛 `synonymWords`), `ColumnMngService` compare 후보, `TermMngService.save`·`addAlias`(옛 `addSynonym`)·`synonymClashWarnings`, `TermSaveRequest.aliasOf`, 화면 `termMng`(별칭으로 등록)·`columnMng`·`erdEdit`(상태 표시 「별칭」), 도움말 termMng·columnMng. [동의어로 확정](추천 용어를 `표기(사용 시스템)` 으로 동의어 칸에 넣음)은 다른 시스템 이름이라 그대로 둔다
+- **Reversible**: partial(엔진·화면은 되돌릴 수 있다. V22 로 옮긴 값은 원래 칸 정보가 남지 않는다 — 백업 ~/backup/dmes/legacy-columns-20261221 의 syn_ali.tsv 가 L_MAIN 12-21 원본)
+
+## D-174 (2026-12-21T09:00:00Z)
+- **Phase**: feat(용어 사전 — 용어를 바꾸면 컬럼도 같이 바꾸기, D-172 결정 14 변경)
+- **Decision needed**: D-172 결정 14 는 약어를 바꾸면 합성어 약어만 연쇄로 바꾸고, 그 용어를 쓰는 컬럼은 영향 목록만 보이고 물리명은 그대로 둔다. 기존 컬럼 이관(spec 2026-12-21-legacy-column-migration-design)은 용어 등록·대체·합성어 전환을 계속 반복하므로 사전 컬럼과 용어가 어긋난 채로 쌓인다
+- **Decision made**: ① 용어를 저장하면 그 용어(와 연쇄로 약어가 바뀐 합성어)를 쓰는 사전 컬럼의 이름을 같은 트랜잭션에서 함께 바꾼다 — 용어명 → 논리명, 약어 → 물리명 ② 새 이름은 바뀌기 전 사전으로 지금 논리명을 분해해 `TERM_IDS` 와 맞춘 뒤 바뀐 값만 넣어 만든다. 별칭으로 입력한 말·숫자 틀의 숫자는 그대로 둔다. 다시 이은 값이 저장된 이름과 다르면 바꾸지 않고 「자동 변경 불가」로 보인다 ③ 새 이름이 다른 컬럼과 겹치거나 길이를 넘으면(물리명 50자, 논리명 100자 — 컬럼 화면과 같음) 용어 저장을 막는다 ④ 저장 전 영향 확인 창(`impactConfirmed`)에 컬럼 옛 이름 → 새 이름, 자동 변경 불가, 후속 조치(옛 물리명을 쓰는 RELEASED 레이아웃·ERD 모델)를 보인다. 후속 조치 목록은 저장하지 않고 그때 조회한다 ⑤ 바뀐 컬럼은 메타 변경 기록(`recorder.column`)에 남긴다
+- **Rationale**: 사용자 지시(2026-12-21, 「용어를 바꾸면 같이 바뀌어야 되는데」). MDM 은 시험 단계라 사전 컬럼 이름이 바뀌어도 영향이 작다(2026-12-02 결정)
+- **Scope**: `TermMngService.save`·`TermCompoundSupport`(영향·변경 계산), 화면 `termMng` 영향 확인 문구, 도움말 termMng·columnMng. 이관 맵핑 표(`TB_MDM_COL_MAP_RULE.TGT_COLUMN`) 반영은 P4
+- **Reversible**: yes(코드. 바뀐 컬럼 이름은 메타 변경 기록으로 추적)

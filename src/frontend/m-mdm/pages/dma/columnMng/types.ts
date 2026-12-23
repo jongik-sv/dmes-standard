@@ -13,7 +13,7 @@ export interface TermCandidate {
   context?: string | null;
   engAbbr?: string | null;
   via: "NAME" | "SYNONYM" | "ALIAS";
-  /** 이 용어의 동의어 낱말(끝의 시스템 괄호를 뗀 것). 「사용할 말」 후보다(D-170). */
+  /** 이 용어의 별칭 낱말(끝의 시스템 괄호를 뗀 것). 「사용할 말」 후보다(D-170). 키 이름은 옛 계약 그대로 — 2026-12-21 부터 값은 별칭이다. */
   synonyms?: string[];
 }
 
@@ -26,8 +26,10 @@ export interface NameToken {
   senseNo: number | null;
   engAbbr: string | null;
   abbr: string;
-  /** 논리명에 쓰는 낱말 — 동의어로 찾았으면 입력한 말, 표기·별칭이면 대표 용어 이름(D-170). 옛 응답에는 없다. */
+  /** 논리명에 쓰는 낱말 — 별칭으로 찾았으면 입력한 말, 표기·동의어(다른 시스템 말)면 대표 용어 이름(D-170, 2026-12-21 역할 교체). 옛 응답에는 없다. */
   word?: string;
+  /** 용어 뒤에 붙은 숫자 또는 {N}(없으면 null). surface·termName·engAbbr·abbr·word·후보에는 이미 붙어 있다. */
+  number?: string | null;
   candidates: TermCandidate[];
 }
 

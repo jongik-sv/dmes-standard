@@ -1,12 +1,15 @@
 package com.dongkuk.dmes.mdm.dma.columnMng;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.dongkuk.dmes.cactus.security.context.UserContextHolder;
 import com.dongkuk.dmes.mdm.common.testdb.AbstractMdmSharedDbTest;
 import com.dongkuk.dmes.mdm.contract.security.MdmRoles;
 import com.dongkuk.dmes.mdm.dma.DmaTestSupport;
 import com.dongkuk.dmes.mdm.dma.DmaTestSupport.MutableCurrentUser;
+import com.dongkuk.dmes.mdm.dma.columnMng.dto.ColumnMngCompareRequest;
+import com.dongkuk.dmes.mdm.dma.columnMng.dto.ColumnMngSaveRequest;
 import com.dongkuk.dmes.mdm.dma.columnMng.dto.ColumnMngSearchRequest;
 import com.dongkuk.dmes.mdm.dma.columnMng.dto.ColumnMngViewRequest;
 import com.dongkuk.dmes.mdm.dma.columnMng.service.ColumnMngService;
@@ -92,6 +95,32 @@ class ColumnTermPlaceholderTest extends AbstractMdmSharedDbTest {
         assertEquals("코일", rows.get(0).get("termName"));
         assertEquals("***", rows.get(1).get("termName"));
         assertEquals(true, rows.get(1).get("missing"));
+    }
+
+    /** 용어 뒤 {N}(2026-12-21) — 분해한 이름을 그대로 저장하면 TERM_IDS 에는 용어 ID 만 들어간다. */
+    @Test
+    void 숫자_자리가_든_컬럼을_분해하고_저장한다() {
+        MdmTerm weight = DmaTestSupport.term(terms, "중량", "WGT", "Weight", null);
+        ColumnMngCompareRequest cmp = new ColumnMngCompareRequest();
+        cmp.setDirection("FORWARD");
+        cmp.setInput("코일{N}중량");
+        Map<String, Object> result = service.compare(cmp);
+        assertEquals("코일{N} 중량", result.get("logicalName"));
+        assertEquals("COIL{N}_WGT", result.get("physName"));
+        assertEquals("{N}", maps(result.get("tokens")).get(0).get("number"));
+
+        ColumnMngSaveRequest save = new ColumnMngSaveRequest();
+        save.setColumnName("코일{N} 중량");
+        save.setPhysName("COIL{N}_WGT");
+        save.setDataType("NUMBER");
+        save.setLength(10);
+        Long id = (Long) service.save(save, List.of(), List.of()).get("columnId");
+        MdmColumn saved = columns.findById(id).orElseThrow();
+        assertEquals("[" + coil.getTermId() + "," + weight.getTermId() + "]", saved.getTermIds());
+
+        save.setPhysName("COIL_WGT");
+        assertEquals("입력값이 올바르지 않습니다: 논리명과 표준 물리명의 숫자 자리 {N} 개수가 다릅니다",
+                assertThrows(RuntimeException.class, () -> service.save(save, List.of(), List.of())).getMessage());
     }
 
     @SuppressWarnings("unchecked")

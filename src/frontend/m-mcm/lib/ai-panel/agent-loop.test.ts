@@ -137,6 +137,17 @@ describe("runTurn", () => {
     expect(h.deps.runCode).not.toHaveBeenCalled();
   });
 
+  it("make_schedule 은 붙어 있을 때만 실행한다. 빠진 인자는 도구가 되묻게 그대로 넘긴다", async () => {
+    const makeSchedule = vi.fn(async () => ({ content: "등록했습니다", error: false, done: "AI 예약 등록" }));
+    const on = harness([tools({ name: "make_schedule", input: { repeat: "매일" } }), text("끝")], { makeSchedule });
+    await runTurn("q", on.deps);
+    expect(makeSchedule).toHaveBeenCalledWith({ repeat: "매일" });
+    expect((on.sent[1][2] as Extract<AiMessage, { role: "tool" }>).toolResults[0]).toMatchObject({ content: "등록했습니다", error: false });
+    const off = harness([tools({ name: "make_schedule", input: {} }), text("끝")]);
+    await runTurn("q", off.deps);
+    expect((off.sent[1][2] as Extract<AiMessage, { role: "tool" }>).toolResults[0]).toMatchObject({ error: true });
+  });
+
   it("빈 ID·겹친 ID 를 바로잡는다", async () => {
     const h = harness([tools({ id: "" }, { id: "a" }, { id: "a" }), text("끝")]);
     await runTurn("q", h.deps);

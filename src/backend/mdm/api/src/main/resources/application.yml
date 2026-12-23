@@ -62,13 +62,19 @@ server:
 # TSK-04-02 — 용어 임베딩 인코더(TermEmbeddingEncoder). 운영 기본은 반드시 none(no-op, I13) —
 # 모델 파일 없이 가짜 벡터가 EMBEDDING 에 박히는 사고를 막는다(D5, TRD.md:137). fake 는 테스트 클래스의
 # @TestPropertySource 로만 켜고 이 파일에는 두지 않는다.
-# onnx(KURE-v1 INT8, 2차 의미 추천)는 실행할 때 켜는 선택이다(2026-12-17): 환경 변수 MDM_EMBEDDING_ENCODER=onnx 와
-# MDM_EMBEDDING_MODEL_DIR(model.onnx·tokenizer.json 폴더). 로컬 be-run.sh 는 ~/.cache/kure-v1-onnx-int8 에 모델이 있으면
-# 둘을 넣어 켠다. 켜면 mdm RSS 가 약 1.3 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로 막히지 않음). 운영 기본은 계속 none 이다.
+# onnx(KURE INT8, 2차 의미 추천)는 실행할 때 켜는 선택이다(2026-12-17): 환경 변수 MDM_EMBEDDING_ENCODER=onnx 와
+# MDM_EMBEDDING_MODEL_DIR(model.onnx·tokenizer.json 폴더). 로컬 be-run.sh 는 모델이 있으면 둘을 넣어 켠다.
+# KURE-v1·KURE-v3 는 폴더로 고른다(2026-12-23). 어느 모델인지는 파일을 보고 스스로 가린다. 로컬은 BE_KURE=v1|v3 로 고른다.
+# 켜면 mdm RSS 가 v1 약 1.3 GB, v3 약 2-2.6 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로 막히지 않음). 운영 기본은 계속 none 이다.
 mdm:
   embedding:
     encoder: ${MDM_EMBEDDING_ENCODER:none}
     model-dir: ${MDM_EMBEDDING_MODEL_DIR:}
+    # 인코딩 한 건이 쓰는 CPU 스레드 수. v3 는 1개로 약 50 ms, 4개로 약 20 ms 다(맥 실측). be-run.sh 는 v3 일 때 4를 넣는다.
+    threads: ${MDM_EMBEDDING_THREADS:1}
+    # 모델을 바꿔 켰을 때 저장된 용어 벡터를 기동 직후 뒤에서 다시 계산한다(용어 관리 [재인코딩 배치 실행] 과 같은 일).
+    # 운영 기본은 끔 — 같은 DB 를 쓰는 서버들이 다른 모델로 켜면 서로 덮는다. 로컬 be-run.sh 만 켠다.
+    reencode-on-start: ${MDM_EMBEDDING_REENCODE_ON_START:false}
     # 2차(임베딩) 유사어 추천의 최소 코사인 유사도(-1~1). 이 값보다 낮은 후보는 보이지 않는다.
     # -1 은 거르지 않는다(상위 5건을 그대로 보인다). 환경 변수 MDM_EMBEDDING_MIN_SCORE 로 바꿀 수 있다.
     min-score: ${MDM_EMBEDDING_MIN_SCORE:-1}
@@ -90,6 +96,23 @@ mdm:
     targets: ${MDM_META_SIGNAL_TARGETS:}
     connect-timeout: 1s
     read-timeout: 2s
+  # ── LLM(기존 컬럼 관리 용어 대상 내용 유추, 설계 2026-12-21-legacy-column-migration §9.1) ──
+  # MDM_LLM_* 가 없으면 AI 채팅창 설정(AI_PANEL_*)을 그대로 읽는다. 키는 환경 변수로만 넣는다(저장소에 넣지 않는다).
+  # AI_PANEL_* 가 외부 모델을 가리키면 기존 컬럼 설명·용어가 회사 밖으로 나간다 — 사내 모델만 쓰려면 MDM_LLM_* 를 따로 준다.
+  llm:
+    enabled: ${MDM_LLM_ENABLED:${AI_PANEL_ENABLED:false}}
+    base-url: ${MDM_LLM_BASE_URL:${AI_PANEL_BASE_URL:}}
+    model: ${MDM_LLM_MODEL:${AI_PANEL_MODEL:}}
+    api-key: ${MDM_LLM_API_KEY:${AI_PANEL_API_KEY:}}
+    timeout-sec: ${MDM_LLM_TIMEOUT_SEC:120}             # 읽기 시간 제한(초). AI 채팅창 값은 읽지 않는다(설계 §9.1)
+    max-tokens: ${MDM_LLM_MAX_TOKENS:8192}
+    batch-size: ${MDM_LLM_BATCH_SIZE:5}                 # 한 번 호출에 넣는 낱말 수
+    concurrency: ${MDM_LLM_CONCURRENCY:1}               # 동시에 부르는 묶음 수(1-20, 용어 대상 유추). 모델 서버가 견디는 만큼만 올린다
+    thinking-param: ${MDM_LLM_THINKING_PARAM:${AI_PANEL_THINKING_PARAM:true}}   # 생각 끔 칸을 보낼지 — 모르는 서버면 false
+    thinking-style: ${MDM_LLM_THINKING_STYLE:${AI_PANEL_THINKING_STYLE:chat-template}}
+    model-choices: ${MDM_LLM_MODEL_CHOICES:}           # 기본과 같은 주소·키로 고를 다른 모델, 쉼표 목록(용어 대상 유추 화면에서 고름)
+    # profiles: 다른 주소의 모델(사내 모델 등). 여기 두지 않고 환경 변수로만 넣는다(키 때문). 칸 = id·label·base-url·model·api-key·
+    #   thinking-param·thinking-style. 예) MDM_LLM_PROFILES_0_ID, MDM_LLM_PROFILES_0_BASE_URL, MDM_LLM_PROFILES_0_MODEL ...
 
 # ── 로깅 ──
 # OASIS 메서드 해석(Try binding·Strategy) 요청마다 남는 INFO 를 끈다 — analog 가 쓰는 문구(Task·Process·Service·Invoking class)는 이 패키지에서 나오지 않는다(버리는 규칙 'has bound by name' 만 해당).

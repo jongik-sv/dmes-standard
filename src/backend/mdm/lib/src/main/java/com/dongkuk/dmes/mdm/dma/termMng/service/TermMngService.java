@@ -1,14 +1,22 @@
 package com.dongkuk.dmes.mdm.dma.termMng.service;
 
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import com.dongkuk.dmes.mdm.common.support.MdmErrors;
+import com.dongkuk.dmes.mdm.contract.common.MdmErrorCode;
 import static com.dongkuk.dmes.mdm.common.support.MdmStrings.trimToNull;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.mdm.common.embedding.ScoreGuide;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingEncoder;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingRepository;
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
 import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
 import com.dongkuk.dmes.mdm.common.support.MdmTextLimits;
+import com.dongkuk.dmes.mdm.dma.naming.ColumnRenamePlanner.NewTerm;
+import com.dongkuk.dmes.mdm.dma.support.TermColumnCascade;
+import com.dongkuk.dmes.mdm.dma.support.TermDictionaryLoader;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache.CachedTerm;
 import com.dongkuk.dmes.mdm.dma.support.TermSurfaces;
@@ -24,7 +32,6 @@ import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveResult;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchRequest;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchResult;
 import com.dongkuk.dmes.mdm.entity.MdmTerm;
-import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +66,9 @@ import org.springframework.stereotype.Service;
 @Service("termMngService")
 public class TermMngService {
 
+    /** 조회한 뒤 다른 화면·사용자가 바꾼 용어를 저장하려 할 때. */
+    private static final String STALE_TERM_MESSAGE =
+            "조회한 뒤 이 용어가 변경되거나 삭제되었습니다. 저장하지 않았습니다. [조회]를 다시 누른 뒤 수정하세요. 입력한 값은 사라지니 필요하면 먼저 복사하세요.";
     private static final Logger log = LoggerFactory.getLogger(TermMngService.class);
     /** JSON 목록 파싱 실패 경고 로그 앞머리. */
     private static final String LOG_LABEL = "termMng";
@@ -74,14 +85,20 @@ public class TermMngService {
     /** 추천 개수 상한 — 화면 그리드와 응답 크기를 지킨다. */
     public static final int MAX_TOP_N = 100;
     private static final int DEFAULT_CHUNK_SIZE = 500;
-    /** 동의어 겹침 경고(결정 4)를 이 건수까지만 문장으로 보이고 나머지는 건수만 알린다 — 흔한 말이 수십 용어에 걸려도 화면이 넘치지 않게. */
+    /** 동의어·별칭 겹침 경고(결정 4)를 이 건수까지만 문장으로 보이고 나머지는 건수만 알린다 — 흔한 말이 수십 용어에 걸려도 화면이 넘치지 않게. */
     static final int MAX_SYNONYM_WARNINGS = 10;
-    /** 저장 경고 코드 — 동의어가 다른 용어의 표기·동의어와 같다(결정 4). 문장은 {@code synonymWarnings}. */
+    /** 저장 경고 코드 — 동의어·별칭이 다른 용어의 표기·동의어·별칭과 같다(결정 4). 문장은 {@code synonymWarnings}. */
     public static final String WARN_SYNONYM_CLASH = "SYNONYM_CLASH";
-    /** 저장 경고 코드 — [동의어로 등록]한 말이 이미 그 용어의 동의어다(결정 8). 쓰지 않았다. */
+    /** 저장 경고 코드 — [별칭으로 등록]한 말이 이미 그 용어의 별칭이다(결정 8). 쓰지 않았다. */
+    public static final String WARN_ALIAS_EXISTS = "ALIAS_EXISTS";
+    /** 저장 경고 코드 — 동의어로 더하려는 말이 이미 그 용어의 동의어다(기존 컬럼 이관 설계 §8.3). 쓰지 않았다. */
     public static final String WARN_SYNONYM_EXISTS = "SYNONYM_EXISTS";
+    /** 저장 경고 코드 — 빼려는 별칭이 그 용어에 없다(기존 컬럼 이관 설계 §8.3). 아무것도 바꾸지 않았다. */
+    public static final String WARN_ALIAS_ABSENT = "ALIAS_ABSENT";
     /** 저장 경고 코드 — 약어가 바뀌어 이 용어를 쓰는 합성어 약어도 함께 바꿨다(D-172 결정 14). */
     public static final String WARN_COMPOUND_ABBR_CHANGED = "COMPOUND_ABBR_CHANGED";
+    /** 저장 경고 코드 — 이 용어(와 연쇄로 바뀐 합성어)를 쓰는 사전 컬럼 이름도 함께 바꿨다(D-174). */
+    public static final String WARN_COLUMNS_RENAMED = "COLUMNS_RENAMED";
 
     private final MdmTermRepository termRepository;
     private final TermEmbeddingRepository embeddingRepository;
@@ -90,6 +107,8 @@ public class TermMngService {
     private final TermWriter writer;
     /** 합성어 규칙(D-172). */
     private final TermCompoundSupport compound;
+    /** 용어를 쓰는 사전 컬럼 이름 함께 바꾸기(D-174). 없으면(단위 시험) 컬럼은 바꾸지 않는다. */
+    private final TermColumnCascade columnCascade;
     /**
      * 2차(임베딩) 후보의 최소 코사인 유사도. 이 값보다 낮은 후보는 버린다. 설정 키 {@code mdm.embedding.min-score}.
      * 코사인 범위가 -1~1 이라 기본값 {@link #NO_MIN_STAGE2_SCORE}(-1)은 거르지 않는다(상위 {@link #stage2TopN} 건만 남긴다).
@@ -109,7 +128,7 @@ public class TermMngService {
                 NO_MIN_STAGE2_SCORE, DEFAULT_TOP_N, DEFAULT_TOP_N);
     }
 
-    /** 컬럼 저장소 없이(단위 시험) — 약어 변경 영향 목록에 컬럼이 빠진다. */
+    /** 컬럼 연쇄 없이(단위 시험) — 영향 목록에 컬럼이 빠지고 컬럼 이름도 바꾸지 않는다. */
     public TermMngService(MdmTermRepository termRepository, TermEmbeddingRepository embeddingRepository,
             TermRecommendationCache cache, TermEmbeddingEncoder encoder, TermWriter writer,
             double minStage2Score, int stage1TopN, int stage2TopN) {
@@ -119,7 +138,7 @@ public class TermMngService {
     @Autowired
     public TermMngService(MdmTermRepository termRepository, TermEmbeddingRepository embeddingRepository,
             TermRecommendationCache cache, TermEmbeddingEncoder encoder, TermWriter writer,
-            MdmColumnRepository columnRepository,
+            TermColumnCascade columnCascade,
             @Value("${mdm.embedding.min-score:-1}") double minStage2Score,
             @Value("${mdm.recommend.stage1-top-n:5}") int stage1TopN,
             @Value("${mdm.recommend.stage2-top-n:5}") int stage2TopN) {
@@ -134,7 +153,8 @@ public class TermMngService {
         this.cache = cache;
         this.encoder = encoder;
         this.writer = writer;
-        this.compound = new TermCompoundSupport(termRepository, columnRepository);
+        this.compound = new TermCompoundSupport(termRepository);
+        this.columnCascade = columnCascade;
         this.minStage2Score = minStage2Score;
         this.stage1TopN = stage1TopN;
         this.stage2TopN = stage2TopN;
@@ -234,15 +254,15 @@ public class TermMngService {
     // ────────────────────────────────────────────────────────────────
 
     /**
-     * 용어 저장. {@code synonymOf} 가 오면 새 용어를 만들지 않고 {@link #addSynonym} 으로 그 용어의 동의어만 더한다(결정 8).
-     * 동의어가 다른 용어의 표기·동의어와 같으면 저장은 하고 {@code synonymWarnings} 로 알린다(결정 4).
+     * 용어 저장. {@code aliasOf} 가 오면 새 용어를 만들지 않고 {@link #addAlias} 로 그 용어의 별칭만 더한다(결정 8).
+     * 동의어·별칭이 다른 용어의 표기·동의어·별칭과 같으면 저장은 하고 {@code synonymWarnings} 로 알린다(결정 4).
      */
     public TermSaveResult save(TermSaveRequest request) {
         if (request == null) {
             throw new BusinessException(ErrorCode.REQUIRED_VALUE, "저장할 값이 없습니다.");
         }
-        if (request.getSynonymOf() != null) {
-            return addSynonym(request.getSynonymOf(), request.getTermName());
+        if (request.getAliasOf() != null) {
+            return addAlias(request.getAliasOf(), request.getTermName());
         }
         String termName = trimToNull(request.getTermName());
         if (termName == null) {
@@ -258,6 +278,10 @@ public class TermMngService {
         }
 
         MdmTerm existing = request.getTermId() != null ? termRepository.findById(request.getTermId()).orElse(null) : null;
+        String baseRev = trimToNull(request.getBaseRev());
+        if (request.getTermId() != null && baseRev != null && (existing == null || !baseRev.equals(revOf(existing)))) {
+            throw MdmErrors.of(MdmErrorCode.ROW_VERSION_CONFLICT, STALE_TERM_MESSAGE, List.of());
+        }
 
         // I6 — (표기, 의미 번호) 중복 저장 거부(자기 자신 제외).
         termRepository.findByTermNameAndSenseNo(termName, senseNo).ifPresent(dup -> {
@@ -282,7 +306,7 @@ public class TermMngService {
             if (same != null) {
                 // 결정 17 — 구성이 같은 합성어는 하나만. 두 번째 이름은 그 합성어의 동의어로 등록한다.
                 throw new BusinessException(ErrorCode.DUPLICATE_DATA, "구성이 같은 합성어 「" + same.getTermName() + "」("
-                        + same.getEngAbbr() + ")이(가) 이미 있습니다. 「" + termName + "」은(는) 그 용어의 동의어로 등록하세요.");
+                        + same.getEngAbbr() + ")이(가) 이미 있습니다. 「" + termName + "」은(는) 그 용어의 별칭으로 등록하세요.");
             }
             engAbbr = check.derivedAbbr();
         } else if (engAbbr != null && engAbbr.contains("_")) {
@@ -311,7 +335,7 @@ public class TermMngService {
         String stdBasis = trimToNull(request.getStdBasis());
         List<String> synonyms = parseCommaList(request.getSynonyms());
         List<String> aliases = parseCommaList(request.getAliases());
-        // 숫자 틀 용어(2026-12-18) — 「{N}번」(NO{N}). 표기·약어·동의어·별칭의 {N} 짝을 맞춘다
+        // 숫자 자리 {N} 은 용어 사전에 두지 않는다(2026-12-21) — 컬럼 논리명에서 용어 뒤에 붙인다
         String slotProblem = NamingRules.numberSlotProblem(termName, engAbbr, synonyms, aliases);
         if (slotProblem != null) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
@@ -336,24 +360,40 @@ public class TermMngService {
                 || !Objects.equals(existing.getTermName(), termName)
                 || !Objects.equals(existing.getEngName(), engName);
 
-        // 결정 4 — 동의어 겹침은 저장을 막지 않고 경고만 한다. 캐시에 이 저장분이 들어가기 전에 본다(자기 자신은 뺀다).
-        List<String> synonymWarnings = synonymClashWarnings(isNew ? null : existing.getTermId(), synonyms);
+        // 결정 4 — 동의어·별칭 겹침은 저장을 막지 않고 경고만 한다. 캐시에 이 저장분이 들어가기 전에 본다(자기 자신은 뺀다).
+        List<String> clashWords = new ArrayList<>(synonyms);
+        clashWords.addAll(aliases);
+        List<String> synonymWarnings = synonymClashWarnings(isNew ? null : existing.getTermId(), clashWords);
         if (!synonymWarnings.isEmpty()) {
             warnings.add(WARN_SYNONYM_CLASH);
         }
 
-        // 결정 14 — 약어가 바뀌면 이 용어를 쓰는 합성어 약어도 함께 바뀐다. 컬럼 물리명은 그대로 둔다. 영향받는 합성어·컬럼이 있으면
-        // 사람이 목록을 확인한 뒤(impactConfirmed) 저장한다. 모든 검사가 끝난 뒤, 쓰기 전에 본다.
+        // 결정 14 — 약어가 바뀌면 이 용어를 쓰는 합성어 약어도 함께 바뀐다. D-174 — 용어명·약어가 바뀌면 이 용어(와 약어가 바뀐 합성어)를
+        // 쓰는 사전 컬럼 이름도 같은 트랜잭션에서 바뀐다. 새 이름은 쓰기 전에 바뀌기 전 사전으로 한 번 계산해 미리 보기·실제 변경에 함께 쓴다.
+        // 겹치거나 너무 긴 새 이름은 여기서 저장을 막는다. 바뀌는 것이 있으면 사람이 목록을 확인한 뒤(impactConfirmed) 저장한다.
         List<TermCompoundSupport.Cascade> cascades = List.of();
-        if (!isNew && !Objects.equals(TermCompoundSupport.upper(existing.getEngAbbr()), TermCompoundSupport.upper(engAbbr))) {
+        TermColumnCascade.Plan columnPlan = TermColumnCascade.Plan.EMPTY;
+        boolean abbrChanged = !isNew
+                && !Objects.equals(TermCompoundSupport.upper(existing.getEngAbbr()), TermCompoundSupport.upper(engAbbr));
+        boolean nameChanged = !isNew && !Objects.equals(existing.getTermName(), termName);
+        if (abbrChanged) {
             cascades = compound.cascade(selfId, engAbbr, graph);
-            if (!Boolean.TRUE.equals(request.getImpactConfirmed())) {
-                Map<String, Object> impact = compound.impact(selfId, cascades);
-                if (impact != null) {
-                    log.info("[termMng] save — 영향 확인 필요 termId={} compounds={}", selfId, cascades.size());
-                    return TermSaveResult.needsImpactConfirm(selfId, impact);
-                }
+        }
+        if ((abbrChanged || nameChanged) && columnCascade != null) {
+            Map<Long, NewTerm> changes = new LinkedHashMap<>();
+            changes.put(selfId, new NewTerm(termName, engAbbr));
+            cascades.forEach(c -> changes.put(c.term().getTermId(), new NewTerm(c.term().getTermName(), c.newAbbr())));
+            columnPlan = columnCascade.plan(changes, () -> TermDictionaryLoader.load(termRepository));
+        }
+        if (!Boolean.TRUE.equals(request.getImpactConfirmed()) && (!cascades.isEmpty() || !columnPlan.isEmpty())) {
+            Map<String, Object> impact = new LinkedHashMap<>();
+            impact.put("compounds", TermCompoundSupport.compoundRows(cascades));
+            if (columnCascade != null) {
+                impact.putAll(columnCascade.impact(columnPlan));
             }
+            log.info("[termMng] save — 영향 확인 필요 termId={} compounds={} columns={} autoFail={}", selfId, cascades.size(),
+                    columnPlan.renamed().size(), columnPlan.failed().size());
+            return TermSaveResult.needsImpactConfirm(selfId, impact);
         }
 
         MdmTerm entity = isNew ? new MdmTerm(termName, senseNo, definition) : existing;
@@ -377,29 +417,94 @@ public class TermMngService {
         if (!cascades.isEmpty()) {
             warnings.add(WARN_COMPOUND_ABBR_CHANGED);
         }
+        if (columnCascade != null) {
+            columnCascade.apply(columnPlan);
+        }
+        if (!columnPlan.renamed().isEmpty()) {
+            warnings.add(WARN_COLUMNS_RENAMED);
+        }
 
         log.info("[termMng] save — termId={} termName={} senseNo={} warnings={}", termId, termName, senseNo, warnings);
         return new TermSaveResult(termId, warnings, synonymWarnings);
     }
 
     /**
-     * 결정 8 [동의어로 등록] — 새 용어를 만들지 않고 {@code word} 를 용어 {@code targetId} 의 동의어 끝에 더한다. 화면이 대상 용어를
+     * 결정 8 [별칭으로 등록] — 새 용어를 만들지 않고 {@code word} 를 용어 {@code targetId} 의 별칭 끝에 더한다(2026-12-21 —
+     * 별칭 = MES 안 같은 단어의 다른 말, 동의어 = 다른 시스템의 말. 전에는 동의어 칸에 더했다). 화면이 대상 용어를
      * 다시 읽어 전체 저장하지 않고 서버가 한 트랜잭션 안에서 읽고 더한다 — 용어 저장에는 낙관적 잠금이 없어({@code VER} 은
      * {@code @Version} 이 아니다) 그 사이 다른 저장을 덮을 틈을 없앤다. 정의 없는 표준 용어에도 더할 수 있다(전체 저장은 정의 필수).
-     * 동의어는 인코딩 입력이 아니므로 다시 인코딩하지 않는다.
+     * 별칭은 인코딩 입력이 아니므로 다시 인코딩하지 않는다.
      */
-    private TermSaveResult addSynonym(Long targetId, String rawWord) {
+    private TermSaveResult addAlias(Long targetId, String rawWord) {
         String word = trimToNull(rawWord);
         if (word == null) {
-            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "동의어로 더할 표기가 없습니다.");
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "별칭으로 더할 표기가 없습니다.");
         }
         if (word.contains(",")) {
-            // 화면 동의어 칸은 쉼표로 나눠 저장하므로, 쉼표가 든 말은 다음 저장 때 두 말로 갈라진다.
-            throw new BusinessException(ErrorCode.INVALID_VALUE, "쉼표(,)가 든 말은 동의어로 더할 수 없습니다.");
+            // 화면 별칭 칸은 쉼표로 나눠 저장하므로, 쉼표가 든 말은 다음 저장 때 두 말로 갈라진다.
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "쉼표(,)가 든 말은 별칭으로 더할 수 없습니다.");
         }
         MdmTerm target = termRepository.findById(targetId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "별칭을 더할 용어를 찾을 수 없습니다."));
+        // 별칭에도 숫자 자리 {N} 을 넣지 않는다(2026-12-21)
+        String slotProblem = NamingRules.numberSlotProblem(target.getTermName(), target.getEngAbbr(), List.of(), List.of(word));
+        if (slotProblem != null) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
+        }
+        String wordKey = TermSurfaces.key(word);
+        if (wordKey.equals(TermSurfaces.key(target.getTermName()))) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE,
+                    "「" + word + "」은(는) 용어 「" + target.getTermName() + "」의 표기와 같아 별칭으로 더하지 않습니다.");
+        }
+        List<String> current = readStrings(target.getAliases());
+        if (current.stream().anyMatch(s -> TermSurfaces.key(s).equals(wordKey))) {
+            log.info("[termMng] addAlias — 이미 있음 termId={} word={}", targetId, word);
+            return new TermSaveResult(targetId, List.of(WARN_ALIAS_EXISTS));
+        }
+        List<String> next = new ArrayList<>(current);
+        next.add(word);
+        String aliasesJson = MdmJsonLists.writeStrings(next);
+        maxBytes(aliasesJson, "별칭");
+
+        List<String> synonymWarnings = synonymClashWarnings(targetId, List.of(word));
+        target.setAliases(aliasesJson);
+        writer.save(target, false);
+
+        List<String> warnings = synonymWarnings.isEmpty() ? List.of() : List.of(WARN_SYNONYM_CLASH);
+        log.info("[termMng] addAlias — termId={} word={} warnings={}", targetId, word, warnings);
+        return new TermSaveResult(targetId, warnings, synonymWarnings);
+    }
+
+    /**
+     * 기존 컬럼 관리 [별칭으로 등록]·용어 대상 등록(조치 별칭) — {@link #save} 의 {@code aliasOf} 경로와 같다(결정 8). BPMN 동작이 아니고
+     * {@code lgcTermCandService} 가 부르는 안쪽 호출이다. 역할 검사는 부르는 쪽이 한다.
+     */
+    public TermSaveResult aliasOf(Long termId, String word) {
+        if (termId == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "별칭을 더할 용어가 없습니다.");
+        }
+        return addAlias(termId, word);
+    }
+
+    /**
+     * 기존 컬럼 이관 설계 §8.3 동의어 더하기 — 영문 낱말 등 다른 시스템의 말 {@code word} 를 용어 {@code termId} 의 동의어 끝에 더한다.
+     * {@link #addAlias} 와 같은 규칙이다: 한 트랜잭션 안에서 읽고 더하며(전체 저장으로 덮지 않음), 쉼표가 든 말·표기와 같은 말은 거부하고,
+     * 이미 그 용어의 동의어면 쓰지 않고 {@link #WARN_SYNONYM_EXISTS} 로 알린다. 다른 용어와 겹치면 저장하고 {@link #WARN_SYNONYM_CLASH}.
+     * 동의어는 인코딩 입력이 아니므로 다시 인코딩하지 않는다. BPMN 동작이 아니고 {@code lgcTermCandService} 가 부른다.
+     */
+    public TermSaveResult synonymOf(Long termId, String rawWord) {
+        String word = trimToNull(rawWord);
+        if (word == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "동의어로 더할 말이 없습니다.");
+        }
+        if (word.contains(",")) {
+            throw new BusinessException(ErrorCode.INVALID_VALUE, "쉼표(,)가 든 말은 동의어로 더할 수 없습니다.");
+        }
+        if (termId == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "동의어를 더할 용어가 없습니다.");
+        }
+        MdmTerm target = termRepository.findById(termId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "동의어를 더할 용어를 찾을 수 없습니다."));
-        // 숫자 틀 용어(2026-12-18)의 동의어는 {N} 을 한 번 넣고, 보통 용어의 동의어에는 넣지 않는다
         String slotProblem = NamingRules.numberSlotProblem(target.getTermName(), target.getEngAbbr(), List.of(word), List.of());
         if (slotProblem != null) {
             throw new BusinessException(ErrorCode.INVALID_VALUE, slotProblem);
@@ -411,25 +516,53 @@ public class TermMngService {
         }
         List<String> current = readStrings(target.getSynonyms());
         if (current.stream().anyMatch(s -> TermSurfaces.key(s).equals(wordKey))) {
-            log.info("[termMng] addSynonym — 이미 있음 termId={} word={}", targetId, word);
-            return new TermSaveResult(targetId, List.of(WARN_SYNONYM_EXISTS));
+            log.info("[termMng] synonymOf — 이미 있음 termId={} word={}", termId, word);
+            return new TermSaveResult(termId, List.of(WARN_SYNONYM_EXISTS));
         }
         List<String> next = new ArrayList<>(current);
         next.add(word);
         String synonymsJson = MdmJsonLists.writeStrings(next);
         maxBytes(synonymsJson, "동의어");
 
-        List<String> synonymWarnings = synonymClashWarnings(targetId, List.of(word));
+        List<String> synonymWarnings = synonymClashWarnings(termId, List.of(word));
         target.setSynonyms(synonymsJson);
         writer.save(target, false);
 
         List<String> warnings = synonymWarnings.isEmpty() ? List.of() : List.of(WARN_SYNONYM_CLASH);
-        log.info("[termMng] addSynonym — termId={} word={} warnings={}", targetId, word, warnings);
-        return new TermSaveResult(targetId, warnings, synonymWarnings);
+        log.info("[termMng] synonymOf — termId={} word={} warnings={}", termId, word, warnings);
+        return new TermSaveResult(termId, warnings, synonymWarnings);
     }
 
     /**
-     * 결정 4 — {@code words}(저장할 동의어) 가운데 다른 용어의 표기 또는 동의어와 같은 말을 찾아 경고 문장으로 돌려준다. 비교는
+     * 기존 컬럼 이관 설계 §8.3 별칭 빼기 — [등록 취소]. 용어 {@code termId} 의 별칭에서 {@code word} 만 뺀다(끝의 {@code (시스템)} 을 떼고
+     * 대소문자 무시로 비교). 그 별칭이 없으면 아무것도 바꾸지 않고 {@link #WARN_ALIAS_ABSENT} 로 알린다. BPMN 동작이 아니고
+     * {@code lgcTermCandService} 가 부른다.
+     */
+    public TermSaveResult removeAlias(Long termId, String rawWord) {
+        String word = trimToNull(rawWord);
+        if (word == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "뺄 별칭이 없습니다.");
+        }
+        if (termId == null) {
+            throw new BusinessException(ErrorCode.REQUIRED_VALUE, "별칭을 뺄 용어가 없습니다.");
+        }
+        MdmTerm target = termRepository.findById(termId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_VALUE, "별칭을 뺄 용어를 찾을 수 없습니다."));
+        String wordKey = TermSurfaces.key(word);
+        List<String> current = readStrings(target.getAliases());
+        List<String> next = current.stream().filter(s -> !TermSurfaces.key(s).equals(wordKey)).toList();
+        if (next.size() == current.size()) {
+            log.info("[termMng] removeAlias — 없음 termId={} word={}", termId, word);
+            return new TermSaveResult(termId, List.of(WARN_ALIAS_ABSENT));
+        }
+        target.setAliases(MdmJsonLists.writeStrings(next));
+        writer.save(target, false);
+        log.info("[termMng] removeAlias — termId={} word={}", termId, word);
+        return new TermSaveResult(termId, List.of());
+    }
+
+    /**
+     * 결정 4 — {@code words}(저장할 동의어·별칭) 가운데 다른 용어의 표기·동의어·별칭과 같은 말을 찾아 경고 문장으로 돌려준다. 비교는
      * {@link TermSurfaces#key}(끝의 {@code (시스템)} 을 떼고 대소문자 무시)로 하고, 추천 캐시(전체 용어)를 훑는다. 자기 자신
      * ({@code selfId})은 뺀다. 한 말이 한 용어의 표기·동의어에 함께 걸리면 표기 쪽 한 줄만 낸다.
      */
@@ -453,7 +586,8 @@ public class TermMngService {
                 continue;
             }
             String nameKey = TermSurfaces.key(c.termName());
-            List<String> synonymKeys = c.synonyms().stream().map(TermSurfaces::key).toList();
+            List<String> synonymKeys = Stream.concat(c.synonyms().stream(), c.aliases().stream())
+                    .map(TermSurfaces::key).toList();
             for (Map.Entry<String, String> e : wanted.entrySet()) {
                 if (e.getKey().equals(nameKey)) {
                     byWord.get(e.getKey()).add(new Clash(e.getValue(), c, true));
@@ -476,7 +610,7 @@ public class TermMngService {
         for (Clash x : shown) {
             String abbr = abbrs.get(x.term().termId());
             String termLabel = "용어 「" + x.term().termName() + "」" + (abbr == null ? "" : "(" + abbr + ")");
-            out.add("동의어 「" + x.word() + "」은(는) " + termLabel + (x.byName() ? "에도" : "의 동의어에도")
+            out.add("「" + x.word() + "」은(는) " + termLabel + (x.byName() ? "에도" : "의 동의어·별칭에도")
                     + " 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요.");
         }
         if (clashes.size() > shown.size()) {
@@ -539,6 +673,7 @@ public class TermMngService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("candidates", combined);
         out.put("stage2Enabled", stage2Enabled);
+        out.put("scoreGuide", ScoreGuide.of(encoder));
         if (request != null && Boolean.TRUE.equals(request.getWithCompound())) {
             // D-172 — 구성 후보(결정 16)·자동 약어(결정 10)·같은 구성 합성어(결정 17)·문제(결정 12). 화면이 상세 칸 옆에 보인다.
             out.put("compound", compound.info(selfId, termName, trimToNull(request.getEngAbbr()),
@@ -725,7 +860,19 @@ public class TermMngService {
         row.setSystems(p.systems());
         row.setStdBasis(t.getStdBasis());
         row.setPartIds(CompoundTermGraph.readIds(t.getPartTermIds()));
+        row.setRev(revOf(t));
         return row;
+    }
+
+    /** 화면에서 고칠 수 있는 값의 지문. {@code VER} 는 저장마다 늘지 않아 쓰지 않는다. 재인코딩처럼 화면 값이 그대로인 변경은 지문도 그대로다. */
+    static String revOf(MdmTerm t) {
+        StringBuilder sb = new StringBuilder();
+        for (Object v : new Object[] {t.getTermName(), t.getSenseNo(), t.getDefinition(), t.getContext(), t.getEngName(), t.getEngAbbr(),
+                t.getSynonyms(), t.getAliases(), t.getSystems(), t.getStdBasis(), t.getPartTermIds()}) {
+            String s = v == null ? "" : v.toString();
+            sb.append(s.length()).append(':').append(s);
+        }
+        return UUID.nameUUIDFromBytes(sb.toString().getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     /**

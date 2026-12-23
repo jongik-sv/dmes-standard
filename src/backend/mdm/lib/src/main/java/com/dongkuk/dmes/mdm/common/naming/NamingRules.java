@@ -19,8 +19,8 @@ public final class NamingRules {
     public static final Pattern TERM_NAME = Pattern.compile("^[가-힣A-Za-z0-9]+$");
 
     /**
-     * 숫자 자리(2026-12-18 결정). 용어의 표기·약어에 한 번씩 넣으면 숫자 틀 용어가 된다 — 「{N}번」(NO{N}) 하나로 1번 → NO1,
-     * 12번 → NO12 를 만든다. 오라클 식별자에 쓸 수 없는 글자라 틀이 DDL 로 새면 ORA-00911 로 바로 실패한다.
+     * 숫자 자리. 컬럼 논리명·물리명에만 쓴다(2026-12-21 결정) — 용어 「셀」(CEL) 뒤에 붙여 「셀{N}」 → CEL{N} 하나로 CEL1·CEL2 … 를
+     * 대표한다. 용어 사전에는 넣지 않는다({@link #numberSlotProblem}). 오라클 식별자에 쓸 수 없는 글자라 DDL 로 새면 ORA-00911 로 바로 실패한다.
      */
     public static final String NUMBER_SLOT = "{N}";
 
@@ -79,67 +79,37 @@ public final class NamingRules {
     }
 
     /**
-     * 숫자 틀 용어 검사(2026-12-18). 문제가 없으면 null, 있으면 화면에 보일 문장 하나.
-     * <ul>
-     *   <li>중괄호는 {N} 모양으로만 쓴다.</li>
-     *   <li>표기·약어에 {N} 은 한 번씩, 둘 다 넣거나 둘 다 뺀다. 숫자 틀 용어는 약어가 필요하다.</li>
-     *   <li>{N} 만으로는 용어가 아니다(앞뒤에 말), {N} 바로 앞뒤에 숫자를 두지 않는다(숫자가 어디까지인지 모른다).</li>
-     *   <li>숫자 틀 용어의 동의어·별칭은 {N} 을 한 번 넣고, 보통 용어의 동의어·별칭에는 {N} 을 넣지 않는다.</li>
-     * </ul>
+     * 용어에 숫자 자리가 있는지 검사(2026-12-21 결정). 표기·약어·동의어·별칭에 중괄호가 있으면 화면에 보일 문장, 없으면 null.
      */
     public static String numberSlotProblem(String termName, String engAbbr, List<String> synonyms, List<String> aliases) {
-        List<String> others = new ArrayList<>();
-        if (synonyms != null) {
-            others.addAll(synonyms);
-        }
-        if (aliases != null) {
-            others.addAll(aliases);
-        }
         List<String> all = new ArrayList<>();
         all.add(termName);
         all.add(engAbbr);
-        all.addAll(others);
+        if (synonyms != null) {
+            all.addAll(synonyms);
+        }
+        if (aliases != null) {
+            all.addAll(aliases);
+        }
         for (String s : all) {
-            if (s != null && s.replace(NUMBER_SLOT, "").matches(".*[{}].*")) {
-                return "숫자 자리는 {N} 으로만 씁니다(「" + s + "」).";
-            }
-        }
-        boolean template = hasSlot(termName);
-        if (slotCount(termName) > 1 || slotCount(engAbbr) > 1) {
-            return "숫자 자리 {N} 은 용어 하나에 한 번만 씁니다.";
-        }
-        if (template && (engAbbr == null || engAbbr.isBlank())) {
-            return "숫자 틀 용어는 약어가 필요합니다(예: 「{N}번」 → NO{N}).";
-        }
-        if (engAbbr != null && !engAbbr.isBlank() && template != hasSlot(engAbbr)) {
-            return "표기와 약어에 {N} 을 함께 넣거나 둘 다 빼세요.";
-        }
-        if (!template) {
-            for (String s : others) {
-                if (hasSlot(s)) {
-                    return "{N} 은 숫자 틀 용어에만 씁니다(「" + s + "」). 표기와 약어에도 {N} 을 넣으세요.";
-                }
-            }
-            return null;
-        }
-        List<String> templates = new ArrayList<>(List.of(termName, engAbbr));
-        for (String s : others) {
-            if (slotCount(s) != 1) {
-                return "숫자 틀 용어의 동의어·별칭에도 {N} 을 한 번 넣으세요(「" + s + "」).";
-            }
-            templates.add(s);
-        }
-        for (String s : templates) {
-            if (s.replace(NUMBER_SLOT, "").isBlank()) {
-                return "{N} 만으로는 용어가 될 수 없습니다. 앞이나 뒤에 말을 붙이세요(예: {N}번).";
-            }
-            int at = s.indexOf(NUMBER_SLOT);
-            int after = at + NUMBER_SLOT.length();
-            if ((at > 0 && Character.isDigit(s.charAt(at - 1))) || (after < s.length() && Character.isDigit(s.charAt(after)))) {
-                return "{N} 바로 앞뒤에는 숫자를 둘 수 없습니다(「" + s + "」).";
+            if (s != null && (s.indexOf('{') >= 0 || s.indexOf('}') >= 0)) {
+                return "숫자 자리 {N} 은 용어에 넣을 수 없습니다(「" + s + "」). 숫자를 뺀 말만 등록하고, {N} 은 컬럼 논리명에서 용어 뒤에 붙이세요"
+                        + "(예: 용어 「셀」 → 컬럼 「셀{N}」).";
             }
         }
         return null;
+    }
+
+    /** 이름 끝의 숫자 또는 {N}. */
+    private static final Pattern TRAILING_NUMBER = Pattern.compile("(?:\\{N\\}|[0-9]+)$");
+
+    /** 이름 끝의 숫자(아스키 숫자들 또는 {N}), 없으면 null. */
+    public static String trailingNumber(String s) {
+        if (s == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = TRAILING_NUMBER.matcher(s);
+        return m.find() ? m.group() : null;
     }
 
     /** 글자 수 = code point 수. null 은 0. */

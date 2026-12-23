@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- DMES PortalShell 을 흉내 낸 시험용 화면. SECRET_ 로 시작하는 글자는 업무 데이터(결과에 나오면 안 된다). -->
+<style>
+  .portal-shell__tab-page[data-active="false"] { display: none }
+  .ag-body-horizontal-scroll-viewport { width: 200px; overflow-x: scroll; height: 20px }
+  .ag-body-horizontal-scroll-container { width: 600px; height: 1px }
+  .inner-hidden { display: none }
+</style>
+<div class="portal-shell">
+  <div class="sidebar">
+    <div class="tab-container"><label><input type="radio" value="menu" checked>메뉴</label></div>
+    <div class="tree-scroll-area"><ul id="tree"></ul></div>
+  </div>
+  <div class="tabs-bar" id="tabs"><div class="tab-item home-tab active">홈화면</div></div>
+  <main id="pages"><div class="portal-shell__tab-page" data-active="true" data-id="home"><h2 class="page-layout__title">홈</h2></div></main>
+</div>
+
+<template id="items">
+  <div class="page-layout">
+    <h2 class="page-layout__title">품목 관리</h2>
+    <div class="page-layout__header-buttons"><button>조회</button><button>저장 (3)</button></div>
+    <div class="search-area">
+      <div class="search-field"><p class="search-field__label">품목</p><input type="text" value="SECRET_KEYWORD"></div>
+      <div class="search-field"><p class="search-field__label">거래처</p><select><option value="">전체</option><option value="1" selected>SECRET_VENDOR</option></select></div>
+      <div class="search-field"><p class="search-field__label">사용여부</p><div class="form-radio-group"><label>전체</label><label>사용</label><label>미사용</label></div></div>
+      <div class="search-field"><p class="search-field__label">포함</p><select><option>전체</option><option>Y</option><option>N</option></select></div>
+      <div class="search-field"><p class="search-field__label">담당</p><div class="form-combobox"><input value="SECRET_OWNER"></div></div>
+      <div class="search-field"><p class="search-field__label">일자</p><input type="date" value="2026-01-01"></div>
+      <div class="search-field"><p class="search-field__label">~</p><input type="date" value="2026-01-02"></div>
+      <div class="search-field"><p class="search-field__label">입고일</p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">출고일</p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">수량</p><input type="number"></div>
+      <div class="search-field"><p class="search-field__label">~</p><input type="number"></div>
+      <div class="search-field"><p class="search-field__label">등록일</p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label"></p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">처리 기간</p><input type="date"><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">의뢰일자(From)</p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">의뢰일자(To)</p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">마감일</p><input type="date"></div>
+      <div class="search-field"><p class="search-field__label">마감일 ~</p><input type="date"></div>
+    </div>
+    <div class="grid-panel">
+      <div class="grid-panel-header">
+        <div class="grid-panel-title"><span class="grid-panel-title-text">품목 목록</span><span class="grid-panel-count">12건</span></div>
+        <div class="grid-panel-buttons"><button>행추가</button><button>행삭제</button></div>
+      </div>
+      <div class="grid-panel-content"><div class="cm-data-grid ag" aria-label="품목 목록">
+        <div class="ag-header"></div>
+        <div class="ag-body"><div class="ag-row"><div class="ag-cell">SECRET_CELL_A</div><div class="ag-cell"><button>SECRET_ROWBUTTON</button></div></div></div>
+        <div class="ag-body-horizontal-scroll-viewport"><div class="ag-body-horizontal-scroll-container"></div></div>
+      </div></div>
+    </div>
+    <div class="grid-panel">
+      <div class="grid-panel-header"><div class="grid-panel-title"><span class="grid-panel-title-text">SECRET_CODE_9 상세</span></div></div>
+      <table>
+        <thead>
+          <tr><th rowspan="2">순번</th><th colspan="2">수량</th><th rowspan="2">비고<select><option>SECRET_HEADOPTION</option></select></th></tr>
+          <tr><th>주문</th><th>출고</th></tr>
+        </thead>
+        <tbody><tr><th>SECRET_ROWHEAD</th><td>SECRET_CODE_9</td><td><input value="SECRET_TDINPUT"></td><td>SECRET_TD</td></tr></tbody>
+      </table>
+    </div>
+    <div class="form-panel">
+      <div class="grid-panel-header"><div class="grid-panel-title"><span>SECRET_RECORD</span></div></div>
+      <div class="form-group"><label class="form-group-label"><span class="form-required">*</span>품목코드</label><div class="form-group-field"><input value="SECRET_FORMVALUE"></div></div>
+      <div class="form-group"><label class="form-group-label">설명</label><div class="form-group-field"><textarea>SECRET_TEXTAREA</textarea></div></div>
+      <div class="form-group"><label class="form-group-label">사용</label><div class="form-group-field"><input type="checkbox" checked><span>SECRET_CHECKSTATE</span></div></div>
+    </div>
+    <div class="grid-panel">
+      <div class="grid-panel-header"><div class="grid-panel-title"><span class="grid-panel-title-text">실행 이력 · SECRET_JOB_NOT_IN_DOM</span></div></div>
+      <table><thead><tr><th>시각</th></tr></thead></table>
+    </div>
+    <table class="cm-matrix-table"><thead><tr><th>SECRET_VENDOR_COLUMN</th></tr></thead></table>
+    <table><tbody>
+      <tr><th><span class="form-required">*</span>룰 ID</th><td><input value="SECRET_RULE"></td><th>SECRET_KEYCELL</th><td>SECRET_PLAIN</td></tr>
+    </tbody></table>
+    <button role="tab">SECRET_RECORD_TAB</button>
+    <div class="inner-hidden"><div class="grid-panel"><table><thead><tr><th>SECRET_HIDDENTAB</th></tr></thead></table></div></div>
+    <div class="page-layout__footer"><span class="page-layout__footer-breadcrumb">기준정보 &gt; 품목 관리</span></div>
+  </div>
+</template>
+
+<script>
+  const MENU = [
+    { name: "기준정보", items: [{ name: "품목 관리", tpl: "items" }, { name: "작업장·자원 관리" }, { name: "현황(대시보드)" }, { name: "현황(간트)" }] },
+    { name: "생산", items: [{ name: "실적", items: [{ name: "작업 실적 조회 화면" }] }] },
+  ];
+  window.clicked = [];
+  addEventListener("click", (e) => {
+    const t = e.target;
+    window.clicked.push(t.closest(".tree-item") ? "menu" : t.closest(".tab-item, .tab-container") ? "tab" : "other:" + t.textContent);
+  }, true);
+
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? "", textContent: text ?? "" });
+
+  function node(item) {
+    const li = el("li");
+    const row = el("div", "tree-item " + (item.items ? "tree-item--folder" : "tree-item--page"));
+    row.append(el("span", "item-name", item.name));
+    row.onclick = () => {
+      if (!item.items) return open(item);
+      const ul = li.querySelector(":scope > ul");
+      if (ul) return ul.remove();
+      const next = el("ul");
+      next.append(...item.items.map(node));
+      li.append(next);
+    };
+    li.append(row);
+    return li;
+  }
+  document.querySelector("#tree").append(...MENU.map(node));
+
+  function open(item) {
+    for (const p of document.querySelectorAll(".portal-shell__tab-page")) p.dataset.active = "false";
+    for (const t of document.querySelectorAll(".tab-item")) t.classList.remove("active");
+    let page = document.querySelector(`[data-id="${item.name}"]`);
+    let tab = document.querySelector(`[data-tab="${item.name}"]`);
+    if (!page) {
+      tab = el("div", "tab-item");
+      tab.dataset.tab = item.name;
+      tab.append(el("span", "tab-title", item.name));
+      document.querySelector("#tabs").append(tab);
+      page = el("div", "portal-shell__tab-page");
+      page.dataset.id = item.name;
+      page.append(el("div", "portal-shell__loading"));
+      document.querySelector("#pages").append(page);
+      setTimeout(() => {
+        page.textContent = "";
+        if (item.tpl) {
+          page.append(document.getElementById(item.tpl).content.cloneNode(true));
+          agGrid(page.querySelector(".ag"));
+        } else {
+          page.append(el("h2", "page-layout__title", item.name));
+        }
+      }, 300);
+    }
+    tab.classList.add("active");
+    page.dataset.active = "true";
+  }
+
+  // AG Grid 열 가상화: 보이는 범위의 머리글만 DOM 에 있다. 첫 열은 고정, 나머지는 열마다 100px, 창 200px.
+  const LEAVES = ["코드 *", "품명", "규격", "수량", "대체", "단위", "비고"];
+  const GROUPS = [{ name: "배차", from: 4, to: 6 }];
+  function agGrid(root) {
+    const scroll = root.querySelector(".ag-body-horizontal-scroll-viewport");
+    const header = root.querySelector(".ag-header");
+    const cell = (cls, textCls, name, index, span) => {
+      const c = el("div", cls);
+      c.setAttribute("aria-colindex", index);
+      if (span) c.setAttribute("aria-colspan", span);
+      else c.setAttribute("col-id", "c" + index);
+      c.append(el("span", textCls, name));
+      return c;
+    };
+    const draw = () => {
+      const first = 2 + Math.floor(scroll.scrollLeft / 100);
+      const shown = [1, first, first + 1].filter((i) => i <= LEAVES.length);
+      header.textContent = "";
+      for (const g of GROUPS) {
+        const inside = shown.filter((i) => i >= g.from && i <= g.to);
+        if (inside.length) header.append(cell("ag-header-group-cell", "ag-header-group-text", g.name, inside[0], inside.length));
+      }
+      header.append(...shown.map((i) => cell("ag-header-cell", "ag-header-cell-text", LEAVES[i - 1], i)));
+      const floating = cell("ag-header-cell ag-floating-filter", "", "SECRET_FLOATING", 2);
+      header.append(floating);
+    };
+    scroll.addEventListener("scroll", draw);
+    draw();
+  }
+</script>

@@ -288,7 +288,7 @@ function consoleMessage(args: unknown[]): string {
 }
 
 /** 알림 제목·글(ReactNode) → 글자만. */
-function nodeText(node: ReactNode): string {
+export function nodeText(node: ReactNode): string {
   if (node == null || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(nodeText).join("");

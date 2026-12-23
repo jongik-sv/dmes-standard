@@ -85,6 +85,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `onUndo` | `(id) => void` | — | 바꾼 값 되돌리기. 끝나면 그 항목에 `undone: true`(와 `note`)를 준다 |
 | `onRetry` | `() => void` | — | 마지막 항목이 오류일 때 [다시] |
 | `images` | `ChatPanelImages` = `{ max; items; onAdd(files); onRemove(id); error? }` | — | 질문에 붙일 그림(제어형). `items` 는 `ChatPanelImage` = `{ id; url; name }`. `max` 는 안내용이다. 넘는 파일도 `onAdd` 로 온다 |
+| `screenTasks` | `ChatPanelScreenTasks` = `{ label; title?; disabled?; onClick() }` | — | 입력 칸 아래 맨 왼쪽(「생각」 앞) 단추. 진행 중에는 늘 막힌다. 무엇을 보낼지는 호출부가 정한다(AI 도우미는 「이 화면 할 일」) |
 | `thinking` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 입력 칸 아래 왼쪽 「생각」 단추 |
 | `autoRun` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 「생각」 옆 「자동」 단추. 켜면 호출부가 확인 카드 없이 처리한다 |
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |

@@ -70,6 +70,7 @@ class AiPanelServiceTest {
     /** 생각용 공급자 — 보통은 같은 가짜를 쓴다. */
     private FakeLlmClient thinkingLlm;
     private AiPanelService service;
+    private boolean schedulable;
     /** 만족도 저장소 대역 — 넣은 행을 모은다. */
     private final List<AiFeedbackStore.Row> feedbacks = new ArrayList<>();
 
@@ -86,7 +87,7 @@ class AiPanelServiceTest {
     }
 
     private AiPanelService newService(Instant now) {
-        return new AiPanelService(props, identity, tx, llm, thinkingLlm, Clock.fixed(now, SEOUL), feedbacks::add);
+        return new AiPanelService(props, identity, tx, llm, thinkingLlm, Clock.fixed(now, SEOUL), feedbacks::add, schedulable);
     }
 
     // ── 요청 만들기 ──
@@ -152,6 +153,25 @@ class AiPanelServiceTest {
     }
 
     // ── 정상 ──
+
+    @Test
+    @DisplayName("AI 예약이 켜진 서버만 make_schedule 을 준다 — 인자가 비어도 invalid 가 아니다(빠진 값은 브라우저가 되묻게 한다)")
+    void scheduleTool() {
+        schedulable = true;
+        service = newService(NOW);
+        llm.then(LlmReply.ofToolCalls("", List.of(new LlmToolCall("a", "make_schedule", Map.of()))));
+
+        Map<String, Object> r = step(List.of(user("매일 아침 7시에 보고서 만들어줘")));
+
+        assertThat(toolCalls(r)).singleElement().satisfies(c -> assertThat(c).containsEntry("name", "make_schedule").containsEntry("invalid", false));
+        assertThat(llm.calls()).singleElement().satisfies(c -> {
+            assertThat(c.systemPrompt()).isEqualTo(AiPanelPrompt.SYSTEM + AiPanelPrompt.SCHEDULE_NOTE);
+            assertThat(c.tools()).extracting(LlmTool::name).containsExactly("menu_cli", "run_code", "show_ui", "make_schedule");
+            // 필수 인자를 두면 모델이 사용자가 말하지 않은 값을 지어 넣는다. AI 는 cron 식을 주지 않는다.
+            assertThat(c.tools().get(3).inputSchema()).doesNotContainKey("required");
+            assertThat(c.tools().get(3).inputSchema().toString()).doesNotContain("cron");
+        });
+    }
 
     @Test
     @DisplayName("글 답 — text·빈 toolCalls·finish=stop, 시스템 지시문과 도구 세 개는 서버가 붙인다")
@@ -681,7 +701,7 @@ class AiPanelServiceTest {
         }
 
         props.setAllowedUsers(List.of("*"));
-        service = new AiPanelService(props, identity, tx, null, null, Clock.fixed(NOW, SEOUL), feedbacks::add);
+        service = new AiPanelService(props, identity, tx, null, null, Clock.fixed(NOW, SEOUL), feedbacks::add, false);
         disabledFor("AI 연결 없음");
     }
 
@@ -715,7 +735,7 @@ class AiPanelServiceTest {
         Clock clock = mock(Clock.class);
         when(clock.getZone()).thenReturn(SEOUL);
         when(clock.instant()).thenReturn(NOW);
-        service = new AiPanelService(props, identity, tx, llm, null, clock, feedbacks::add);
+        service = new AiPanelService(props, identity, tx, llm, null, clock, feedbacks::add, false);
 
         assertThatThrownBy(() -> step(List.of())).isInstanceOf(BusinessException.class);
         assertThat(service.info(null)).containsEntry("remainingToday", 2);

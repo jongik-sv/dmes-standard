@@ -183,21 +183,24 @@ class ErdStandardJudgeTest {
     }
 
     @Test
-    void 숫자_틀과_배열_첨자는_사전_틀_물리명으로_판정한다() {
+    void 용어_뒤_숫자와_순번은_사전_이름으로_판정한다() {
         TermDictionary terms = TermDictionary.of(List.of(
-                new TermEntry(1L, "{N}번", 1, "", null, "No. {N}", "NO{N}", "[]", "[]"),
+                new TermEntry(1L, "셀", 1, "", null, "Cell", "CEL", "[]", "[]"),
                 new TermEntry(2L, "방향", 1, "", null, "Direction", "DIR", "[]", "[]"),
                 new TermEntry(3L, "코일", 1, "", null, "Coil", "COIL", "[]", "[]"),
                 new TermEntry(4L, "아이디", 1, "", null, "Id", "ID", "[]", "[]")));
         var cols = ErdDictionary.index(List.of(
-                new ErdDictionary.ColumnRow(1L, "NO{N}_DIR", "{N}번 방향", null),
-                new ErdDictionary.ColumnRow(2L, "COIL_ID", "코일 아이디", null)), List.of());
-        var d = new ErdDictionary(terms, Set.of("NO{N}_DIR", "COIL_ID"), Set.of(), Map.of(), List.of(), cols);
+                new ErdDictionary.ColumnRow(1L, "CEL{N}_DIR", "셀{N} 방향", null),
+                new ErdDictionary.ColumnRow(2L, "COIL_ID", "코일 아이디", null),
+                new ErdDictionary.ColumnRow(3L, "COIL_DIR_{N}", "코일 방향 {N}", null)), List.of());
+        var d = new ErdDictionary(terms, Set.of("CEL{N}_DIR", "COIL_ID", "COIL_DIR_{N}"), Set.of(), Map.of(), List.of(), cols);
 
-        assertThat(d.templatePhys("NO2_DIR")).isEqualTo("NO{N}_DIR");
-        assertThat(d.fill("NO2_DIR").logical()).isEqualTo("2번 방향");
+        assertThat(d.lookupPhys("CEL2_DIR")).containsExactly("CEL2_DIR", "CEL{N}_DIR");
+        assertThat(d.fill("CEL2_DIR").logical()).isEqualTo("셀2 방향");
         assertThat(d.fill("COIL_ID_3").logical()).isEqualTo("코일 아이디 3");
         assertThat(d.fill("COIL_ID").logical()).isEqualTo("코일 아이디");
-        assertThat(d.fillByPhys("NO12_DIR").logical()).isEqualTo("12번 방향");
+        assertThat(d.fill("COIL_DIR_7").logical()).isEqualTo("코일 방향 7");
+        assertThat(d.fillByPhys("CEL12_DIR").logical()).isEqualTo("셀12 방향");
+        assertThat(d.fill("COIL2_ID").logical()).as("사전에 없어도 숫자는 용어 뒤에 붙인다").isEqualTo("코일2 아이디");
     }
 }

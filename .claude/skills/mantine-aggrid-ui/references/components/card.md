@@ -1,6 +1,6 @@
 # Card
 
-내용 높이를 따르는 테두리 카드(`CardFrame`: 제목 줄 + 본문), 여러 카드를 제목 줄 하나로 함께 접는 묶음(`CardGroup`), 카드 안 흐린 보조 글(`MutedText`)을 그릴 때 쓴다. 편집 화면처럼 카드 여러 장을 세로로 쌓는 화면에 맞다.
+내용 높이를 따르는 테두리 카드(`CardFrame`: 제목 줄 + 본문), 여러 카드를 제목 줄 하나로 함께 접는 묶음(`CardGroup`), 카드 안 흐린 보조 글(`MutedText`)을 그릴 때 쓴다. 같은 서브패스의 글 한 곳 강조는 [highlight-text](highlight-text.md). 편집 화면처럼 카드 여러 장을 세로로 쌓는 화면에 맞다.
 
 - import: `import { CardFrame, CardGroup, MutedText, type CardFrameProps, type CardGroupProps, type MutedTextProps } from "@dk-oasis/shared/card";` (CSS import 없음 — 인라인 스타일, 색·간격은 의미 토큰)
 - 소스: `src/frontend/shared/src/components/card/CardFrame.tsx`, `CardGroup.tsx`

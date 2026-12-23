@@ -363,7 +363,8 @@ class DataInitializerSeedFingerprintTest {
                 "SELECT OWNER || '|' || OBJECT_TYPE || '|' || OBJECT_NAME FROM ALL_OBJECTS"
                         + " WHERE OWNER IN (" + ownerList() + ") AND OBJECT_NAME NOT LIKE 'SYS\\_%' ESCAPE '\\'"
                         + " AND OBJECT_NAME NOT LIKE 'ISEQ$$%' AND OBJECT_NAME NOT LIKE 'BIN$%'"
-                        + " AND OBJECT_NAME NOT LIKE '" + FLYWAY_HISTORY + "%'",
+                        // Flyway 12 는 이력 표를 만들 때 대문자 동의어 FLYWAY_SCHEMA_HISTORY 도 만든다 — 대소문자 무시로 뺀다.
+                        + " AND LOWER(OBJECT_NAME) NOT LIKE '" + FLYWAY_HISTORY + "%'",
                 (rs, i) -> rs.getString(1)));
         defs.addAll(jdbc.query(
                 "SELECT OWNER || '|' || TABLE_NAME || '|' || COLUMN_NAME || '|' || DATA_TYPE || '|' || DATA_LENGTH || '|'"

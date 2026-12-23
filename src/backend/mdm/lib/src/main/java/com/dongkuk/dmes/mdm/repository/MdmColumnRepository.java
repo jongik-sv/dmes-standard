@@ -34,6 +34,9 @@ public interface MdmColumnRepository extends JpaRepository<MdmColumn, Long>, Jpa
     /** 룰 세트 편집 부하 — 여러 물리명을 한 번에(이름은 그대로 비교한다, {@link #findByPhysName} 과 같은 일치). */
     List<MdmColumn> findByPhysNameIn(Collection<String> physNames);
 
+    /** D-174 — 용어 변경으로 바뀌는 컬럼 논리명의 겹침 검사. 여러 논리명을 한 번에({@link #findByColumnName} 과 같은 일치). */
+    List<MdmColumn> findByColumnNameIn(Collection<String> columnNames);
+
     /** 룰 화면 자동완성 후보(varCandidates) 한 줄 — 유효 타입이 있는 컬럼의 물리명·표시명만. */
     interface VarCandidateRow {
         String getPhysName();

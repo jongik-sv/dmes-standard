@@ -26,6 +26,10 @@
       "types": "./dist/types/pages/dma/erdEdit/page.d.ts",
       "import": "./dist/pages/dma/erdEdit/page.js"
     },
+    "./pages/dma/lgcColMng/page": {
+      "types": "./dist/types/pages/dma/lgcColMng/page.d.ts",
+      "import": "./dist/pages/dma/lgcColMng/page.js"
+    },
     "./pages/dma/mdmSample/page": {
       "types": "./dist/types/pages/dma/mdmSample/page.d.ts",
       "import": "./dist/pages/dma/mdmSample/page.js"

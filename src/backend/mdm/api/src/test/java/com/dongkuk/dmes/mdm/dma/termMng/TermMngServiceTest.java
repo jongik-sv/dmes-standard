@@ -123,6 +123,41 @@ class TermMngServiceTest extends AbstractMdmSharedDbTest {
     }
 
     @Test
+    void 조회한_뒤_바뀌거나_지워진_용어는_옛_지문으로_저장하지_못한다() {
+        Long id = service.save(req("수", 1, "세는 값")).getTermId();
+        String opened = service.search(new TermSearchRequest()).getList().get(0).getRev();
+        TermSaveRequest alias = new TermSaveRequest();
+        alias.setAliasOf(id);
+        alias.setTermName("갯수");
+        service.save(alias);
+
+        TermSaveRequest stale = req("수", 1, "고친 정의");
+        stale.setTermId(id);
+        stale.setBaseRev(opened);
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.save(stale));
+        assertTrue(ex.getMessage().contains("변경되거나 삭제"), ex.getMessage());
+        TermRow kept = service.search(new TermSearchRequest()).getList().get(0);
+        assertEquals(List.of("갯수"), kept.getAliases());
+
+        stale.setBaseRev(kept.getRev());
+        stale.setAliases("갯수,개수");
+        service.save(stale);
+        TermRow saved = service.search(new TermSearchRequest()).getList().get(0);
+        assertEquals(List.of("갯수", "개수"), saved.getAliases());
+
+        // 지문이 없는 저장(용어 대상 등록)은 비교하지 않는다
+        stale.setBaseRev(null);
+        service.save(stale);
+
+        TermDeleteRequest del = new TermDeleteRequest();
+        del.setTermId(id);
+        service.delete(del);
+        stale.setBaseRev(saved.getRev());
+        assertThrows(BusinessException.class, () -> service.save(stale));
+        assertEquals(0, service.search(new TermSearchRequest()).getTotalCount());
+    }
+
+    @Test
     void 저장_응답에는_전체_용어_목록을_싣지_않는다() throws Exception {
         service.save(req("코일", 1, "코일 정의"));
         TermSaveResult saved = service.save(req("두께", 1, "두께 정의"));
@@ -229,25 +264,25 @@ class TermMngServiceTest extends AbstractMdmSharedDbTest {
 
         assertTrue(termRepository.findByTermNameAndSenseNo("유형", 1).isPresent(), "경고여도 저장은 성공해야 한다");
         assertEquals(List.of("SYNONYM_CLASH"), result.getWarnings());
-        assertEquals(List.of("동의어 「형태(ERP)」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."),
+        assertEquals(List.of("「형태(ERP)」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."),
                 result.getSynonymWarnings());
     }
 
     @Test
-    void 동의어로_등록하면_새_용어없이_대상_동의어에_더해지고_1차_추천에_정확히_잡힌다() {
+    void 별칭으로_등록하면_새_용어없이_대상_별칭에_더해지고_1차_추천에_정확히_잡힌다() {
         TermSaveRequest worker = req("근로자", 1, "근로를 제공하는 사람");
-        worker.setSynonyms("노동자");
+        worker.setAliases("노동자");
         Long workerId = service.save(worker).getTermId();
         long before = termRepository.count();
 
         TermSaveRequest add = new TermSaveRequest();
-        add.setSynonymOf(workerId);
+        add.setAliasOf(workerId);
         add.setTermName("작업자");
         TermSaveResult result = service.save(add);
 
         assertEquals(workerId, result.getTermId());
         assertEquals(before, termRepository.count(), "새 용어는 만들지 않는다");
-        assertEquals("[\"노동자\",\"작업자\"]", termRepository.findById(workerId).orElseThrow().getSynonyms());
+        assertEquals("[\"노동자\",\"작업자\"]", termRepository.findById(workerId).orElseThrow().getAliases());
 
         RecommendRequest reco = new RecommendRequest();
         reco.setTermName("작업자");

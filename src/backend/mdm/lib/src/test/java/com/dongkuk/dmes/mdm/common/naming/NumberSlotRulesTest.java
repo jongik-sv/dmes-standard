@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** 숫자 자리 {N} 저장 규칙(2026-12-18). */
+/** 숫자 자리 {N} 저장 규칙(2026-12-21 — 용어에는 넣지 않고 컬럼명에만 쓴다). */
 class NumberSlotRulesTest {
 
     private static String problem(String name, String abbr, String... synonyms) {
@@ -16,32 +16,20 @@ class NumberSlotRulesTest {
     }
 
     @Test
-    void 틀_용어는_표기와_약어에_한_번씩() {
-        assertNull(problem("{N}번", "NO{N}", "{N}번째"));
-        assertNull(problem("속성{N}", "ATTR{N}"));
-        assertNull(problem("방향", "DIR", "향"), "보통 용어는 그대로");
-        assertEquals("표기와 약어에 {N} 을 함께 넣거나 둘 다 빼세요.", problem("{N}번", "NO"));
-        assertEquals("표기와 약어에 {N} 을 함께 넣거나 둘 다 빼세요.", problem("번", "NO{N}"));
-        assertEquals("숫자 틀 용어는 약어가 필요합니다(예: 「{N}번」 → NO{N}).", problem("{N}번", null));
-        assertEquals("숫자 자리 {N} 은 용어 하나에 한 번만 씁니다.", problem("{N}번{N}", "NO{N}"));
+    void 용어에는_숫자_자리를_넣지_않는다() {
+        assertNull(problem("방향", "DIR", "향"));
+        assertNull(problem("레벨2", "L2"), "숫자가 든 용어는 된다");
+        for (String bad : new String[] {problem("셀{N}", "CEL"), problem("셀", "CEL{N}"), problem("셀", "CEL", "세포{N}"), problem("셀{n}", "CEL"),
+                NamingRules.numberSlotProblem("셀", "CEL", List.of(), List.of("칸{N}"))}) {
+            assertTrue(bad.startsWith("숫자 자리 {N} 은 용어에 넣을 수 없습니다"), bad);
+        }
     }
 
     @Test
-    void 중괄호는_N_모양만() {
-        assertEquals("숫자 자리는 {N} 으로만 씁니다(「{n}번」).", problem("{n}번", "NO{n}"));
-        assertEquals("숫자 자리는 {N} 으로만 씁니다(「NO{1}」).", problem("번", "NO{1}"));
-    }
-
-    @Test
-    void 틀_모양_규칙() {
-        assertEquals("{N} 만으로는 용어가 될 수 없습니다. 앞이나 뒤에 말을 붙이세요(예: {N}번).", problem("{N}", "N{N}"));
-        assertEquals("{N} 바로 앞뒤에는 숫자를 둘 수 없습니다(「레벨2{N}」).", problem("레벨2{N}", "L{N}"));
-    }
-
-    @Test
-    void 동의어는_틀_여부를_따른다() {
-        assertEquals("숫자 틀 용어의 동의어·별칭에도 {N} 을 한 번 넣으세요(「번째」).", problem("{N}번", "NO{N}", "번째"));
-        assertEquals("{N} 은 숫자 틀 용어에만 씁니다(「{N}향」). 표기와 약어에도 {N} 을 넣으세요.", problem("방향", "DIR", "{N}향"));
+    void 이름_끝_숫자() {
+        assertEquals("{N}", NamingRules.trailingNumber("CEL{N}"));
+        assertEquals("12", NamingRules.trailingNumber("CEL12"));
+        assertNull(NamingRules.trailingNumber("CEL{N}_DIR"));
     }
 
     @Test

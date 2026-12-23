@@ -1,7 +1,7 @@
 /**
  * termMng 화면의 OASIS BFF 호출 래퍼 — `POST /api/mdm/oasis/termMng/{action}`(design.md §1.2).
  *   - search  — 목록 조회(§3)
- *   - save    — 등록/수정(§4, 불변 규칙 I6·I7·I8). `synonymOf` 를 주면 [동의어로 등록](결정 8 — 그 용어에 동의어만 더함)
+ *   - save    — 등록/수정(§4, 불변 규칙 I6·I7·I8). `aliasOf` 를 주면 [별칭으로 등록](결정 8 — 그 용어에 별칭만 더함)
  *   - delete  — 삭제
  *   - compare — 유사어 추천 1차+2차 결합(A-RECO, D4, 불변 규칙 I18)
  *   - execute — 재인코딩 배치(관리자 전용, D6)
@@ -9,6 +9,7 @@
 import { callOasisAt, type OasisCallOptions } from "@dk-oasis/shared/http";
 
 import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
+import type { ScoreGuide } from "@/score-guide";
 
 import { partsCsv } from "./compound";
 import type { CompoundInfo, RecommendCandidate, SaveImpact, TermForm, TermRow } from "./types";
@@ -25,7 +26,7 @@ export interface TermSearchPayload {
 
 export interface TermSavePayload {
   termId?: number;
-  /** 경고 코드 — ENG_ABBR_DUP(약어 중복)·SYNONYM_CLASH(동의어 겹침, 문장은 synonymWarnings)·SYNONYM_EXISTS(이미 동의어). */
+  /** 경고 코드 — ENG_ABBR_DUP(약어 중복)·SYNONYM_CLASH(동의어·별칭 겹침, 문장은 synonymWarnings)·ALIAS_EXISTS(이미 별칭). */
   warnings?: string[];
   /** 동의어 겹침 경고 문장(결정 4) — 저장은 됐고, 화면이 그대로 보인다. */
   synonymWarnings?: string[];
@@ -38,6 +39,8 @@ export interface TermSavePayload {
 export interface RecommendPayload {
   candidates?: RecommendCandidate[];
   stage2Enabled?: boolean;
+  /** 지금 모델의 점수 기준. 없으면 KURE-v1 기준. */
+  scoreGuide?: Partial<ScoreGuide> | null;
   /** 합성어 확인 — 요청에 withCompound 를 실었을 때만 온다(D-172). */
   compound?: CompoundInfo;
 }
@@ -83,6 +86,7 @@ export async function searchTerms(
 /**
  * action=save — §4 D-001~D-011. synonyms/aliases/systems 는 콤마 구분 원본 문자열 그대로 보낸다.
  * 구성 용어(D-172)는 ID 를 순서대로 쉼표로 이어 `partIds` 로 보낸다("" 면 단일어) — 있으면 서버가 약어를 구성 용어 약어로 채운다.
+ * `baseRev` 는 조회한 때의 값 지문 — 그사이 다른 화면이 이 용어를 바꿨으면 서버가 저장을 거절한다(2026-12-22).
  * `impactConfirmed` 는 약어 변경 영향 목록을 사람이 확인한 뒤 다시 보낼 때만 싣는다(결정 14).
  */
 export async function saveTerm(form: TermForm, impactConfirmed = false): Promise<TermSavePayload> {
@@ -100,15 +104,16 @@ export async function saveTerm(form: TermForm, impactConfirmed = false): Promise
     stdBasis: form.stdBasis,
     partIds: partsCsv(form.parts),
     impactConfirmed: impactConfirmed ? true : undefined,
+    baseRev: form.termId != null ? form.rev : undefined,
   });
 }
 
 /**
- * [동의어로 등록](결정 8) — 새 용어를 만들지 않고 `word` 를 용어 `targetTermId` 의 동의어 끝에 더한다. 같은 save 동작(권한)이다.
+ * [별칭으로 등록](결정 8) — 새 용어를 만들지 않고 `word` 를 용어 `targetTermId` 의 별칭 끝에 더한다(2026-12-21 — 별칭 = MES 안 같은 단어의 다른 말, 동의어 = 다른 시스템의 말). 같은 save 동작(권한)이다.
  * 서버가 대상 용어를 읽고 더해 저장한다(화면이 대상 용어 전체를 다시 보내지 않는다 — 정의 없는 표준 용어도 되고, 그 사이 다른 저장을 덮지 않는다).
  */
-export async function addSynonymTo(targetTermId: number, word: string): Promise<TermSavePayload> {
-  return callAction<TermSavePayload>("save", { synonymOf: targetTermId, termName: word });
+export async function addAliasTo(targetTermId: number, word: string): Promise<TermSavePayload> {
+  return callAction<TermSavePayload>("save", { aliasOf: targetTermId, termName: word });
 }
 
 /** action=delete. */

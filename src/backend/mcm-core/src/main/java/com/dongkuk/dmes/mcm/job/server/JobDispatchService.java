@@ -44,6 +44,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>변수 확정은 여기서 한다(날짜 변수는 SCHED_AT 기준, {@code :prevRunAt} 은 그 변수를 쓰는 작업만 TRIGGER_TP='S'·'C' 직전 정상 회차).</li>
  *   <li>정의 한 건이 깨져 있으면(CONFIG_JSON·VARS_JSON·OPTS_JSON·crontab) 그 행만 FAIL 「정의 오류」로 남기고 NEXT_RUN_AT 을 미룬다 — 다른 작업을 막지 않는다.</li>
  * </ul>
+ * <b>AI 예약</b>(JOB_KIND='AGENT')은 모듈을 부르지 않는다. 선점 트랜잭션에서 접수 기록을 바로 OK 로 닫고 {@link AgentRunQueue} 에 대기 행만 넣는다
+ * (설계 2026-12-23-ai-scheduled-tasks §4.2). 대기열이 없으면(기능 꺼짐) 선점 후보에서 뺀다.
  * 화면의 「지금 한 번 실행」({@link #claimManual})도 같은 변수 확정·겹침 검사를 쓰므로 여기에 둔다(설계 §4.9).
  */
 public class JobDispatchService {
@@ -56,6 +58,11 @@ public class JobDispatchService {
     static final int DEFAULT_BATCH = 50;
     static final int MAX_BATCH = 200;
     static final int MAX_RECORDED_TIMEOUT = 999_999;
+    /** AI 예약 유형. */
+    public static final String KIND_AGENT = "AGENT";
+    static final String AGENT_ACCEPTED = "AI 예약 접수. 결과는 AI 예약 화면에서 확인";
+    /** 놓친 회차를 앞으로 옮기는 상한 — 손으로 고친 식(매분)이 판정을 붙잡지 않게 한다. */
+    private static final int MAX_SLOT_STEPS = 5_000;
     private static final Pattern SCHEMA = Pattern.compile("^[A-Za-z][A-Za-z0-9_$#]{0,29}$");
     private static final String NOW = "CAST(SYSTIMESTAMP AT TIME ZONE 'Asia/Seoul' AS TIMESTAMP)";
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
@@ -74,11 +81,22 @@ public class JobDispatchService {
     private final String liveRunSql;
     private final String prevOkSql;
     private final String nextRunSql;
+    private final String closeOnceSql;
     private final TransactionTemplate manualTx;
     private final String manualLockSql;
     private final String insertManualSql;
+    private final String manualRequesterSql;
+    private final String deleteRunSql;
+    /** AI 예약 대기열. 기능이 꺼져 있으면 null. */
+    private final AgentRunQueue agentQueue;
 
     public JobDispatchService(DataSource dataSource, String schema) {
+        this(dataSource, schema, null);
+    }
+
+    /** @param agentQueue AI 예약 대기열 — 같은 {@code dataSource} 를 써야 선점과 한 트랜잭션이 된다. null 이면 AI 예약을 선점하지 않는다 */
+    public JobDispatchService(DataSource dataSource, String schema, AgentRunQueue agentQueue) {
+        this.agentQueue = agentQueue;
         if (schema == null || !SCHEMA.matcher(schema).matches()) throw new IllegalArgumentException("dmes.job.schema 는 식별자여야 합니다");
         this.jdbc = new JdbcTemplate(dataSource);
         this.named = new NamedParameterJdbcTemplate(jdbc);
@@ -88,11 +106,12 @@ public class JobDispatchService {
                 WHERE  A.USE_YN = 'Y'
                 AND    A.NEXT_RUN_AT <= %2$s + INTERVAL '30' SECOND
                 AND    (A.JOB_KIND <> 'COLLECT' OR ? = 'Y')
+                AND    (A.JOB_KIND <> 'AGENT' OR ? = 'Y')
                 ORDER BY A.NEXT_RUN_AT
                 FETCH FIRST ? ROWS ONLY
                 """.formatted(schema, NOW);
         this.lockSql = """
-                SELECT A.JOB_ID, A.MODULE_CD, A.SERVICE_ID, A.ACTION, A.CRON_EXPR, A.TIMEOUT_SEC, A.NEXT_RUN_AT
+                SELECT A.JOB_ID, A.JOB_KIND, A.MODULE_CD, A.SERVICE_ID, A.ACTION, A.CRON_EXPR, A.TIMEOUT_SEC, A.NEXT_RUN_AT
                      , A.CONFIG_JSON, A.VARS_JSON, A.OPTS_JSON, A.MISFIRE_RUN_YN
                      , %2$s DB_NOW
                 FROM   %1$s.TB_MCM_JOB_DEF A
@@ -133,8 +152,18 @@ public class JobDispatchService {
                 """.formatted(schema, NOW);
         this.manualTx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.manualTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // 「한 번만 실행」 은 NEXT_RUN_AT 을 그대로 둔다 — 화면이 실행한 날짜(연도)를 여기서 얻는다.
+        this.closeOnceSql = """
+                UPDATE %1$s.TB_MCM_JOB_DEF
+                SET    USE_YN = 'N'
+                     , U_AT = %2$s
+                     , U_USR_ID = 'SCHEDULER'
+                     , U_PGM_ID = 'JobDispatchService'
+                     , VER = VER + 1
+                WHERE  JOB_ID = ?
+                """.formatted(schema, NOW);
         this.manualLockSql = """
-                SELECT A.JOB_ID, A.MODULE_CD, A.SERVICE_ID, A.ACTION, A.CRON_EXPR, A.TIMEOUT_SEC, A.NEXT_RUN_AT
+                SELECT A.JOB_ID, A.JOB_KIND, A.MODULE_CD, A.SERVICE_ID, A.ACTION, A.CRON_EXPR, A.TIMEOUT_SEC, A.NEXT_RUN_AT
                      , A.CONFIG_JSON, A.VARS_JSON, A.OPTS_JSON, A.MISFIRE_RUN_YN
                      , %2$s DB_NOW
                 FROM   %1$s.TB_MCM_JOB_DEF A
@@ -148,6 +177,8 @@ public class JobDispatchService {
                 VALUES (?, ?, 'M', ?, ?, ?, 'RUN', ?, ?, ?, ?,
                         %2$s, ?, 'JobDispatchService', 'jobSchedMng', %2$s, 'SCHEDULER', 'JobDispatchService', 'jobSchedMng', 0)
                 """.formatted(schema, NOW);
+        this.deleteRunSql = "DELETE FROM " + schema + ".TB_MCM_JOB_RUN WHERE RUN_ID = ?";
+        this.manualRequesterSql = "UPDATE " + schema + ".TB_MCM_JOB_RUN SET REQ_USR_ID = ? WHERE RUN_ID = ?";
     }
 
     /** 정의 한 건이 읽을 수 없는 상태 — 이 행만 FAIL 로 남긴다. 메시지에는 어느 칸인지만 쓴다(원문 없음). */
@@ -157,17 +188,19 @@ public class JobDispatchService {
         }
     }
 
-    private record Row(String jobId, String module, String serviceId, String action, String cron, int timeoutSec, LocalDateTime nextRunAt,
-                       String configJson, String varsJson, String optsJson, boolean misfireRunOnce, LocalDateTime dbNow) {}
+    private record Row(String jobId, String kind, String module, String serviceId, String action, String cron, int timeoutSec, LocalDateTime nextRunAt,
+                       String configJson, String varsJson, String optsJson, boolean misfireRunOnce, LocalDateTime dbNow) {
+        boolean agent() { return KIND_AGENT.equals(kind); }
+    }
 
     public ClaimedBatch claimDue(Integer batchSize, String collectEnabled) {
         JobDispatchScope.require();
         int limit = batchSize == null || batchSize < 1 ? DEFAULT_BATCH : Math.min(batchSize, MAX_BATCH);
-        List<String> ids = jdbc.queryForList(dueSql, String.class, "N".equalsIgnoreCase(collectEnabled) ? "N" : "Y", limit);
+        List<String> ids = jdbc.queryForList(dueSql, String.class, "N".equalsIgnoreCase(collectEnabled) ? "N" : "Y", agentQueue == null ? "N" : "Y", limit);
         if (ids.isEmpty()) return new ClaimedBatch(List.of(), false);
 
         List<Row> rows = named.query(lockSql, new MapSqlParameterSource("ids", ids), (rs, i) -> new Row(
-                rs.getString("JOB_ID"), rs.getString("MODULE_CD"), rs.getString("SERVICE_ID"), rs.getString("ACTION"), rs.getString("CRON_EXPR"),
+                rs.getString("JOB_ID"), rs.getString("JOB_KIND"), rs.getString("MODULE_CD"), rs.getString("SERVICE_ID"), rs.getString("ACTION"), rs.getString("CRON_EXPR"),
                 rs.getInt("TIMEOUT_SEC"), rs.getTimestamp("NEXT_RUN_AT").toLocalDateTime(), rs.getString("CONFIG_JSON"),
                 rs.getString("VARS_JSON"), rs.getString("OPTS_JSON"), "Y".equals(rs.getString("MISFIRE_RUN_YN")), rs.getTimestamp("DB_NOW").toLocalDateTime()));
 
@@ -188,8 +221,12 @@ public class JobDispatchService {
         return new ClaimedBatch(List.copyOf(runs), ids.size() == limit);
     }
 
-    /** {@link #claimManual} 의 결과 — 둘 중 하나만 값이 있다. */
-    public record ManualClaim(JobRunRequest request, String rejectReason) {}
+    /** {@link #claimManual} 의 결과 — 셋 중 하나만 값이 있다. {@code queuedRunId} 는 AI 예약이 대기열에 들어간 실행 ID 다(모듈에 보낼 요청이 없다). */
+    public record ManualClaim(JobRunRequest request, String rejectReason, String queuedRunId) {
+        public ManualClaim(JobRunRequest request, String rejectReason) {
+            this(request, rejectReason, null);
+        }
+    }
 
     /**
      * 「지금 한 번 실행」(설계 §4.9). 화면 요청은 OASIS 서비스 트랜잭션 안이라 RUN 행은 <b>별도 트랜잭션</b>(REQUIRES_NEW)에서 만든다: 정의 행을
@@ -204,7 +241,7 @@ public class JobDispatchService {
                 rows = jdbc.query(manualLockSql, (rs, i) -> {
                     LocalDateTime dbNow = rs.getTimestamp("DB_NOW").toLocalDateTime();
                     Timestamp next = rs.getTimestamp("NEXT_RUN_AT");
-                    return new Row(rs.getString("JOB_ID"), rs.getString("MODULE_CD"), rs.getString("SERVICE_ID"), rs.getString("ACTION"),
+                    return new Row(rs.getString("JOB_ID"), rs.getString("JOB_KIND"), rs.getString("MODULE_CD"), rs.getString("SERVICE_ID"), rs.getString("ACTION"),
                             rs.getString("CRON_EXPR"), rs.getInt("TIMEOUT_SEC"), next == null ? dbNow : next.toLocalDateTime(), rs.getString("CONFIG_JSON"),
                             rs.getString("VARS_JSON"), rs.getString("OPTS_JSON"), "Y".equals(rs.getString("MISFIRE_RUN_YN")), dbNow);
                 }, jobId);
@@ -217,6 +254,7 @@ public class JobDispatchService {
                 return new ManualClaim(null, "이미 실행 중인 작업입니다");
             }
             LocalDateTime sched = r.dbNow().truncatedTo(ChronoUnit.SECONDS);   // TIMESTAMP(0) 은 소수 초를 반올림한다
+            if (r.agent()) return queueManual(r, sched, reqUserId);
             JobRunRequest base;
             try {
                 base = buildRequest(withOverrides(r, varOverrides), sched);
@@ -236,6 +274,20 @@ public class JobDispatchService {
         });
     }
 
+    /** AI 예약의 「지금 실행」 — 접수 기록과 대기 행만 남긴다. 정의 행을 잠근 뒤라 동시에 누른 두 요청 가운데 하나만 들어간다. */
+    private ManualClaim queueManual(Row r, LocalDateTime sched, String reqUserId) {
+        if (agentQueue == null) return new ManualClaim(null, "AI 예약 기능이 꺼져 있습니다");
+        if (!agentQueue.exists(r.jobId())) return new ManualClaim(null, "AI 예약을 찾을 수 없습니다");
+        if (agentQueue.busy(r.jobId())) return new ManualClaim(null, "이미 실행 중인 예약입니다");
+        String runId = UUID.randomUUID().toString();
+        if (!insertRunOnce(r, sched, "M", "OK", AGENT_ACCEPTED, null, runId, r.timeoutSec())) {
+            return new ManualClaim(null, "같은 초에 이미 요청한 실행이 있습니다");
+        }
+        jdbc.update(manualRequesterSql, reqUserId, runId);
+        agentQueue.enqueue(r.jobId(), runId, sched);
+        return new ManualClaim(null, null, runId);
+    }
+
     /** 화면에서 덮어쓴 변수 값(이름 → 글자)으로 VARS_JSON 의 value 를 바꾼다. 선언 안 된 이름은 무시한다. */
     private Row withOverrides(Row r, Map<String, String> overrides) {
         if (overrides == null || overrides.isEmpty()) return r;
@@ -251,7 +303,7 @@ public class JobDispatchService {
         }
         List<String> errors = JobVars.validate(merged);
         if (!errors.isEmpty()) throw new BrokenDefinition(errors.get(0));
-        return new Row(r.jobId(), r.module(), r.serviceId(), r.action(), r.cron(), r.timeoutSec(), r.nextRunAt(), r.configJson(), JobVars.toJson(merged),
+        return new Row(r.jobId(), r.kind(), r.module(), r.serviceId(), r.action(), r.cron(), r.timeoutSec(), r.nextRunAt(), r.configJson(), JobVars.toJson(merged),
                 r.optsJson(), r.misfireRunOnce(), r.dbNow());
     }
 
@@ -291,26 +343,71 @@ public class JobDispatchService {
         if (next == null) throw new BrokenDefinition("정의 오류: crontab 식에 앞으로 오는 시각이 없습니다");
         JobRunRequest request = null;
         Slot slot = decide(Duration.between(sched, r.dbNow()), r.misfireRunOnce(),
-                () -> jdbc.queryForObject(liveRunSql, Integer.class, r.jobId(), Timestamp.valueOf(r.dbNow())) > 0);
+                () -> r.agent() ? agentQueue.busy(r.jobId())
+                        : jdbc.queryForObject(liveRunSql, Integer.class, r.jobId(), Timestamp.valueOf(r.dbNow())) > 0);
         switch (slot) {
             case SKIP_LATE -> insertRunOnce(r, sched, TRIGGER_SCHEDULED, "SKIP", "놓친 회차를 건너뜀", null, r.timeoutSec());
             case SKIP_OVERLAP -> insertRunOnce(r, sched, TRIGGER_SCHEDULED, "SKIP", "이전 회차 실행 중", null, r.timeoutSec());
             case RUN, RUN_MISSED -> {
-                request = buildRequest(r, sched);
                 String trigger = slot == Slot.RUN_MISSED ? TRIGGER_MISSED : TRIGGER_SCHEDULED;
+                if (r.agent()) {
+                    queueRun(r, sched, trigger, slot == Slot.RUN_MISSED ? lastSlot(cron, sched, r.dbNow()) : sched);
+                    break;
+                }
+                request = buildRequest(r, sched);
                 if (!insertRunOnce(r, sched, trigger, "RUN", null, request, recordedTimeout(r.timeoutSec(), request.retry()))) {
                     request = null;   // 같은 회차 PK — 이미 다른 인스턴스·이전 시도가 잡았다
                 }
             }
         }
-        jdbc.update(nextRunSql, Timestamp.valueOf(next), r.jobId());
+        if (once(r, cron)) jdbc.update(closeOnceSql, r.jobId());
+        else jdbc.update(nextRunSql, Timestamp.valueOf(next), r.jobId());
         return request;
+    }
+
+    /** AI 예약의 「한 번만 실행」. 회차를 실행하든 건너뛰든 끈다 — 식에 연도가 없어 그대로 두면 다음 해에 다시 실행된다. */
+    private static boolean once(Row r, CronSpec cron) {
+        return r.agent() && cron.fixedDate();
+    }
+
+    /** AI 예약 한 회차 — 접수 기록(OK)과 대기 행을 같은 트랜잭션에 넣는다. 같은 회차가 이미 있으면 둘 다 넣지 않는다. */
+    private void queueRun(Row r, LocalDateTime sched, String triggerTp, LocalDateTime slotAt) {
+        if (!agentQueue.exists(r.jobId())) throw new BrokenDefinition("정의 오류: AI 예약 상세가 없습니다");
+        String runId = UUID.randomUUID().toString();
+        if (!insertRunOnce(r, sched, triggerTp, "OK", AGENT_ACCEPTED, null, runId, r.timeoutSec())) return;
+        try {
+            agentQueue.enqueue(r.jobId(), runId, slotAt);
+        } catch (DataAccessException e) {
+            throw e;   // 묶음 전체를 롤백한다
+        } catch (RuntimeException e) {
+            // 접수 기록만 남으면 실행되지 않은 회차가 정상으로 보인다 — 지우고 정의 오류로 닫는다.
+            jdbc.update(deleteRunSql, runId);
+            throw new BrokenDefinition("정의 오류: AI 예약 대기 행을 넣지 못했습니다");
+        }
+    }
+
+    /**
+     * 놓친 회차를 지금 이전의 마지막 회차로 옮긴다. {@code sched} 는 처음 놓친 회차라, 며칠 멈췄다 켜면 그대로는 며칠 전 자료로 보고서를 만든다.
+     */
+    static LocalDateTime lastSlot(CronSpec cron, LocalDateTime sched, LocalDateTime dbNow) {
+        LocalDateTime last = sched;
+        for (int i = 0; i < MAX_SLOT_STEPS; i++) {
+            LocalDateTime n = cron.next(last);
+            if (n == null || n.isAfter(dbNow)) break;
+            last = n;
+        }
+        return last;
     }
 
     /** RUN 행을 넣는다. 같은 회차 PK 가 이미 있으면 넣지 않고 false (Oracle 은 문장 단위 롤백이라 트랜잭션은 그대로 쓸 수 있다). */
     private boolean insertRunOnce(Row r, LocalDateTime sched, String triggerTp, String status, String msg, JobRunRequest request, int recordedTimeout) {
+        return insertRunOnce(r, sched, triggerTp, status, msg, request, request == null ? UUID.randomUUID().toString() : request.runId(), recordedTimeout);
+    }
+
+    private boolean insertRunOnce(Row r, LocalDateTime sched, String triggerTp, String status, String msg, JobRunRequest request, String runId,
+                                  int recordedTimeout) {
         try {
-            insertRun(r, sched, triggerTp, status, msg, request, recordedTimeout);
+            insertRun(r, sched, triggerTp, status, msg, request, runId, recordedTimeout);
             return true;
         } catch (DuplicateKeyException e) {
             return false;
@@ -373,11 +470,11 @@ public class JobDispatchService {
         }
     }
 
-    private void insertRun(Row r, LocalDateTime sched, String triggerTp, String status, String msg, JobRunRequest request, int recordedTimeout) {
+    private void insertRun(Row r, LocalDateTime sched, String triggerTp, String status, String msg, JobRunRequest request, String runId, int recordedTimeout) {
         boolean running = "RUN".equals(status);
         Timestamp now = Timestamp.valueOf(r.dbNow());
         String varsJson = request == null ? null : writeJson(request.inputs());
-        jdbc.update(insertRunSql, new Object[] {r.jobId(), Timestamp.valueOf(sched), triggerTp, running ? request.runId() : UUID.randomUUID().toString(), r.module(),
+        jdbc.update(insertRunSql, new Object[] {r.jobId(), Timestamp.valueOf(sched), triggerTp, runId, r.module(),
                 r.serviceId(), status, now, running ? null : now, recordedTimeout, msg, varsJson}, INSERT_RUN_TYPES);
     }
 
@@ -388,7 +485,12 @@ public class JobDispatchService {
         LocalDateTime next;
         try {
             LocalDateTime base = sched.isAfter(r.dbNow()) ? sched : r.dbNow();
-            next = CronSpec.parse(r.cron()).next(base);
+            CronSpec cron = CronSpec.parse(r.cron());
+            if (once(r, cron)) {
+                jdbc.update(closeOnceSql, r.jobId());
+                return;
+            }
+            next = cron.next(base);
         } catch (IllegalArgumentException e) {
             next = null;
         }
