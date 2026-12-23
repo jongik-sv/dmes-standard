@@ -108,6 +108,12 @@ A.1.1 모듈 외 기 구축·공유 모듈은 본 표로 분리 등재. 신규 �
 | 2026-09-03 | `lsh` | **공지관리** | noticeMgmt(공지사항 관리) 등재 동시. **To-Be only 신규 영역** — As-Is 대응 화면 없음 (사용자 지시 2026-09-03) |
 | 2026-11-29 | `lsi` | **부재료관리** (현행 MES M30) | **샘플** — subMatDispatchInq·subMatInspTargetInq·subMatConsumeInq·subMatStockGrpInq 4종 등재 동시. mock data 화면이며 백엔드·설계 산출물 없음 |
 
+**확정 전 영역 (mqc 모듈)**:
+
+| 등재일 | mqc 영역 | 의미 | 비고 |
+|---|---|---|---|
+| 2026-12-23 | `qca` | `[임시]` **불량 이미지** (defectImgMng Q-001 — 영역 이름과 범위 사용자 확정 필요) | **샘플** — defectImgMng 1종 등재 동시. mock data 화면이며 백엔드·설계 산출물 없음. 확정되면 §A.2.3 에 행을 추가하고 이 마커를 지운다 |
+
 **(MUST NOT)**: 사용자 확정 전 임시 영역명을 정본 등재 (A.2.3) 에 추가 ✗. 반드시 `[임시]` 마커 유지 → 확정 PR 후 마커 제거.
 
 ### A.2.3 등재 카탈로그
@@ -244,6 +250,7 @@ A.1.1 모듈 외 기 구축·공유 모듈은 본 표로 분리 등재. 신규 �
 | `subMatLoadRslt` | `M301002020` | `mls` | `lsi` | `subMatLoadRslt` | 2026-12-07 | 상하차실적처리 — **샘플 화면**(mock data, 백엔드 없음). 현행 MES 상하차실적처리 화면(배차현황 → 품목 → 포장ID 상세)을 llm-wiki 분석서·현행 JSP 기준으로 옮겼다. 배차정보 조회 표본을 상하차 전 상태로 바꿔 쓰고, 하차위치·번지 편집과 공정 확인·저장 검사만 하고 저장하지 않는다. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatLoadRslt/`. 분석리포트·설계 산출물 없음 |
 | `subMatPoWhs` | `M301002040` | `mls` | `lsi` | `subMatPoWhs` | 2026-12-07 | PO기준 입고 — **샘플 화면**(mock data, 백엔드 없음). 현행 MES PO기준 입고 화면(+ 배차 선택 팝업)을 llm-wiki 분석서·현행 JSP 기준으로 옮겼다. 배차정보 조회 표본에 PO·계량 정보를 지어 붙여, PO 붙이기·잔량 분할·저장 검사만 하고 입고하지 않는다. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatPoWhs/`. 분석리포트·설계 산출물 없음 |
 | `subMatDispatchReg` | `M301001020` | `mls` | `lsi` | `subMatDispatchReg` | 2026-12-07 | 배차등록(일반) — **샘플 화면**(mock data, 백엔드 없음). 현행 MES 배차등록(일반) 화면(+ 부재료 선택·수량 합계 팝업)을 llm-wiki 분석서·현행 JSP 기준으로 옮겼다. 배차정보 조회 표본에서 뽑은 업체별 부재료·PR 로 품목을 넣고, 현행 입력 검사만 하고 저장하지 않는다. 화면 코드 `src/frontend/m-mls/pages/lsi/subMatDispatchReg/`. 분석리포트·설계 산출물 없음 |
+| `defectImgMng` | — (To-Be only) | `mqc` | `qca` `[임시]` (defectImgMng Q-001) | `defectImgMng` | 2026-12-23 | 불량 이미지 관리 — **샘플 화면**(mock data, 백엔드 없음). As-Is 없음(신규). 작업자가 불량 이미지를 올리고 모아 보는 화면의 시안이다. 입력 항목(코일 번호·라인·불량 유형·촬영일·비고)은 제안이며 확정 전이다. 화면에서 추가한 이미지는 저장하지 않는다. 화면 코드 `src/frontend/m-mqc/pages/qca/defectImgMng/`. 분석리포트·설계 산출물 없음 |
 | `noticeMgmt` | — (To-Be only) | `mcm` | `lsh` | `noticeMgmt` | 2026-09-03 | 공지사항 관리 — **As-Is 없음(신규 화면)**. 사용자 지시 2026-09-03 로 mls 를 테스트 모듈 삼아 신설했고 **2026-10-07 mcm 으로 이전**(화면 ID·그룹 유지, 호출 경로 `/api/mcm/oasis/noticeMgmt/*`, DEC-001). 목록+상세 CRUD + 게시상태/게시기간. 분석리포트 미작성(기능설계서 1종 축소 — 사용자 결정) |
 | `noticeBoard` | — (To-Be only) | `mcm` | `lsh` | — (화면 없음) | 2026-10-02 | 포털 홈 공지 목록 — **화면이 아니라 OASIS 서비스 전용 식별자**(serviceId). 포털 홈이 `POST /api/mcm/oasis/noticeBoard/search` 로 부른다(2026-10-07 mls 에서 mcm 으로 이전). 로그인한 모든 사용자 AUTH_ONLY, 게시 대상은 서비스가 사용자 역할로 거른다. 메뉴 leaf·OBJECT 없음. 정본: `docs/mcm/design/noticeMgmt/noticeMgmt_기능설계서.md` §12 |
 | `domainMng` | — (To-Be only) | `mdm` | `dma` | `domainMng` | 2026-09-24 | 도메인 관리 — As-Is 없음, 원천 02 maru03020/03030 계승. 상속 트리·검증식 두 칸·테스트 케이스·영향도(TSK-04-03). 기능설계서 1종(`docs/mdm/screens/domainMng/`) |

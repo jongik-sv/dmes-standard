@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9ad94c6e36b30ea32452220f0ab864ede0c39e0f1d9f07c9adc5f3be62193424 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=9e649304d4ab520c831f4bed359847666baee64f63e817944bc0d9ad88dd44d1 -->
 # 사용자 도움말 목록
 
 ## 공통관리
@@ -150,6 +150,12 @@
 - [재고현황(그룹별) 조회(샘플)](screen/mls/subMatStockGrpInq/user.md)
   부재료의 현재고를 그룹과 포장ID로 나누어 샘플 자료로 조회합니다
   찾는 말: 부재료 재고, 현재고, 가용재고, 입고대기, 불량판정, 재고현황, 도료 재고, 포장ID 재고, 남은 재고, 재고량, LOT별 재고, 위치별 재고, 불량 재고, 가용재고 보기, 단가, 최종사용라인, 엑셀
+
+## 품질
+
+- [불량 이미지 관리(샘플)](screen/mqc/defectImgMng/user.md)
+  불량 이미지를 올리고 모아 보는 화면을 샘플 자료로 미리 확인합니다
+  찾는 말: 불량 사진, 결함 사진, 불량 이미지 등록, 사진 올리기, 이미지 업로드, 긁힘, 찍힘, 얼룩, 미도금, 이물, 표면 불량, 코일 사진
 
 ## analog
 
