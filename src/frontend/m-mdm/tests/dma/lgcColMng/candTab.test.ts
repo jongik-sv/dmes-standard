@@ -959,15 +959,15 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
   it("낱말 찾기 — 등록된 용어를 목록 맨 위에 수정 불가 행으로 함께 보인다(체크·상세 없음)", async () => {
     await render();
     searchRows = [{ candId: 5, word: "동기", stat: "REGISTERED", termId: 70 }];
-    foundTerms = [{ termId: 8494, termName: "동기화", engAbbr: "SYNC", engName: "Synchronization" }, { termId: 70, termName: "동기", engAbbr: "MTV", engName: null }];
+    foundTerms = [{ termId: 8494, termName: "동기화", engAbbr: "SYNC", engName: "Synchronization" }, { termId: 70, termName: "동기", engAbbr: "MTV", engName: null }, { termId: 70, termName: "모티브", engAbbr: "MTV", engName: null }];
     await click("조회", container);
     expect((mocks.grids.candList.data as { candId: number }[]).every((r) => r.candId > 0)).toBe(true);
     await typeInto(container.querySelector('[aria-label="낱말 찾기"]') as HTMLInputElement, "동기");
     await click("조회", container);
     const data = mocks.grids.candList.data as Record<string, unknown>[];
-    // 같은 용어로 등록 끝난 대상(동기)이 보이면 용어 행은 뺀다
+    // 같은 이름으로 등록 끝난 대상(동기)이 보이면 용어 행은 뺀다. 이름이 다르면(별칭으로 등록) 남긴다
     expect(data[0]).toMatchObject({ candId: -8494, word: "동기화", candStat: "TERM", action: "수정 불가", aiResult: "동기화 (SYNC) · Synchronization" });
-    expect(data.filter((r) => Number(r.candId) < 0)).toHaveLength(1);
+    expect(data.filter((r) => Number(r.candId) < 0).map((r) => r.word)).toEqual(["동기화", "모티브"]);
     const selectable = mocks.grids.candList.isRowSelectable as (r: Record<string, unknown>) => boolean;
     expect(selectable(data[0])).toBe(false);
     expect(selectable({ candStat: "NEW" })).toBe(true);

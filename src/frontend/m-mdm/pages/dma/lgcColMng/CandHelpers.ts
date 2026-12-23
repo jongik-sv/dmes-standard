@@ -127,12 +127,12 @@ export const TERM_ROW_STAT = "TERM";
 
 /**
  * 등록 용어 → 목록 행(수정 불가). 행 키는 용어 ID 의 음수라 용어 대상 ID 와 겹치지 않는다.
- * 같은 용어로 등록 끝난 대상이 이미 보이면 뺀다.
+ * 같은 이름의 용어로 등록 끝난 대상이 이미 보이면 뺀다. 별칭으로 등록한 대상(개수 → 수)은 이름이 달라 용어도 보인다.
  */
 export function termListRows(terms: readonly TermLookupRow[], rows: readonly CandRow[]): Record<string, unknown>[] {
-  const shown = new Set(rows.map((r) => r.termId).filter((id) => id != null));
+  const shown = new Set(rows.filter((r) => r.termId != null).map((r) => `${r.termId}|${r.word}`));
   return terms
-    .filter((t) => !shown.has(t.termId))
+    .filter((t) => !shown.has(`${t.termId}|${t.termName}`))
     .map((t) => ({
       candId: -t.termId,
       termId: t.termId,
