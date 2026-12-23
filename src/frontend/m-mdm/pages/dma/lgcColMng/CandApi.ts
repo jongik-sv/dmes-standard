@@ -41,7 +41,7 @@ const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v)
 /** 용어 대상 목록 한 쪽. */
 export async function candSearch(params: CandSearchParams): Promise<CandSearchResult> {
   const res = await call<Partial<CandSearchResult>>("candSearch", params);
-  return { rows: (res.rows ?? []).map(normalizeCandRow), totalCount: num(res.totalCount), counts: res.counts ?? {}, progress: res.progress ?? {}, keywordInfo: res.keywordInfo ?? null };
+  return { rows: (res.rows ?? []).map(normalizeCandRow), totalCount: num(res.totalCount), counts: res.counts ?? {}, progress: res.progress ?? {}, keywordInfo: res.keywordInfo ?? null, terms: res.terms ?? [] };
 }
 
 /** 용어 대상 상세(KURE 후보·참고사항·검사 포함). */

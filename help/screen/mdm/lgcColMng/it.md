@@ -434,6 +434,7 @@ flowchart TD
 
 - `candSearch {keyword}`(`LgcTermCandStore.where`, 2026-12-22): `WORD`, `AI_JSON`·`FIX_JSON` 의 `termName`·`engAbbr`·`engName`, `OLD_ABBR` 를 대문자 LIKE.
 - 등록 판정(`candSearch.keywordInfo`, `LgcTermCandService.keywordInfo`, 2026-12-22): 찾은 낱말을 새로 등록해야 하는지 함께 반환합니다. `TERM`(`LgcTermCandStore.sameTerms`: 용어명·약어·별칭·동의어가 같음) → `CAND`(`findByWord`) → `COVERED`(사전 최장 일치로 모두 잘림) → `NEW` 순서입니다. 검색어가 없으면 null 입니다.
+- 등록 용어 행(`candSearch.terms`, 2026-12-23): 검색어가 든 등록 용어를 `termLookup` 과 같은 조건으로 20건까지 함께 반환합니다. 상태 조건이 없거나 `REGISTERED` 인 첫 쪽만입니다. 화면은 `candId` = 용어 ID 의 음수인 수정 불가 행으로 목록 맨 위에 붙입니다(`CandHelpers.ts` `termListRows`). 같은 용어로 등록 끝난 대상이 보이면 뺍니다. `totalCount`·`counts` 에는 넣지 않습니다.
 - 찾기 글이 `[A-Z0-9]{1,30}`(대소문자 무시)이면 목록 「옛 약어」 계산 값도 찾습니다. `store.hintCands` 가 걸린 기존 컬럼명에 그 조각이 있는 대상을 모으고, `LgcTermCandService.hintMatched` 가 옛 약어 첫째를 계산해 그 조각이 든 대상만 남깁니다. 조각 전체가 같아야 합니다(`WH` 는 `WHS` 에 안 맞음). 사람 옛 약어가 있으면 그 값만 비교합니다.
 
 ### KURE 같은 말·구분·링크

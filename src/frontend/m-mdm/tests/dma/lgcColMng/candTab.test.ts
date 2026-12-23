@@ -84,6 +84,7 @@ const VIEW_1 = {
 let searchRows: Record<string, unknown>[] = ROWS;
 /** 검색어가 있을 때 싣는 등록 판정·상태별 수. */
 let keywordInfo: Record<string, unknown> | null = null;
+let foundTerms: Record<string, unknown>[] = [];
 let searchCounts: Record<string, number> = COUNTS;
 let view: Record<string, unknown> = VIEW_1;
 let status: Record<string, unknown> = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
@@ -143,6 +144,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     calls.length = 0;
     searchRows = ROWS;
     keywordInfo = null;
+    foundTerms = [];
     searchCounts = COUNTS;
     view = VIEW_1;
     status = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
@@ -159,7 +161,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
         switch (m[1]) {
           case "candSearch": {
             const rows = params.stat ? searchRows.filter((r) => r.stat === params.stat) : params.keyword ? searchRows.filter((r) => r.word === params.keyword) : searchRows;
-            return jsonResponse(ok({ rows, totalCount: rows.length, counts: searchCounts, progress: { unknownLeft: 2, colsBlocked: 340 }, keywordInfo: params.keyword ? keywordInfo : null }));
+            return jsonResponse(ok({ rows, totalCount: rows.length, counts: searchCounts, progress: { unknownLeft: 2, colsBlocked: 340 }, keywordInfo: params.keyword ? keywordInfo : null, terms: params.keyword ? foundTerms : [] }));
           }
           case "candView":
             return jsonResponse(ok(view));
@@ -952,6 +954,28 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     expect(mocks.grids.candList.highlightedRowKey).toBeNull();
     await click("용어 관리에서 보기", box);
     expect(shell.openMdmPage).toHaveBeenCalledWith("dma/termMng", { keyword: "시험", termId: "8516" });
+  });
+
+  it("낱말 찾기 — 등록된 용어를 목록 맨 위에 수정 불가 행으로 함께 보인다(체크·상세 없음)", async () => {
+    await render();
+    searchRows = [{ candId: 5, word: "동기", stat: "REGISTERED", termId: 70 }];
+    foundTerms = [{ termId: 8494, termName: "동기화", engAbbr: "SYNC", engName: "Synchronization" }, { termId: 70, termName: "동기", engAbbr: "MTV", engName: null }];
+    await click("조회", container);
+    expect((mocks.grids.candList.data as { candId: number }[]).every((r) => r.candId > 0)).toBe(true);
+    await typeInto(container.querySelector('[aria-label="낱말 찾기"]') as HTMLInputElement, "동기");
+    await click("조회", container);
+    const data = mocks.grids.candList.data as Record<string, unknown>[];
+    // 같은 용어로 등록 끝난 대상(동기)이 보이면 용어 행은 뺀다
+    expect(data[0]).toMatchObject({ candId: -8494, word: "동기화", candStat: "TERM", action: "수정 불가", aiResult: "동기화 (SYNC) · Synchronization" });
+    expect(data.filter((r) => Number(r.candId) < 0)).toHaveLength(1);
+    const selectable = mocks.grids.candList.isRowSelectable as (r: Record<string, unknown>) => boolean;
+    expect(selectable(data[0])).toBe(false);
+    expect(selectable({ candStat: "NEW" })).toBe(true);
+    const views = calls.filter((c) => c.action === "candView").length;
+    await act(async () => (mocks.grids.candList.onRowClick as (r: Record<string, unknown>) => void)(data[0]));
+    await flush();
+    expect(calls.filter((c) => c.action === "candView")).toHaveLength(views);
+    expect(mocks.grids.candList.highlightedRowKey).toBeNull();
   });
 
   it("낱말 찾기 — 어디에도 없는 낱말은 등록이 필요하다고 알리고 [용어 대상에 넣기] 로 넣는다", async () => {

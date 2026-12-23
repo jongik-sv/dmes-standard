@@ -218,6 +218,8 @@ export interface CandSearchResult {
   progress: CandProgress;
   /** 검색어가 없거나 옛 서버면 null. */
   keywordInfo: KeywordInfo | null;
+  /** 찾은 말이 든 등록 용어 — 목록에 수정 불가 행으로 보인다. */
+  terms: TermLookupRow[];
 }
 
 /** 걸린 기존 컬럼 한 행(`candView.sources`). 칸 이름은 계약에 없어 넉넉히 받는다. */

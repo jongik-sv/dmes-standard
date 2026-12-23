@@ -339,6 +339,7 @@ moduleGroup: dma
   - 빈 대상 정리: `candCollect` 의 `done` 호출·`split` 마지막 묶음·나눔 되돌리기 뒤, 걸린 행이 없고 손대지 않은 유추 전 대상(`MANUAL_YN = 'N'`, 유추 값·확정 값·힌트·메모·유추 실패 없음)을 지운다(`orphansRemoved`).
   - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
 - 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만)·`abbrHint`·`abbrHintRows`·`abbrHintKind`·`wordContext`(옛 약어·주변 말, 아래 「단서」). 걸린 행 많은 순.
+- 등록 용어 행(`candSearch.terms`, 2026-12-23): 검색어가 든 등록 용어를 `termLookup` 과 같은 조건으로 20건까지 함께 반환한다. 상태 조건이 없거나 `REGISTERED` 인 첫 쪽만이다. 화면은 `candId` = 용어 ID 의 음수인 수정 불가 행으로 목록 맨 위에 붙인다(`CandHelpers.ts` `termListRows`). 같은 용어로 등록 끝난 대상이 보이면 뺀다. `totalCount`·`counts` 에는 넣지 않는다.
 - 등록 판정(`candSearch.keywordInfo`, 2026-12-22): 용어 대상은 사전에 없는 낱말만 모으므로 등록된 낱말(「시험」)을 찾으면 목록이 비어, 등록해야 하는지 알 수 없었다. 검색어가 없으면 null.
   - `word`, `verdict` = `TERM`(같은 용어명·약어·별칭·동의어가 사전에 있음, `terms[{termId, termName, abbr, sameBy, systems[]}]` 최대 5) → `CAND`(용어 대상에 있음, 상태 조건과 상관없음, `candId`·`candStat`) → `COVERED`(등록된 용어로 모두 잘림, `parts[]`) → `NEW`(등록해야 함, `parts[]`) 순으로 판정한다. 영문자만인 낱말은 쪼개지 않는다.
   - 화면은 목록 위 안내(`lgc-cand-keyword`)와 빈 목록 글로 보인다. `TERM` 은 [용어 관리에서 보기], `COVERED`·`NEW` 는 [용어 대상에 넣기](`candAdd`). 찾은 낱말이나 비슷한 대상이 목록에 있으면 `CAND`·`NEW` 안내는 보이지 않는다.

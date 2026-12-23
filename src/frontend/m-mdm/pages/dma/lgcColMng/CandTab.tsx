@@ -16,7 +16,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo,
 
 import { ContentBody, ContentPanel, PanelFrame, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
-import { Badge, Button, Input, NoticeBox, ProgressBar, Select, useBusy } from "@dk-oasis/shared/form";
+import { Badge, Button, Input, LinkButton, NoticeBox, ProgressBar, Select, useBusy } from "@dk-oasis/shared/form";
 import { CardFrame, CardGroup, MutedText } from "@dk-oasis/shared/card";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { Tabs } from "@dk-oasis/shared/tabs";
@@ -84,6 +84,8 @@ import {
   resplitLabel,
   statusTabItems,
   toCompoundRow,
+  TERM_ROW_STAT,
+  termListRows,
   toListRow,
   wordCutMessage,
 } from "./CandHelpers";
@@ -116,6 +118,7 @@ import {
   type CompoundSuggest,
   type InferStatus,
   type KeywordInfo,
+  type TermLookupRow,
   type WordCutResult,
 } from "./CandTypes";
 
@@ -134,6 +137,10 @@ const TONE_COLOR: Record<string, { bg?: string; color?: string }> = {
 };
 
 function renderStat(v: unknown) {
+  if (v === TERM_ROW_STAT) {
+    const t = TONE_COLOR.success ?? {};
+    return <GridBadge label="용어 등록됨" title="이미 용어 관리에 등록된 용어 — 여기서는 수정할 수 없음" bg={t.bg} color={t.color} strong />;
+  }
   if (!isStatKey(v)) return v ? String(v) : "";
   const spec = CAND_STAT_BADGE[v];
   const c = TONE_COLOR[spec.tone] ?? {};
@@ -143,6 +150,12 @@ function renderStat(v: unknown) {
 /** 낱말 칸 — 사람 힌트가 있으면 옆에 「힌트」 표지. */
 function renderWord(v: unknown, row: Record<string, unknown>) {
   const w = v == null ? "" : String(v);
+  if (row.candStat === TERM_ROW_STAT)
+    return (
+      <LinkButton title={`용어 관리에서 「${w}」 조회`} onClick={() => openMdmPage(TERM_MNG_PAGE, { keyword: w, termId: String(row.termId) })}>
+        {w}
+      </LinkButton>
+    );
   if (row.hasHint !== true) return w;
   const c = TONE_COLOR.warning ?? {};
   return (
@@ -179,6 +192,9 @@ const COMP_COLUMNS: GridColumn[] = uiCols([
 const PAD = { padding: "0 10px", display: "flex", flexDirection: "column", gap: "var(--spacing-xs)" } as const;
 const ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" } as const;
 const GOAL_BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)", padding: "var(--spacing-xs) var(--spacing-sm)" } as const;
+
+/** 용어 대상 행인가 — 등록 용어 행은 체크·상세를 열 수 없다. */
+const isCandRow = (r: Record<string, unknown>) => r.candStat !== TERM_ROW_STAT;
 
 /** 제안 조각이 없을 때(같은 참조). */
 const NO_PARTS: readonly string[] = [];
@@ -255,6 +271,8 @@ export const CandTab = memo(
     const [page, setPage] = useState(0);
     const pageRef = useRef(0);
     const [rows, setRows] = useState<CandRow[]>([]);
+    /** 찾은 말이 든 등록 용어 — 목록 맨 위에 수정 불가 행으로 보인다. */
+    const [terms, setTerms] = useState<TermLookupRow[]>([]);
     const [totalCount, setTotalCount] = useState(0);
     const [counts, setCounts] = useState<CandCounts>({});
     const [goal, setGoal] = useState<CandProgress>({});
@@ -324,6 +342,7 @@ export const CandTab = memo(
           setCounts(res.counts);
           setGoal(res.progress);
           setKeywordInfo(res.keywordInfo);
+          setTerms(res.terms);
           setPage(p);
           pageRef.current = p;
           setChecked([]);
@@ -1071,7 +1090,8 @@ export const CandTab = memo(
 
     // ── 그리기 ──────────────────────────────────────────────────────────
     const tabs = useMemo(() => statusTabItems(counts), [counts]);
-    const listRows = useMemo(() => rows.map(toListRow), [rows]);
+    const termRows = useMemo(() => termListRows(terms, rows), [rows, terms]);
+    const listRows = useMemo(() => [...termRows, ...rows.map(toListRow)], [rows, termRows]);
     const compoundRows = useMemo(() => compounds.map(toCompoundRow), [compounds]);
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const inferOff = !llmOn || !can.infer || busy || running;
@@ -1238,7 +1258,7 @@ export const CandTab = memo(
                 <div style={{ flex: 1, minHeight: 0 }}>
                   <GridPanel
                     title="용어 대상"
-                    count={totalCount}
+                    count={totalCount + termRows.length}
                     serverPaged
                     headerExtra={
                       <>
@@ -1267,9 +1287,10 @@ export const CandTab = memo(
                       selectable
                       multiSelect
                       selectedRows={checked}
-                      onRowSelect={(ids) => setChecked((ids as Array<string | number>).map(Number))}
+                      isRowSelectable={isCandRow}
+                      onRowSelect={(ids) => setChecked((ids as Array<string | number>).map(Number).filter((id) => id > 0))}
                       highlightedRowKey={selectedId}
-                      onRowClick={(r) => void loadView(Number(r.candId))}
+                      onRowClick={(r) => (isCandRow(r) ? void loadView(Number(r.candId)) : clearView())}
                       loading={listLoading}
                       emptyMessage={notice?.empty}
                       personalize={{ sort: false }}

@@ -122,6 +122,28 @@ export function keywordNotice(info: KeywordInfo | null, listed: boolean, total: 
   };
 }
 
+/** 등록 용어 행의 상태 값 — 용어 대상 상태가 아니다. */
+export const TERM_ROW_STAT = "TERM";
+
+/**
+ * 등록 용어 → 목록 행(수정 불가). 행 키는 용어 ID 의 음수라 용어 대상 ID 와 겹치지 않는다.
+ * 같은 용어로 등록 끝난 대상이 이미 보이면 뺀다.
+ */
+export function termListRows(terms: readonly TermLookupRow[], rows: readonly CandRow[]): Record<string, unknown>[] {
+  const shown = new Set(rows.map((r) => r.termId).filter((id) => id != null));
+  return terms
+    .filter((t) => !shown.has(t.termId))
+    .map((t) => ({
+      candId: -t.termId,
+      termId: t.termId,
+      word: t.termName,
+      candStat: TERM_ROW_STAT,
+      action: "수정 불가",
+      srcKind: "용어 관리",
+      aiResult: [withAbbr(t.termName, t.engAbbr), t.engName].filter(has).join(" · "),
+    }));
+}
+
 // ── 머리·상태 탭 ────────────────────────────────────────────────────────────
 
 /** 머리 글(§4.1). 서버가 주는 값만 잇는다. 전체 낱말 수는 progress.unknownTotal, 없으면 상태별 수 「전체」. */

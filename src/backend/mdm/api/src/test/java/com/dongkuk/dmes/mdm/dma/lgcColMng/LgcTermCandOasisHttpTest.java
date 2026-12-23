@@ -394,6 +394,13 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals("NEW", keywordInfo("곡률").path("verdict").asText());
         assertEquals("NEW", keywordInfo("COILTHK").path("verdict").asText());
 
+        // 등록된 용어도 함께 준다(수정 불가 행) — 일부 글자로도, 전체·등록 끝 조건의 첫 쪽만
+        assertEquals("시험", result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시"))).path("terms").path(0).path("termName").asText());
+        assertEquals(1, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("stat", "REGISTERED"))).path("terms").size());
+        assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("stat", "NEW"))).path("terms").size());
+        assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험").put("page", 2))).path("terms").size());
+        assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode())).path("terms").size());
+
         // 검색어가 없으면 판정도 없다
         assertTrue(result(post("candSearch", STEWARD, json.createObjectNode())).path("keywordInfo").isNull());
     }

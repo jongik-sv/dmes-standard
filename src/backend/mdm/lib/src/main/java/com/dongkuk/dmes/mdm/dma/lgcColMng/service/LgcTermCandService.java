@@ -175,7 +175,8 @@ public class LgcTermCandService {
      * 용어 대상 목록 한 쪽(기본 200, 걸린 행 많은 순) — 상태·검색어 조건, 상태별 수, 진행(남은 한글 낱말·용어 대기 행). 행마다 유추 값·확정
      * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다. 옛 약어 단서 첫째({@code abbrHint}·{@code abbrHintRows}·종류
      * {@code abbrHintKind} = ALIGNED·MATCHES_TERM·LEFTOVER)와 주변 말({@code wordContext})도 싣는다({@link LgcCandClues}, 이 쪽 대상만
-     * 한 번에 읽음). 검색어가 있으면 그 낱말을 새로 등록해야 하는지의 판정({@code keywordInfo}, {@link #keywordInfo})을 함께 싣는다.
+     * 한 번에 읽음). 검색어가 있으면 그 낱말을 새로 등록해야 하는지의 판정({@code keywordInfo}, {@link #keywordInfo})과
+     * 그 말이 든 등록 용어({@code terms}, 전체·등록 끝 조건의 첫 쪽만, 최대 {@value #DEFAULT_LOOKUP_LIMIT}건 — 화면은 수정 불가 행)를 함께 싣는다.
      */
     public Map<String, Object> candSearch(LgcCandSearchRequest request) {
         LgcCandSearchRequest req = request == null ? new LgcCandSearchRequest() : request;
@@ -257,6 +258,8 @@ public class LgcTermCandService {
         out.put("counts", counts);
         out.put("progress", store.progress());
         out.put("keywordInfo", keyword == null ? null : keywordInfo(keyword, dict));
+        out.put("terms", keyword == null || page > 1 || !(stat == null || "REGISTERED".equals(stat)) ? List.of()
+                : store.termLookup(keyword, DEFAULT_LOOKUP_LIMIT));
         return out;
     }
 
