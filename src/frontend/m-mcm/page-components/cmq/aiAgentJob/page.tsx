@@ -40,6 +40,7 @@ export default function AiAgentJobPage() {
       delete: canDoButton(rbac, SCREEN_ID, "delete"),
       runNow: canDoButton(rbac, SCREEN_ID, "runNow"),
       stopAll: canDoButton(rbac, SCREEN_ID, "stopAll"),
+      changeOwner: canDoButton(rbac, SCREEN_ID, "changeOwner"),
     }),
     [rbac],
   );
@@ -54,6 +55,9 @@ export default function AiAgentJobPage() {
 
   const handleSearch = useCallback(() => (tab === "results" ? resultRef.current?.search() : jobRef.current?.search()), [tab]);
 
+  /** 반복 예약을 등록하면 「내 예약」 에서 주기와 다음 실행을 보인다. */
+  const handleRegistered = useCallback(() => setTab("mine"), []);
+
   const handleNew = useCallback(() => jobRef.current?.create(), []);
 
   const buttons: PageButton[] = [
@@ -65,7 +69,7 @@ export default function AiAgentJobPage() {
     <PageLayout title="AI 예약" breadcrumb="공통관리 > 맞춤 레포트 > AI 예약" screenId={SCREEN_ID} objId={SCREEN_ID} buttons={buttons}>
       <Tabs items={canSeeAll ? TABS_ALL : TABS} activeKey={tab} onChange={(k) => setTab(k as TabKey)} />
       {tab === "results" ? (
-        <ResultPane ref={resultRef} onBusyChange={setBusy} />
+        <ResultPane ref={resultRef} canSave={permissions.save} onBusyChange={setBusy} onRegistered={handleRegistered} />
       ) : (
         <JobPane key={tab} ref={jobRef} scope={tab === "all" ? "all" : "mine"} permissions={permissions} onBusyChange={setBusy} />
       )}

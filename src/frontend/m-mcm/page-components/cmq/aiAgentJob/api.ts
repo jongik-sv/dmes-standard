@@ -7,8 +7,8 @@ import { createJsonApiClient } from "@/lib/http/json-api-client";
 
 import { unwrapResult } from "../../../widget-types/_query/api";
 import { cleanParams, parseColumns } from "../../_userq/api";
-import { scheduleParams } from "./model";
-import { SCREEN_ID, type JobFilter, type JobForm, type JobList, type JobPreview, type JobRow, type RepeatTp, type ReportOption, type ResultDetail, type ResultRow } from "./types";
+import { canKeepForm, EMPTY_DOC, repeatParams, scheduleParams } from "./model";
+import { AI_DOC, SCREEN_ID, type DocDraft, type JobDoc, type JobFilter, type JobForm, type JobList, type JobPreview, type JobRow, type ReportOption, type ReportUser, type ResultDetail, type ResultOrigin, type ResultRow } from "./types";
 
 const api = createJsonApiClient();
 
@@ -23,10 +23,11 @@ const count = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-async function call(action: string, params: Rec = {}): Promise<Rec> {
+async function call(action: string, params: Rec = {}, signal?: AbortSignal): Promise<Rec> {
   const res = await api.request<unknown>(`/api/mcm/oasis/${SCREEN_ID}/${action}`, {
     method: "POST",
     body: { meta: { menuId: SCREEN_ID }, params: cleanParams(params) },
+    signal,
   });
   return unwrapResult(res);
 }
@@ -36,6 +37,7 @@ function toResultRow(r: Rec): ResultRow {
     runId: text(r.runId),
     title: text(r.title),
     jobNm: text(r.jobNm),
+    rptId: text(r.rptId),
     baseDd: text(r.baseDd),
     status: text(r.status),
     msg: text(r.msg),
@@ -46,8 +48,9 @@ function toResultRow(r: Rec): ResultRow {
   };
 }
 
-export async function listResults(opts: { unreadOnly?: boolean; limit?: number } = {}): Promise<{ rows: ResultRow[]; unreadCnt: number }> {
-  const out = await call("resultList", { unreadYn: opts.unreadOnly ? "Y" : null, limit: opts.limit });
+/** `recent` 는 읽지 않은 결과와 읽은 지 1시간이 안 된 결과만 받는다(포털 알림·홈 위젯). */
+export async function listResults(opts: { unreadOnly?: boolean; recent?: boolean; limit?: number } = {}): Promise<{ rows: ResultRow[]; unreadCnt: number }> {
+  const out = await call("resultList", { unreadYn: opts.unreadOnly ? "Y" : null, recentYn: opts.recent ? "Y" : null, limit: opts.limit });
   return { rows: records(out.rows).map(toResultRow), unreadCnt: count(out.unreadCnt) };
 }
 
@@ -67,7 +70,24 @@ export async function openResult(runId: string): Promise<ResultDetail> {
     summary: texts(report.summary),
     checks: texts(report.checks),
     headline: texts(report.headline),
+    doc: isRecord(out.doc) ? (out.doc as unknown as ResultDetail["doc"]) : null,
+    origin: toOrigin(out.origin),
   };
+}
+
+const toDoc = (r: Rec): JobDoc => ({
+  request: text(r.reqTxt),
+  prompt: text(r.promptTxt),
+  extra: text(r.addPromptTxt),
+  planJson: text(r.planJson),
+  stale: false,
+  outline: texts(r.outline),
+  tables: texts(r.tables),
+  fixedDates: texts(r.fixedDates),
+});
+
+function toOrigin(v: unknown): ResultOrigin | null {
+  return isRecord(v) ? { jobNm: text(v.jobNm), doc: toDoc(v), kept: v.kept === true, repeats: v.repeats === true } : null;
 }
 
 function toJobRow(r: Rec): JobRow {
@@ -94,24 +114,26 @@ export async function listJobs(scope: "mine" | "all", filter: JobFilter): Promis
   return { rows: records(out.rows).map(toJobRow), enabled: out.enabled === true, stopped: out.stopYn === "Y", maxJobs: count(out.maxJobs) };
 }
 
-const REPEATS: readonly string[] = ["ONCE", "DAILY", "WEEKDAY", "WEEKLY", "MONTHLY"];
 
 export async function getJob(jobId: string): Promise<JobForm> {
   const out = await call("get", { jobId });
   if (!isRecord(out.job)) throw new Error("예약을 찾을 수 없습니다.");
   const j = out.job;
-  const repeatTp = text(j.repeatTp);
   return {
     jobId: text(j.jobId),
     jobNm: text(j.jobNm),
     rptId: text(j.rptId),
-    repeatTp: (REPEATS.includes(repeatTp) ? repeatTp : "DAILY") as RepeatTp,
+    // 되풀이하는 예약은 매일·매주처럼 등록했어도 주기 식으로 읽는다 — 예약 창의 주기 입력이 쉬운 설정으로 풀어 보인다.
+    repeatTp: text(j.repeatTp) === "ONCE" ? "ONCE" : "CRON",
     days: text(j.days).split(",").map(Number).filter((d) => d >= 1 && d <= 7),
     dayOfMonth: text(j.dayOfMonth) || "1",
     runDate: text(j.runDate),
     time: text(j.time) || "07:00",
+    cronExpr: text(j.cronExpr) || "0 7 * * *",
+    keepForm: true,
     receivers: texts(j.receivers),
     ver: j.ver === null || j.ver === undefined ? null : count(j.ver),
+    doc: text(j.rptId) === AI_DOC ? toDoc(j) : EMPTY_DOC,
   };
 }
 
@@ -123,8 +145,26 @@ export async function listReports(): Promise<ReportOption[]> {
     rptDesc: text(r.rptDesc),
     denyReason: text(r.denyReason),
     ownerOnly: r.ownerOnly === true,
-    users: records(r.users).map((u) => ({ userId: text(u.userId), userNm: text(u.userNm), deptCd: text(u.deptCd) })),
+    users: toUsers(r.users),
   }));
+}
+
+const toUsers = (v: unknown): ReportUser[] => records(v).map((u) => ({ userId: text(u.userId), userNm: text(u.userNm), deptCd: text(u.deptCd) }));
+
+/** 새 담당자로 고를 수 있는 사용자 — 이 예약을 실행할 권한이 있는 사람만 온다. */
+export async function searchOwners(jobId: string, keyword: string): Promise<ReportUser[]> {
+  return toUsers((await call("ownerSearch", { jobId, keyword })).users);
+}
+
+export async function changeOwner(jobId: string, ownerUsrId: string, ver: number): Promise<void> {
+  await call("changeOwner", { jobId, ownerUsrId, ver });
+}
+
+/** 폼의 요청·프롬프트·주기 → 기본 프롬프트와 보고서 구성. AI 가 맞춤 레포트를 골라 구성하고 서버가 조회해 보므로 1분쯤 걸린다. 저장하지 않는다. */
+export async function draftDoc(form: JobForm, opts: { pageId?: string | null; signal?: AbortSignal } = {}): Promise<DocDraft> {
+  const { request, prompt, extra } = form.doc;
+  const out = await call("draft", { reqTxt: request.trim(), promptTxt: prompt.trim(), addPromptTxt: extra.trim(), pageId: opts.pageId, ...repeatParams(form), ...(form.keepForm && canKeepForm(form) ? { keepYn: "Y", planJson: form.doc.planJson } : {}) }, opts.signal);
+  return { title: text(out.title), prompt: text(out.promptTxt), planJson: text(out.planJson), outline: texts(out.outline), tables: texts(out.tables), fixedDates: texts(out.fixedDates) };
 }
 
 /** 저장하지 않고 권한·값만 확인한다. */
@@ -135,7 +175,7 @@ export async function previewJob(form: JobForm): Promise<JobPreview> {
 
 /** reqTxt 는 AI 도우미로 등록할 때 사용자가 쓴 말이다. */
 export async function saveJob(form: JobForm, reqTxt?: string): Promise<void> {
-  await call("save", { ...scheduleParams(form), ver: form.ver, reqTxt });
+  await call("save", { ...scheduleParams(form), ver: form.ver, reqTxt: reqTxt ?? (form.rptId === AI_DOC ? form.doc.request.trim() : undefined) });
 }
 
 export async function setJobUse(jobId: string, useYn: "Y" | "N"): Promise<void> {

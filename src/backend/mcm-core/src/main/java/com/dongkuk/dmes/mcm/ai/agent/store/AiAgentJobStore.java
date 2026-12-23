@@ -5,6 +5,7 @@ import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -16,8 +17,13 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 /** AI 예약 화면({@code aiAgentJob})의 SQL. 트랜잭션은 OASIS 가 연 것에 합류한다. */
 public class AiAgentJobStore {
 
-    /** 목록 조건. {@code owner} 가 null 이면 모든 등록자. */
+    /** 목록 조건. {@code owner} 가 null 이면 모든 담당자. */
     public record Filter(String owner, String keyword, String useYn) {}
+
+    /** AI 가 구성하는 보고서의 기본 프롬프트·추가 프롬프트·구성. 고정 양식이면 모두 null. */
+    public record DocText(String promptTxt, String addPromptTxt, String planJson) {
+        public static final DocText NONE = new DocText(null, null, null);
+    }
 
     static final int LIST_MAX = 500;
     private static final String PGM = "aiAgentJob";
@@ -77,7 +83,7 @@ public class AiAgentJobStore {
 
     public Optional<Map<String, Object>> find(String jobId) {
         return jdbc.queryForList("""
-                SELECT A.JOB_ID, A.OWNER_USR_ID, A.RPT_ID, A.REQ_TXT, B.JOB_NM, B.CRON_EXPR, B.USE_YN, B.NEXT_RUN_AT, B.VER
+                SELECT A.JOB_ID, A.OWNER_USR_ID, A.RPT_ID, A.REQ_TXT, A.PROMPT_TXT, A.ADD_PROMPT_TXT, A.PLAN_JSON, B.JOB_NM, B.CRON_EXPR, B.USE_YN, B.NEXT_RUN_AT, B.VER
                 FROM   %1$sTB_MCM_AGENT_JOB A
                      , %1$sTB_MCM_JOB_DEF B
                 WHERE  A.JOB_ID = ?
@@ -103,7 +109,7 @@ public class AiAgentJobStore {
                 """.formatted(s, NOW), Integer.class, owner);
     }
 
-    public void insert(String jobId, String jobNm, String cron, LocalDateTime nextRunAt, String owner, String rptId, String reqTxt) {
+    public void insert(String jobId, String jobNm, String cron, LocalDateTime nextRunAt, String owner, String rptId, String reqTxt, DocText doc) {
         jdbc.update("""
                 INSERT INTO %1$sTB_MCM_JOB_DEF
                        (JOB_ID, MODULE_CD, JOB_NM, JOB_KIND, SERVICE_ID, ACTION, CRON_EXPR, USE_YN, TIMEOUT_SEC, NEXT_RUN_AT, OWNER_TP, MISFIRE_RUN_YN,
@@ -112,14 +118,16 @@ public class AiAgentJobStore {
                 """.formatted(s, NOW, PGM), jobId, jobNm, cron, Timestamp.valueOf(nextRunAt), owner, owner);
         jdbc.update("""
                 INSERT INTO %1$sTB_MCM_AGENT_JOB
-                       (JOB_ID, OWNER_USR_ID, RPT_ID, REQ_TXT, VER, C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
-                VALUES (?, ?, ?, ?, 0, ?, %2$s, '%3$s', '%3$s', ?, %2$s, '%3$s', '%3$s')
-                """.formatted(s, NOW, PGM), new Object[]{jobId, owner, rptId, reqTxt, owner, owner},
-                new int[]{Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR});
+                       (JOB_ID, OWNER_USR_ID, RPT_ID, REQ_TXT, PROMPT_TXT, ADD_PROMPT_TXT, PLAN_JSON,
+                        VER, C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, %2$s, '%3$s', '%3$s', ?, %2$s, '%3$s', '%3$s')
+                """.formatted(s, NOW, PGM), new Object[]{jobId, owner, rptId, reqTxt, doc.promptTxt(), doc.addPromptTxt(), doc.planJson(), owner, owner},
+                new int[]{Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.CLOB, Types.VARCHAR, Types.CLOB, Types.VARCHAR, Types.VARCHAR});
     }
 
     /** VER 가 맞을 때만 고친다. {@code nextRunAt} 이 null 이면 다음 실행 시각은 그대로 둔다. 바뀐 행 수. */
-    public int update(String jobId, String jobNm, String cron, LocalDateTime nextRunAt, String rptId, String userId, long expectVer) {
+    public int update(String jobId, String jobNm, String cron, LocalDateTime nextRunAt, String rptId, String reqTxt, DocText doc, String userId,
+                      long expectVer) {
         int n = jdbc.update("""
                 UPDATE %1$sTB_MCM_JOB_DEF
                 SET    JOB_NM = ?, CRON_EXPR = ?, NEXT_RUN_AT = NVL(?, NEXT_RUN_AT)
@@ -130,8 +138,13 @@ public class AiAgentJobStore {
                 """.formatted(s, NOW, PGM), new Object[]{jobNm, cron, ts(nextRunAt), userId, jobId, expectVer},
                 new int[]{Types.VARCHAR, Types.VARCHAR, Types.TIMESTAMP, Types.VARCHAR, Types.VARCHAR, Types.BIGINT});
         if (n == 1) {
-            jdbc.update("UPDATE " + s + "TB_MCM_AGENT_JOB SET RPT_ID = ?, U_AT = " + NOW + ", U_USR_ID = ?, U_PGM_ID = '" + PGM + "', VER = VER + 1 WHERE JOB_ID = ?",
-                    rptId, userId, jobId);
+            jdbc.update("""
+                    UPDATE %1$sTB_MCM_AGENT_JOB
+                    SET    RPT_ID = ?, REQ_TXT = NVL(?, REQ_TXT), PROMPT_TXT = ?, ADD_PROMPT_TXT = ?, PLAN_JSON = ?
+                         , U_AT = %2$s, U_USR_ID = ?, U_PGM_ID = '%3$s', VER = VER + 1
+                    WHERE  JOB_ID = ?
+                    """.formatted(s, NOW, PGM), new Object[]{rptId, reqTxt, doc.promptTxt(), doc.addPromptTxt(), doc.planJson(), userId, jobId},
+                    new int[]{Types.VARCHAR, Types.VARCHAR, Types.CLOB, Types.VARCHAR, Types.CLOB, Types.VARCHAR, Types.VARCHAR});
         }
         return n;
     }
@@ -145,6 +158,41 @@ public class AiAgentJobStore {
                 AND    JOB_KIND = 'AGENT'
                 """.formatted(s, NOW, PGM), new Object[]{useYn, ts(nextRunAt), userId, jobId},
                 new int[]{Types.VARCHAR, Types.TIMESTAMP, Types.VARCHAR, Types.VARCHAR});
+    }
+
+    /** 담당자를 바꾼다. 새 담당자는 늘 결과를 받으므로 받는 사람에서 뺀다. VER 가 다르면 0. */
+    public int changeOwner(String jobId, String ownerId, String userId, long expectVer) {
+        int n = jdbc.update("""
+                UPDATE %1$sTB_MCM_JOB_DEF
+                SET    U_AT = %2$s, U_USR_ID = ?, U_PGM_ID = '%3$s', U_SVC_ID = '%3$s', VER = VER + 1
+                WHERE  JOB_ID = ?
+                AND    VER = ?
+                AND    JOB_KIND = 'AGENT'
+                """.formatted(s, NOW, PGM), userId, jobId, expectVer);
+        if (n == 1) {
+            jdbc.update("""
+                    UPDATE %1$sTB_MCM_AGENT_JOB
+                    SET    OWNER_USR_ID = ?
+                         , U_AT = %2$s, U_USR_ID = ?, U_PGM_ID = '%3$s', VER = VER + 1
+                    WHERE  JOB_ID = ?
+                    """.formatted(s, NOW, PGM), ownerId, userId, jobId);
+            jdbc.update("DELETE FROM " + s + "TB_MCM_AGENT_RECV WHERE JOB_ID = ? AND USER_ID = ?", jobId, ownerId);
+        }
+        return n;
+    }
+
+    /** 이름이나 사번으로 찾은 사용 중인 사용자. */
+    public List<Map<String, Object>> activeUsers(String keyword) {
+        String kw = "%" + keyword.toUpperCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return jdbc.queryForList("""
+                SELECT A.USER_ID, A.USER_NM, A.DEPT_CD
+                FROM   %1$sTB_MCM_SEC_USER A
+                WHERE  A.USE_TP = 'Y'
+                AND    (A.END_ACTIVE_DATE IS NULL OR A.END_ACTIVE_DATE > %2$s)
+                AND    (UPPER(A.USER_NM) LIKE ? ESCAPE '\\' OR UPPER(A.USER_ID) LIKE ? ESCAPE '\\')
+                ORDER BY A.USER_NM, A.USER_ID
+                FETCH FIRST %3$d ROWS ONLY
+                """.formatted(s, NOW, LIST_MAX), kw, kw);
     }
 
     /** 예약과 접수 기록을 지운다. 이미 받은 결과(TB_MCM_AGENT_RUN 이하)는 보관 기간까지 남긴다. */
@@ -187,9 +235,22 @@ public class AiAgentJobStore {
 
     // ── 받은 결과 ────────────────────────────────────────────────────
 
-    public List<Map<String, Object>> results(String userId, boolean unreadOnly, int limit) {
+    /** 받은 결과를 어디까지 보일지. RECENT 는 읽지 않은 것과, 읽은 지 1시간이 안 된 것이다. 읽은 시각과 같은 시계로 견준다. */
+    public enum Seen {
+        ALL(""),
+        UNREAD("AND    A.READ_AT IS NULL"),
+        RECENT("AND    (A.READ_AT IS NULL OR A.READ_AT > " + NOW + " - INTERVAL '1' HOUR)");
+
+        private final String where;
+
+        Seen(String where) {
+            this.where = where;
+        }
+    }
+
+    public List<Map<String, Object>> results(String userId, Seen seen, int limit) {
         return jdbc.queryForList("""
-                SELECT A.RUN_ID, A.READ_AT, B.JOB_NM, B.BASE_DD, B.STATUS, B.MSG, B.SCHED_AT, B.ENDED_AT, B.OWNER_USR_ID
+                SELECT A.RUN_ID, A.READ_AT, B.JOB_NM, B.RPT_ID, B.BASE_DD, B.STATUS, B.MSG, B.SCHED_AT, B.ENDED_AT, B.OWNER_USR_ID
                      , C.TITLE, D.USER_NM OWNER_NM
                 FROM   %1$sTB_MCM_AGENT_RESULT_USER A
                      , %1$sTB_MCM_AGENT_RUN B
@@ -202,7 +263,7 @@ public class AiAgentJobStore {
                 %2$s
                 ORDER BY B.SCHED_AT DESC, A.RUN_ID
                 FETCH FIRST ? ROWS ONLY
-                """.formatted(s, unreadOnly ? "AND    A.READ_AT IS NULL" : ""), userId, limit);
+                """.formatted(s, seen.where), userId, limit);
     }
 
     public int unreadCount(String userId) {
@@ -212,8 +273,9 @@ public class AiAgentJobStore {
     /** 이 사용자가 받은 결과 한 건. 받지 않았으면 비어 있다. */
     public Optional<Map<String, Object>> result(String runId, String userId) {
         return jdbc.queryForList("""
-                SELECT B.RUN_ID, B.JOB_NM, B.BASE_DD, B.STATUS, B.MSG, B.SCHED_AT, B.ENDED_AT, B.OWNER_USR_ID, D.USER_NM OWNER_NM
+                SELECT B.RUN_ID, B.JOB_ID, B.JOB_NM, B.RPT_ID, B.BASE_DD, B.STATUS, B.MSG, B.SCHED_AT, B.ENDED_AT, B.OWNER_USR_ID, D.USER_NM OWNER_NM
                      , C.TITLE, C.QUERY_ID, C.COLS_JSON, C.ROWS_JSON, C.FACTS_JSON, C.REPORT_JSON, C.ROW_CNT, C.MODEL_NM
+                     , C.REQ_TXT, C.PROMPT_TXT, C.ADD_PROMPT_TXT, C.PLAN_JSON
                 FROM   %1$sTB_MCM_AGENT_RESULT_USER A
                      , %1$sTB_MCM_AGENT_RUN B
                      , %1$sTB_MCM_AGENT_RESULT C

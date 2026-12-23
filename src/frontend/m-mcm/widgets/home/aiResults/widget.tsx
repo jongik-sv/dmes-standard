@@ -1,16 +1,16 @@
 "use client";
 
-/** AI 예약 결과 — 읽지 않은 결과 목록. 모양은 홈 공지 위젯의 클래스(home-styles.ts 의 .mcm-home-*)를 같이 쓴다. */
+/** AI 예약 결과 — 읽지 않은 결과와, 읽은 지 1시간이 안 된 결과를 최신순으로 보인다. 모양은 홈 공지 위젯의 클래스(home-styles.ts 의 .mcm-home-*)를 같이 쓴다. */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Badge, Button } from "@dk-oasis/shared/form";
 import { openPortalPage, WidgetTitleExtra, type WidgetProps } from "@dk-oasis/shared/widget";
 
 import { listResults } from "@/page-components/cmq/aiAgentJob/api";
-import { dashDate, errorText, requestRun, RESULT_READ_EVENT, RESULTS_ARRIVED_EVENT, statusOf } from "@/page-components/cmq/aiAgentJob/model";
+import { errorText, requestRun, RESULT_READ_EVENT, resultDay, RESULTS_ARRIVED_EVENT, statusOf } from "@/page-components/cmq/aiAgentJob/model";
 import { PAGE_ID, type ResultRow } from "@/page-components/cmq/aiAgentJob/types";
 
-const LIMIT = 20;
+const LIMIT = 100;
 
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; rows: ResultRow[]; unreadCnt: number };
 
@@ -20,7 +20,7 @@ export default function AiResultsWidget({ refreshKey }: WidgetProps) {
 
   const load = useCallback(() => {
     const mine = ++seq.current;
-    listResults({ unreadOnly: true, limit: LIMIT }).then(
+    listResults({ recent: true, limit: LIMIT }).then(
       (r) => {
         if (mine === seq.current) setState({ status: "ok", ...r });
       },
@@ -44,8 +44,11 @@ export default function AiResultsWidget({ refreshKey }: WidgetProps) {
   const open = (runId: string) => {
     requestRun(runId);
     openPortalPage(PAGE_ID);
-    // 여는 순간 서버가 읽음으로 바꾸므로 목록에서 바로 뺀다.
-    setState((s) => (s.status === "ok" ? { ...s, rows: s.rows.filter((r) => r.runId !== runId), unreadCnt: Math.max(0, s.unreadCnt - 1) } : s));
+    // 여는 순간 서버가 읽음으로 바꾸므로 목록에도 바로 표시한다.
+    setState((s) => {
+      if (s.status !== "ok" || !s.rows.some((r) => r.runId === runId && !r.read)) return s;
+      return { ...s, rows: s.rows.map((r) => (r.runId === runId ? { ...r, read: true } : r)), unreadCnt: Math.max(0, s.unreadCnt - 1) };
+    });
   };
 
   if (state.status === "loading") return <div className="mcm-home-state mcm-home-scroll">불러오는 중입니다.</div>;
@@ -64,7 +67,7 @@ export default function AiResultsWidget({ refreshKey }: WidgetProps) {
       <WidgetTitleExtra>{state.unreadCnt > 0 ? `읽지 않음 ${state.unreadCnt}건` : null}</WidgetTitleExtra>
       {state.rows.length === 0 ? (
         <div className="mcm-home-state mcm-home-scroll" data-testid="home-ai-results-empty">
-          읽지 않은 결과가 없습니다.
+          새 결과가 없습니다.
         </div>
       ) : (
         <div className="mcm-home-scroll">
@@ -84,12 +87,14 @@ export default function AiResultsWidget({ refreshKey }: WidgetProps) {
                     open(r.runId);
                   }}
                 >
-                  <span className="mcm-home-nlist__title" title={r.title}>
+                  <span className="mcm-home-nlist__title" title={r.title} style={r.read ? { fontWeight: 400, color: "var(--color-text-muted)" } : undefined}>
                     {r.title}
                   </span>
                   {status && r.status !== "DONE" ? <Badge label={status.label} tone={status.tone} /> : null}
                   <span className="mcm-home-nlist__meta">
-                    <span>대상일 {dashDate(r.baseDd)}</span>
+                    <span>
+                      {r.read ? "읽음 · " : ""}대상일 {resultDay(r)}
+                    </span>
                   </span>
                 </li>
               );

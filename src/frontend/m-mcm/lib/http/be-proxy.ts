@@ -40,6 +40,8 @@ const LONG_RUNNING_TIMEOUT_MS = 30 * 60 * 1000;
 const MEDIA_UPLOAD_PATH = /\/commWidgetMng\/upload(?:\/|$)/;
 /** 미디어 위젯 파일 내려받기(GET·HEAD) — 동영상 구간 스트림. */
 const MEDIA_FILE_PATH = /\/widgetMedia\/file\//;
+/** AI 예약의 보고서 구성(설계 2026-12-23-ai-scheduled-tasks §12). */
+const REPORT_DRAFT_PATH = /\/aiAgentJob\/draft$/;
 /** ERD 실시간 반영 SSE(GET, 단계 1 S15) — 화면을 연 동안 이어지는 스트림. */
 const ERD_STREAM_PATH = /\/erd\/stream\/[^/]+$/;
 /**
@@ -55,6 +57,10 @@ export function backendTimeoutMs(method: string, backendPath: string): number {
   if (
     /(?:\/export(?:\/|$)|\/download(?:\/|$))/.test(backendPath)
   ) {
+    return EXPORT_TIMEOUT_MS;
+  }
+  // AI 예약의 보고서 구성 — AI 가 조회문을 쓰고 서버가 시험해 고치게 하므로 2분을 넘을 수 있다.
+  if (method === "POST" && REPORT_DRAFT_PATH.test(backendPath)) {
     return EXPORT_TIMEOUT_MS;
   }
   // 미디어 위젯 — 타이머는 본문 올리기·응답 스트림이 끝날 때까지 돈다. 느린 회선의 100MB 동영상 올리기나

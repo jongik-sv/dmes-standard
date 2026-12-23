@@ -2,10 +2,10 @@
 /** 포털 머리 종 단추 — 화면에 떴다 사라진 알림을 모아 다시 보인다. */
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { notifications } from "@mantine/notifications";
+import { notifications, notificationsStore } from "@mantine/notifications";
 import { MessageProvider, useMessage } from "../../src/components/message-provider";
 import { TabPageContext } from "../../src/portal-shell/tab-page-context";
-import { NotificationBell } from "../../src/portal-shell/NotificationBell";
+import { NotificationBell, type PortalInboxItem, type PortalShellInbox } from "../../src/portal-shell/NotificationBell";
 import {
   NOTIFICATION_HISTORY_MAX,
   clearNotificationHistory,
@@ -48,6 +48,7 @@ let r: Rendered | null = null;
 beforeEach(() => {
   user.id = "u1";
   localStorage.clear();
+  sessionStorage.clear();
 });
 afterEach(() => {
   r?.unmount();
@@ -147,5 +148,62 @@ describe("NotificationBell", () => {
     const at = new Date(2026, 11, 23, 9, 5).getTime();
     expect(notificationTime(at, new Date(2026, 11, 23, 20).getTime())).toBe("09:05");
     expect(notificationTime(at, new Date(2026, 11, 24, 1).getTime())).toBe("12-23 09:05");
+  });
+});
+
+describe("NotificationBell 서버 알림", () => {
+  const T0 = new Date(2026, 11, 23, 9).getTime();
+  const item = (id: string, min: number, over: Partial<PortalInboxItem> = {}): PortalInboxItem => ({ id, at: T0 + min * 60_000, kind: "success", title: `보고서 ${id}`, message: `${id} 결과`, source: "AI 예약", read: false, ...over });
+  const withInbox = (items: PortalInboxItem[], over: Partial<PortalShellInbox> = {}) =>
+    createElement(NotificationBell, { storageKey: "t", getScreenTitle: () => "지금 화면", inbox: { items, onOpen: vi.fn(), ...over } });
+  const pressItem = (i: number) => act(() => void items()[i].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+
+  it("읽지 않은 서버 알림을 맨 위에, 나머지는 최신순으로 보인다. 목록을 열어도 읽음이 되지 않는다", () => {
+    r = renderWithMantine(withInbox([item("a", 0), item("b", -60, { read: true, kind: "error" })]));
+    toast({ message: "저장했습니다" });
+    expect(count()).toBe("2");
+    click("portal-notifications");
+    expect(items().map((i) => i.querySelector(".portal-shell__bell-message")?.textContent)).toEqual(["a 결과", "저장했습니다", "b 결과"]);
+    expect(items()[0].tagName).toBe("BUTTON");
+    expect(items()[0].dataset.new).toBe("true");
+    expect(items()[2].dataset.read).toBe("true");
+    expect(items()[2].textContent).toContain("AI 예약 · ");
+    expect(items()[2].textContent).toContain("읽음");
+    expect(count()).toBe("1");
+  });
+
+  it("누르면 목록을 닫고 그 알림을 연다", () => {
+    const onOpen = vi.fn();
+    r = renderWithMantine(withInbox([item("a", 0), item("b", -1, { read: true })], { onOpen }));
+    click("portal-notifications");
+    pressItem(1);
+    expect(onOpen).toHaveBeenCalledWith("b");
+    expect(tid("portal-notifications-panel")).toBeNull();
+  });
+
+  it("새 서버 알림은 토스트로 한 번만 알리고 지난 알림에 따로 모으지 않는다", () => {
+    r = renderWithMantine(withInbox([item("a", 0)]));
+    expect(notificationsStore.getState().notifications.map((n) => n.title)).toEqual(["보고서 a"]);
+    expect(readNotificationHistory(KEY)).toHaveLength(0);
+    act(() => notifications.clean());
+    rerender(r, withInbox([item("a", 0)]));
+    r.unmount();
+    r = renderWithMantine(withInbox([item("a", 0)]));
+    expect(notificationsStore.getState().notifications).toHaveLength(0);
+    rerender(r, withInbox([item("c", 2), item("b", 1), item("a", 0)]));
+    expect(notificationsStore.getState().notifications.map((n) => n.message)).toEqual(["읽지 않은 알림이 2건 있습니다. 종 단추에서 확인하세요."]);
+  });
+
+  it("모두 지우기는 읽은 서버 알림만 넘기고 읽지 않은 것은 남긴다", () => {
+    const onClear = vi.fn();
+    r = renderWithMantine(withInbox([item("a", 0), item("b", -1, { read: true })], { onClear }));
+    toast({ message: "저장했습니다" });
+    click("portal-notifications");
+    click("portal-notifications-clear");
+    expect(onClear).toHaveBeenCalledWith(["b"]);
+    expect(readNotificationHistory(KEY)).toHaveLength(0);
+    rerender(r, withInbox([item("a", 0)], { onClear }));
+    expect(items()).toHaveLength(1);
+    expect(tid("portal-notifications-clear")?.hasAttribute("disabled")).toBe(true);
   });
 });

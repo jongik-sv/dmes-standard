@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:modeler="http://camunda.org/schema/modeler/1.0" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_aiAgentJob" targetNamespace="http://dongkuk.com/dmes/mcm" exporter="bpmn-tool" exporterVersion="1.3.0" modeler:executionPlatform="Camunda Platform" modeler:executionPlatformVersion="7.15.0">
   <bpmn:process id="aiAgentJob" name="AI 예약 서비스" isExecutable="true">
-    <bpmn:documentation>AI 예약 화면(cmq/aiAgentJob) — 받은 결과·내 예약·전체 예약. 설계 2026-12-23-ai-scheduled-tasks §5·§8. 등록자는 인증된 사용자이고, 권한은 등록할 때와 실행할 때 모두 서버가 확인한다.</bpmn:documentation>
+    <bpmn:documentation>AI 예약 화면(cmq/aiAgentJob) — 받은 결과·내 예약·전체 예약. 설계 2026-12-23-ai-scheduled-tasks §5·§8. 새 예약의 담당자는 인증된 사용자이고, 권한은 등록할 때와 실행할 때 모두 서버가 확인한다.</bpmn:documentation>
     <bpmn:startEvent id="start">
       <bpmn:outgoing>flow_to_gw</bpmn:outgoing>
     </bpmn:startEvent>
@@ -17,6 +17,7 @@
       <bpmn:outgoing>flow_search</bpmn:outgoing>
       <bpmn:outgoing>flow_get</bpmn:outgoing>
       <bpmn:outgoing>flow_reports</bpmn:outgoing>
+      <bpmn:outgoing>flow_draft</bpmn:outgoing>
       <bpmn:outgoing>flow_preview</bpmn:outgoing>
       <bpmn:outgoing>flow_save</bpmn:outgoing>
       <bpmn:outgoing>flow_setUse</bpmn:outgoing>
@@ -24,6 +25,8 @@
       <bpmn:outgoing>flow_runNow</bpmn:outgoing>
       <bpmn:outgoing>flow_searchAll</bpmn:outgoing>
       <bpmn:outgoing>flow_stopAll</bpmn:outgoing>
+      <bpmn:outgoing>flow_ownerSearch</bpmn:outgoing>
+      <bpmn:outgoing>flow_changeOwner</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:serviceTask id="resultListTask" name="받은 결과 목록" camunda:class="aiAgentJobService">
       <bpmn:extensionElements>
@@ -94,6 +97,48 @@
     </bpmn:serviceTask>
     <bpmn:endEvent id="endReports">
       <bpmn:incoming>flow_reports_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="draftTask" name="보고서 구성" camunda:class="aiAgentJobService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="draft" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.ai.agent.dto.AiAgentJobRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_draft</bpmn:incoming>
+      <bpmn:outgoing>flow_draft_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="endDraft">
+      <bpmn:incoming>flow_draft_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="ownerSearchTask" name="새 담당자 후보" camunda:class="aiAgentJobService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="ownerSearch" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.ai.agent.dto.AiAgentJobRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_ownerSearch</bpmn:incoming>
+      <bpmn:outgoing>flow_ownerSearch_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="endOwnerSearch">
+      <bpmn:incoming>flow_ownerSearch_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="changeOwnerTask" name="담당자 변경" camunda:class="aiAgentJobService">
+      <bpmn:extensionElements>
+        <camunda:properties>
+          <camunda:property name="method" value="changeOwner" />
+          <camunda:property name="output" value="result" />
+          <camunda:property name="dto" value="com.dongkuk.dmes.mcm.ai.agent.dto.AiAgentJobRequest" />
+        </camunda:properties>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_changeOwner</bpmn:incoming>
+      <bpmn:outgoing>flow_changeOwner_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="endChangeOwner">
+      <bpmn:incoming>flow_changeOwner_end</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:serviceTask id="previewTask" name="등록 전 검사" camunda:class="aiAgentJobService">
       <bpmn:extensionElements>
@@ -204,6 +249,12 @@
     <bpmn:sequenceFlow id="flow_get_end" sourceRef="getTask" targetRef="endGet" />
     <bpmn:sequenceFlow id="flow_reports" name="reports" sourceRef="actionGateway" targetRef="reportsTask" />
     <bpmn:sequenceFlow id="flow_reports_end" sourceRef="reportsTask" targetRef="endReports" />
+    <bpmn:sequenceFlow id="flow_draft" name="draft" sourceRef="actionGateway" targetRef="draftTask" />
+    <bpmn:sequenceFlow id="flow_draft_end" sourceRef="draftTask" targetRef="endDraft" />
+    <bpmn:sequenceFlow id="flow_ownerSearch" name="ownerSearch" sourceRef="actionGateway" targetRef="ownerSearchTask" />
+    <bpmn:sequenceFlow id="flow_ownerSearch_end" sourceRef="ownerSearchTask" targetRef="endOwnerSearch" />
+    <bpmn:sequenceFlow id="flow_changeOwner" name="changeOwner" sourceRef="actionGateway" targetRef="changeOwnerTask" />
+    <bpmn:sequenceFlow id="flow_changeOwner_end" sourceRef="changeOwnerTask" targetRef="endChangeOwner" />
     <bpmn:sequenceFlow id="flow_preview" name="preview" sourceRef="actionGateway" targetRef="previewTask" />
     <bpmn:sequenceFlow id="flow_preview_end" sourceRef="previewTask" targetRef="endPreview" />
     <bpmn:sequenceFlow id="flow_save" name="save" sourceRef="actionGateway" targetRef="saveTask" />
@@ -296,8 +347,26 @@
       <bpmndi:BPMNShape id="stopAllTask_di" bpmnElement="stopAllTask">
         <dc:Bounds x="400" y="1420" width="100" height="80" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="draftTask_di" bpmnElement="draftTask">
+        <dc:Bounds x="400" y="1550" width="100" height="80" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="endStopAll_di" bpmnElement="endStopAll">
         <dc:Bounds x="582" y="1442" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endDraft_di" bpmnElement="endDraft">
+        <dc:Bounds x="582" y="1572" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ownerSearchTask_di" bpmnElement="ownerSearchTask">
+        <dc:Bounds x="400" y="1670" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endOwnerSearch_di" bpmnElement="endOwnerSearch">
+        <dc:Bounds x="582" y="1692" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="changeOwnerTask_di" bpmnElement="changeOwnerTask">
+        <dc:Bounds x="400" y="1790" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="endChangeOwner_di" bpmnElement="endChangeOwner">
+        <dc:Bounds x="582" y="1812" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="flow_to_gw_di" bpmnElement="flow_to_gw">
         <di:waypoint x="188" y="800" />
@@ -443,9 +512,45 @@
           <dc:Bounds x="315" y="1443" width="60" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_draft_di" bpmnElement="flow_draft">
+        <di:waypoint x="270" y="825" />
+        <di:waypoint x="270" y="1590" />
+        <di:waypoint x="400" y="1590" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="315" y="1573" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="flow_stopAll_end_di" bpmnElement="flow_stopAll_end">
         <di:waypoint x="500" y="1460" />
         <di:waypoint x="582" y="1460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_draft_end_di" bpmnElement="flow_draft_end">
+        <di:waypoint x="500" y="1590" />
+        <di:waypoint x="582" y="1590" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_ownerSearch_di" bpmnElement="flow_ownerSearch">
+        <di:waypoint x="270" y="825" />
+        <di:waypoint x="270" y="1710" />
+        <di:waypoint x="400" y="1710" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="315" y="1693" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_ownerSearch_end_di" bpmnElement="flow_ownerSearch_end">
+        <di:waypoint x="500" y="1710" />
+        <di:waypoint x="582" y="1710" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_changeOwner_di" bpmnElement="flow_changeOwner">
+        <di:waypoint x="270" y="825" />
+        <di:waypoint x="270" y="1830" />
+        <di:waypoint x="400" y="1830" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="315" y="1813" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_changeOwner_end_di" bpmnElement="flow_changeOwner_end">
+        <di:waypoint x="500" y="1830" />
+        <di:waypoint x="582" y="1830" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

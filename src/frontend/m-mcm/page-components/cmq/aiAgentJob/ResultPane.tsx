@@ -8,10 +8,12 @@ import { ContentBody, ContentPanel, PanelFrame, SearchArea, SearchField } from "
 import { useMessage } from "@dk-oasis/shared/message-provider";
 
 import { listResults, openResult } from "./api";
-import { dashDate, errorText, OPEN_RUN_EVENT, RESULT_READ_EVENT, RESULTS_ARRIVED_EVENT, shortDateTime, takePendingRun } from "./model";
+import { JobFormModal } from "./JobFormModal";
+import { errorText, OPEN_RUN_EVENT, RESULT_READ_EVENT, repeatForm, RESULTS_ARRIVED_EVENT, resultDay, shortDateTime, takePendingRun } from "./model";
+import { ResultDoc } from "./ResultDoc";
 import { ResultReport, ResultRows } from "./ResultView";
 import { StatusCell } from "./StatusBadge";
-import type { ResultDetail, ResultRow } from "./types";
+import type { ResultDetail, ResultOrigin, ResultRow } from "./types";
 
 const COLUMNS: GridColumn[] = [
   {
@@ -23,7 +25,7 @@ const COLUMNS: GridColumn[] = [
     meta: false,
     render: (v) => (v === true ? <GridBadge label="읽음" muted /> : <GridBadge label="새 결과" bg="var(--color-primary-soft)" color="var(--color-primary)" />),
   },
-  { key: "baseDd", header: "대상일", width: 1, minWidth: 90, align: "center", meta: false, render: (v) => dashDate(String(v ?? "")) },
+  { key: "baseDd", header: "대상일", width: 1, minWidth: 90, align: "center", meta: false, render: (_, row) => resultDay(row as unknown as ResultRow) },
   { key: "title", header: "제목", width: 100, minWidth: 170, align: "left", meta: false },
   { key: "status", header: "상태", width: 1, minWidth: 90, align: "center", meta: false, render: (v) => <StatusCell status={String(v ?? "")} /> },
   { key: "endedAt", header: "완료", width: 1, minWidth: 115, align: "center", meta: false, render: (v) => shortDateTime(String(v ?? "")) },
@@ -40,16 +42,22 @@ export interface ResultPaneHandle {
 
 export interface ResultPaneProps {
   ref?: Ref<ResultPaneHandle>;
+  /** 예약을 등록할 수 있는가(동작 권한 save). */
+  canSave: boolean;
   onBusyChange: (busy: boolean) => void;
+  /** 결과에서 반복 예약을 등록했다. */
+  onRegistered: () => void;
 }
 
-function ResultPaneImpl({ ref, onBusyChange }: ResultPaneProps) {
+function ResultPaneImpl({ ref, canSave, onBusyChange, onRegistered }: ResultPaneProps) {
   const { showMessage } = useMessage();
   const [unread, setUnread] = useState("");
   const [rows, setRows] = useState<ResultRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState<ResultDetail | null>(null);
+  /** 반복 예약으로 등록하려고 연 결과의 구성. */
+  const [repeating, setRepeating] = useState<ResultOrigin | null>(null);
   const listSeq = useRef(0);
   const openSeq = useRef(0);
 
@@ -111,6 +119,9 @@ function ResultPaneImpl({ ref, onBusyChange }: ResultPaneProps) {
 
   const handleRow = useCallback((row: Record<string, unknown>) => void open(String(row.runId ?? "")), [open]);
 
+  const origin = canSave && detail?.origin && !detail.origin.repeats ? detail.origin : null;
+  const handleRepeat = useCallback(() => setRepeating(origin), [origin]);
+
   return (
     <>
       <SearchArea onSearch={() => void search()} autoSearch>
@@ -131,7 +142,11 @@ function ResultPaneImpl({ ref, onBusyChange }: ResultPaneProps) {
             />
           </GridPanel>
         </ContentPanel>
-        {detail?.hasReport ? (
+        {detail?.doc ? (
+          <ContentPanel scrollY>
+            <ResultDoc key={detail.runId} detail={detail} doc={detail.doc} onRepeat={origin ? handleRepeat : undefined} />
+          </ContentPanel>
+        ) : detail?.hasReport ? (
           <ContentBody direction="column" resizable storageKey="mcm.cmq.aiAgentJob.result">
             <ContentPanel height="50%">
               <ResultReport detail={detail} />
@@ -144,6 +159,15 @@ function ResultPaneImpl({ ref, onBusyChange }: ResultPaneProps) {
           <ContentPanel>{detail ? <ResultReport detail={detail} /> : <PanelFrame title="보고서">{null}</PanelFrame>}</ContentPanel>
         )}
       </ContentBody>
+      {repeating ? (
+        <JobFormModal
+          jobId=""
+          initial={repeatForm(repeating)}
+          notice={repeating.kept ? undefined : "이 결과를 만든 구성이 남아 있지 않아 예약의 지금 구성을 넣었습니다. 보고서 구성을 확인하고 저장하세요."}
+          onClose={() => setRepeating(null)}
+          onSaved={onRegistered}
+        />
+      ) : null}
     </>
   );
 }

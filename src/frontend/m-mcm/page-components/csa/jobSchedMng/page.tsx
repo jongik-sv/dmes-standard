@@ -52,7 +52,8 @@ import {
 const JobSchedHelpModal = dynamic(() => import("./help/JobSchedHelpModal").then((m) => m.JobSchedHelpModal), { ssr: false });
 
 const ALL = { value: "", label: "전체" };
-const KIND_FILTER_OPTIONS = [ALL, ...JOB_KINDS.map((k) => ({ value: k, label: kindLabel(k) }))];
+/** AI 예약(AGENT)은 이 화면에 나오지 않는다 — 「AI 예약」 화면에서만 본다. */
+const KIND_FILTER_OPTIONS = [ALL, ...JOB_KINDS.filter((k) => k !== "AGENT").map((k) => ({ value: k, label: kindLabel(k) }))];
 const STATUS_FILTER_OPTIONS = [
   ALL,
   ...(["OK", "FAIL", "RUN", "SKIP", "TIMEOUT"] as RunStatus[]).map((s) => ({ value: s, label: RUN_STATUS_LABEL[s] })),

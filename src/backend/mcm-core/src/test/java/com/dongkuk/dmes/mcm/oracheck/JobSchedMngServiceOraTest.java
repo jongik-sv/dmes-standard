@@ -544,6 +544,7 @@ class JobSchedMngServiceOraTest {
                 + "VALUES ('ai1', 'MCM', 'n', 'AGENT', 'jobAgent', 'run', '0 7 * * *', 'Y', 600, 'USER')");
         JobSchedMngRequest overwrite = queryReq("ai1");
         assertThatThrownBy(() -> service.save(overwrite)).hasMessageContaining("AI 예약");
+        assertThat((List<?>) service.list(new JobSchedMngRequest()).get("jobs")).as("AI 예약은 시스템 작업 목록에 없다").isEmpty();
         JobSchedMngRequest r = req("ai1", "MCM", "AGENT", "0 7 * * *");
         assertThatThrownBy(() -> service.runNow(r)).hasMessageContaining("AI 예약");
         r.setUseYn("N");

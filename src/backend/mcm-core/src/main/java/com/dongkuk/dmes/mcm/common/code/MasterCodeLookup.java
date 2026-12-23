@@ -1,6 +1,8 @@
 package com.dongkuk.dmes.mcm.common.code;
 
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 마루 코드(MDM) 값 확인 포트(2026-12-14) — 위젯 분류({@code WIDGET_CTG})·맞춤 레포트 분류({@code USRQ_CTG})처럼 마루 코드 값을 담는 칸을
@@ -17,4 +19,9 @@ public interface MasterCodeLookup {
 
     /** 마루 코드 {@code codeId} 의 지금 쓰는 항목 코드(BASE). 없는 코드·DEPRECATED 는 빈 집합. */
     Set<String> items(String codeId);
+
+    /** 지금 쓰는 항목의 코드 → 이름. 이름을 주지 않는 구현이면 코드가 곧 이름이다. */
+    default Map<String, String> names(String codeId) {
+        return items(codeId).stream().collect(Collectors.toMap(c -> c, c -> c));
+    }
 }

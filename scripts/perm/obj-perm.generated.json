@@ -1,8 +1,11 @@
 {
   "aiAgentJob": {
     "btn": [
+      "changeOwner",
       "delete",
+      "draft",
       "get",
+      "ownerSearch",
       "preview",
       "reports",
       "result",

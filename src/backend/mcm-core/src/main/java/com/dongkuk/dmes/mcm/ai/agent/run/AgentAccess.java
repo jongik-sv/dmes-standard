@@ -12,6 +12,8 @@ import com.dongkuk.dmes.mcm.widget.query.QueryParams;
 import com.dongkuk.dmes.mcm.widget.query.SqlGuard;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -47,25 +49,46 @@ public class AgentAccess {
 
     /** 이 사용자가 이 레포트를 예약 실행할 수 있는지. 못 하면 이유(사용자에게 보여도 되는 글), 되면 빈 값. */
     public Optional<String> denyRun(String userId, String queryId) {
+        return denyRun(userId, List.of(queryId));
+    }
+
+    /** AI 가 구성하는 보고서는 자료를 여러 개 쓴다 — 하나라도 쓸 수 없으면 그 이유. 자료를 아직 고르지 않았으면(빈 목록) 기능 권한만 본다. */
+    public Optional<String> denyRun(String userId, Collection<String> queryIds) {
         if (!activeUser(userId)) return Optional.of("사용 중인 사용자가 아닙니다");
         PermGraph g = graphs.loadForUsers(Set.of(userId));
         if (!has(resolver.actionsOf(g, userId), OBJECT_ID, ACTION_SAVE)) return Optional.of("AI 예약 권한이 없습니다");
         if (!has(resolver.actionsOf(g, userId), QUERY_OBJECT_ID, ACTION_RUN)) return Optional.of("맞춤 레포트 조회 권한이 없습니다");
         if (!has(resolver.aiActionsOf(g, userId), QUERY_OBJECT_ID, ACTION_RUN)) return Optional.of("맞춤 레포트 조회의 AI 권한이 없습니다");
-        Optional<UserQueryDef> def = defs.findById(queryId);
-        if (def.isEmpty() || !def.get().isInUse()) return Optional.of("맞춤 레포트가 사용 중이 아닙니다");
-        if (!assigns.existsByQueryIdAndUserId(queryId, userId)) return Optional.of("맞춤 레포트가 할당되어 있지 않습니다");
+        for (String queryId : queryIds) {
+            Optional<UserQueryDef> def = defs.findById(queryId);
+            if (def.isEmpty() || !def.get().isInUse()) return Optional.of("맞춤 레포트가 사용 중이 아닙니다");
+            if (!assigns.existsByQueryIdAndUserId(queryId, userId)) return Optional.of("맞춤 레포트가 할당되어 있지 않습니다");
+        }
         return Optional.empty();
+    }
+
+    /** IT 담당자 도움말을 볼 수 있는지 — 볼 수 있을 때만 그 글을 보고서 구성의 참고 자료로 쓴다. */
+    public boolean canReadItHelp(String userId) {
+        return activeUser(userId) && has(resolver.actionsOf(graphs.loadForUsers(Set.of(userId)), userId), "helpDoc", "readIt");
     }
 
     /** 이 사용자가 이 레포트로 만든 결과를 볼 수 있는지 — 결과를 열 때마다 본다. 전달받은 뒤 권한이 빠졌으면 볼 수 없다. */
     public boolean canRead(String userId, String queryId) {
-        if (!activeUser(userId)) return false;
-        PermGraph g = graphs.loadForUsers(Set.of(userId));
-        return has(resolver.actionsOf(g, userId), QUERY_OBJECT_ID, ACTION_RUN) && assigns.existsByQueryIdAndUserId(queryId, userId);
+        return canRead(userId, List.of(queryId));
     }
 
-    /** 모든 등록자의 예약을 관리하는 사용자인지(전체 예약 조회 권한). */
+    public boolean canRead(String userId, Collection<String> queryIds) {
+        if (!activeUser(userId)) return false;
+        PermGraph g = graphs.loadForUsers(Set.of(userId));
+        return has(resolver.actionsOf(g, userId), QUERY_OBJECT_ID, ACTION_RUN) && queryIds.stream().allMatch(q -> assigns.existsByQueryIdAndUserId(q, userId));
+    }
+
+    /** 화면에 보일 레포트 이름. */
+    public List<String> reportNames(Collection<String> queryIds) {
+        return queryIds.stream().map(q -> defs.findById(q).map(UserQueryDef::getQueryNm).orElse("(삭제된 맞춤 레포트)")).toList();
+    }
+
+    /** 모든 담당자의 예약을 관리하는 사용자인지(전체 예약 조회 권한). */
     public boolean isManager(String userId) {
         return activeUser(userId) && has(resolver.actionsOf(graphs.loadForUsers(Set.of(userId)), userId), OBJECT_ID, ACTION_SEARCH_ALL);
     }

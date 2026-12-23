@@ -35,7 +35,7 @@ import { TabPageContext } from "./tab-page-context";
 import { captureFileName, capturePng, downloadBlob, startClipboardWrite } from "./capture";
 import type { ScreenRecording } from "./record";
 import { RecordButton } from "./RecordButton";
-import { NotificationBell } from "./NotificationBell";
+import { NotificationBell, type PortalShellInbox } from "./NotificationBell";
 import { clearNotificationHistory } from "./notification-history";
 import { CarryStateProvider, createCarryRegistryMap, type CarryRegistry } from "./carry-state";
 import { MdmMetaProvider, mdmMetaTabProps } from "../mdm-meta/context";
@@ -230,6 +230,8 @@ export interface PortalShellProps {
    * 탭 전체 화면 중에는 숨긴다. 미지정이면 기존 동작·DOM 그대로다.
    */
   sidePanel?: PortalShellSidePanel;
+  /** 머리 종 단추의 목록에 함께 보일 서버 알림(예: AI 예약 결과). 미지정이면 이 브라우저에 떴던 알림만 보인다. */
+  inbox?: PortalShellInbox;
   /** 탭 줄 「이 화면 도움말」 단추. 활성 탭 화면에 도움말이 있을 때만 보인다. 미지정이면 기존 동작·DOM 그대로다. */
   tabHelp?: PortalShellTabHelp;
   /** 탭 우클릭 '새 창으로 분리'. 미지정이면 항목을 숨긴다. */
@@ -330,6 +332,7 @@ export function PortalShell({
   onUsageSegments,
   widgetDock,
   sidePanel,
+  inbox,
   tabHelp,
   popout,
   allowDuplicateTabs = false,
@@ -906,7 +909,7 @@ export function PortalShell({
                 </button>
               )}
               {/* 종 단추는 늘 맨 끝(사용자 이름 왼쪽)에 둔다. */}
-              <NotificationBell storageKey={storageKey} getScreenTitle={getScreenTitle} />
+              <NotificationBell storageKey={storageKey} getScreenTitle={getScreenTitle} inbox={inbox} />
             </>
           }
         />

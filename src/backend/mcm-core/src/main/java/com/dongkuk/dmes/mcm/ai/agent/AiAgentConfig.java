@@ -1,6 +1,11 @@
 package com.dongkuk.dmes.mcm.ai.agent;
 
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocAuthor;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocDesk;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocQueries;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocReports;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocSources;
 import com.dongkuk.dmes.mcm.ai.agent.report.AgentReport;
 import com.dongkuk.dmes.mcm.ai.agent.report.AgentReports;
 import com.dongkuk.dmes.mcm.ai.agent.report.DispatchSampleReport;
@@ -12,6 +17,8 @@ import com.dongkuk.dmes.mcm.ai.agent.run.AgentWorker;
 import com.dongkuk.dmes.mcm.ai.agent.service.AiAgentJobService;
 import com.dongkuk.dmes.mcm.ai.agent.store.AgentRunStore;
 import com.dongkuk.dmes.mcm.ai.agent.store.AiAgentJobStore;
+import com.dongkuk.dmes.mcm.ai.panel.AiPanelProperties;
+import com.dongkuk.dmes.mcm.help.load.HelpStore;
 import com.dongkuk.dmes.mcm.job.JobModule;
 import com.dongkuk.dmes.mcm.job.JobProperties;
 import com.dongkuk.dmes.mcm.job.agent.ScheduledJob;
@@ -20,9 +27,11 @@ import com.dongkuk.dmes.mcm.job.server.JobDispatchService;
 import com.dongkuk.dmes.mcm.repository.SecUserRepository;
 import com.dongkuk.dmes.mcm.security.perm.PermGraphLoader;
 import com.dongkuk.dmes.mcm.security.perm.PermResolver;
+import com.dongkuk.dmes.mcm.security.service.ScreenVisibility;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryAssignRepository;
 import com.dongkuk.dmes.mcm.userq.repository.UserQueryDefRepository;
 import com.dongkuk.dmes.mcm.userq.service.UserQueryService;
+import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
@@ -33,6 +42,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * AI 예약 빈(설계 2026-12-23-ai-scheduled-tasks). MCM 앱만 — 예약 판정({@code dmes.job.server.enabled})과 같은 조건이다.
@@ -73,15 +83,29 @@ public class AiAgentConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "dmes.ai-agent", name = "enabled", havingValue = "true")
-    public AgentWorker agentWorker(AgentRunStore store, AgentAccess access, AgentReports reports, UserQueryService queries, AiAgentProperties props) {
-        return new AgentWorker(store, new AgentRunner(store, access, reports, queries, new ReportWriter(AgentLlm.of(props))), props.getWorkerThreads());
+    public AgentWorker agentWorker(AgentRunStore store, AgentAccess access, AgentReports reports, UserQueryService queries, DocQueries docQueries,
+                                   AiAgentProperties props) {
+        ReportWriter writer = new ReportWriter(AgentLlm.of(props));
+        return new AgentWorker(store, new AgentRunner(store, access, reports, queries, writer, new DocReports(docQueries, writer)), props.getWorkerThreads());
+    }
+
+    @Bean
+    public DocQueries docQueries(UserQueryService reports, ObjectProvider<MasterCodeLookup> codes) {
+        return new DocQueries(new DocSources(reports, codes.getIfAvailable()));
+    }
+
+    @Bean
+    public DocDesk docDesk(AiPanelProperties panel, AiAgentProperties props, DocQueries queries, HelpStore help, AgentAccess access, AgentRunStore runs,
+                           ScreenVisibility screens, PlatformTransactionManager transactionManager) {
+        return new DocDesk(new DocAuthor(AgentLlm.author(panel, props), queries, help), access, runs, screens, transactionManager);
     }
 
     /** BPMN {@code aiAgentJob} 의 {@code camunda:class="aiAgentJobService"}. */
     @Bean
     public AiAgentJobService aiAgentJobService(ObjectProvider<DataSource> dataSource, JobProperties props, AgentRunStore runs, AgentAccess access,
-                                               AgentReports reports, JobDispatchService dispatch, SecurityIdentity identity, AiAgentProperties agentProps) {
-        return new AiAgentJobService(new AiAgentJobStore(dataSource.getObject(), props.getSchema()), runs, access, reports, dispatch, identity, agentProps.isEnabled());
+                                               AgentReports reports, JobDispatchService dispatch, SecurityIdentity identity, DocDesk docs,
+                                               AiAgentProperties agentProps) {
+        return new AiAgentJobService(new AiAgentJobStore(dataSource.getObject(), props.getSchema()), runs, access, reports, dispatch, identity, docs, agentProps.isEnabled());
     }
 
     /** 보관 기간이 지난 결과 삭제. */
