@@ -35,6 +35,8 @@ import { TabPageContext } from "./tab-page-context";
 import { captureFileName, capturePng, downloadBlob, startClipboardWrite } from "./capture";
 import type { ScreenRecording } from "./record";
 import { RecordButton } from "./RecordButton";
+import { NotificationBell } from "./NotificationBell";
+import { clearNotificationHistory } from "./notification-history";
 import { CarryStateProvider, createCarryRegistryMap, type CarryRegistry } from "./carry-state";
 import { MdmMetaProvider, mdmMetaTabProps } from "../mdm-meta/context";
 import { ErrorBoundary } from "../components/error-boundary";
@@ -539,6 +541,7 @@ export function PortalShell({
     clearPopoutHandoffs(); // 새 창이 아직 가져가지 않은 snapshot 이 localStorage 에 남지 않게
     // 저장된 탭을 비우고, 다시 로그인하면 처음 시작이다 — 기본 화면을 다시 연다.
     resetPortalSessionState(storageKey);
+    clearNotificationHistory(storageKey); // 지난 알림도 공용 단말에 남기지 않는다
     // 공유 사용자·RBAC 캐시를 비운다 — 다음 로그인 사용자에게 남지 않게(K3). signOut 은 전체 이동이지만 실패 대비로도 비운다.
     clearCurrentUserCache();
     if (typeof window !== "undefined") {
@@ -649,6 +652,8 @@ export function PortalShell({
   }, []);
   const activeTabTitle = activeTab?.title;
   const getRecordTitle = useCallback(() => activeTabTitle, [activeTabTitle]);
+  /** 종 단추의 지난 알림에 붙일 화면 이름 — 알림을 띄운 탭, 모르면 지금 탭. */
+  const getScreenTitle = (tabId?: string) => (tabId ? tabs.find((t) => t.id === tabId)?.title : activeTabTitle);
 
   /**
    * 탭 우클릭 '캡처'·머리 「캡처」 단추 — 그 탭 화면을 PNG 로 내려받고 클립보드에도 넣는다.
@@ -900,6 +905,8 @@ export function PortalShell({
                   <span>{sidePanel.label}</span>
                 </button>
               )}
+              {/* 종 단추는 늘 맨 끝(사용자 이름 왼쪽)에 둔다. */}
+              <NotificationBell storageKey={storageKey} getScreenTitle={getScreenTitle} />
             </>
           }
         />
