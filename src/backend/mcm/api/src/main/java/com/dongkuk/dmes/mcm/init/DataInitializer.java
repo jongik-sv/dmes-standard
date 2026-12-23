@@ -175,6 +175,10 @@ public class DataInitializer implements ApplicationRunner {
         //   + 메뉴 leaf 1. componentPath=dma/mdmSample. 화면 자체는 API 를 호출하지 않는 빈 화면.
         mdmMenus.seedMdmMenus();
 
+        // 2026-12-24 — 품질 사진 관리(qca/photoMng) 메뉴. 폴더 2(mqc 모듈 루트 + qca 그룹) + OBJECT 1 + 메뉴 leaf 1.
+        //   사진은 미디어 관리 서버(MMS)가 저장하고 포털이 직접 부른다(seedMqcMenus javadoc).
+        moduleMenus.seedMqcMenus();
+
         // 2026-10-02 — 공지사항 관리(lsh/noticeMgmt) 메뉴. 메뉴는 공통관리(mcm) 아래, 코드도 10-07 부터 mcm. 포털 홈 공지 목록(noticeBoard)은
         //   AUTH_ONLY 라 시드가 없다(seedNoticeMenus javadoc).
         moduleMenus.seedNoticeMenus();

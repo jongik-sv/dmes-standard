@@ -511,6 +511,14 @@
     ],
     "popup": []
   },
+  "photoMng": {
+    "btn": [
+      "delete",
+      "save",
+      "search"
+    ],
+    "popup": []
+  },
   "ruleCalc": {
     "btn": [
       "execute",
