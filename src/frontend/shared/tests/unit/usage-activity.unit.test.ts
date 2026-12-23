@@ -66,6 +66,12 @@ describe("isUsageBusinessRequest — 업무 호출 분류", () => {
     expect(isUsageBusinessRequest("/api/mcm/oasis/a/search", `${ORIGIN}/portal/x/`)).toBe(true);
   });
 
+  it("포털이 주기로 부르는 AI 예약 새 결과 확인은 세지 않고, 결과를 여는 것은 센다", () => {
+    expect(isUsageBusinessRequest("/api/mcm/oasis/aiAgentJob/resultList", ORIGIN)).toBe(false);
+    expect(isUsageBusinessRequest("/api/mcm/oasis/aiAgentJob/result", ORIGIN)).toBe(true);
+    expect(isUsageBusinessRequest("/api/mcm/oasis/aiAgentJob/save", ORIGIN)).toBe(true);
+  });
+
   it("해석할 수 없는 입력은 false", () => {
     expect(isUsageBusinessRequest("http://[bad", ORIGIN)).toBe(false);
     expect(isUsageBusinessRequest({} as unknown as string, ORIGIN)).toBe(false);
