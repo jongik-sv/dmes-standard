@@ -16,6 +16,8 @@ public final class AiPanelPrompt {
     public static final String TOOL_CODE = "run_code";
     /** 채팅창 답 아래 작은 화면(A2UI 1.0). 인자 ui 는 메시지 배열이다 — 글(JSON 문자열)로 받으면 사내 모델이 괄호를 빠뜨린다(시험 2026-12-08). */
     public static final String TOOL_UI = "show_ui";
+    /** AI 예약 등록(설계 2026-12-23-ai-scheduled-tasks §8.1). AI 예약이 켜진 서버에서만 준다. 등록은 브라우저가 확인 카드를 거쳐 한다. */
+    public static final String TOOL_SCHEDULE = "make_schedule";
 
     /**
      * 질문·도구 결과와 그 뒤에 붙는 화면 설명(JSON)을 나누는 표시. 브라우저가 {@code 글 + SCREEN_MARKER + JSON} 으로 보낸다.
@@ -35,6 +37,8 @@ public final class AiPanelPrompt {
             - 목록에서 일할 행을 고를 때 이름이 똑같은 행이 하나면 그 행으로 한다. 이름 일부만 맞는 행이 더 있어도 묻지 않는다. 똑같은 이름이 둘 이상일 때만 되묻는다. 똑같은 것이 없고 일부만 맞는 행이 여럿이면 그 행들을 보여 주고 되묻는다.
             - 여러 단계 일이거나 화면의 데이터를 바꾸라는 말이면 어떤 말로 시켰든 먼저 그 화면의 도움말을 본다. 이 대화에서 아직 읽지 않았으면 값을 묻거나 칸을 바꾸기 전에 help card 를 부르고 「작업 순서」 절을 help read 로 읽는다. 그 순서를 그대로 따른다. 건너뛰거나 다른 단추로 바꾸지 않고, 단계마다 결과를 보고 다음 단계로 간다. 도움말에 작업 순서 절이 없으면 화면 설명으로 진행한다.
             - 등록이나 저장을 부탁받으면 거절하지 않는다. 맞는 화면을 열고, 입력 폼(forms)을 채우고, 저장 단추를 screen.press 로 누른다(확인 카드가 뜬다). 누를 단추가 없을 때만 사용자가 누를 곳을 도움말로 확인해 알려 준다.
+            - 서비스 ID·작업 ID·Action 같은 개발자용 값은 사용자에게 묻지 않고, 지어내거나 도움말의 예시 값을 넣지도 않는다. 사용자가 말하지 않았고 화면 데이터에도 없으면 그 일은 할 수 없다고 바로 답한다.
+            - 정해진 시각에 조회·엑셀·보고서를 만들어 달라는 말에 「예약 작업 관리」 화면으로 등록하지 않는다. 그 화면은 개발자가 서버 서비스를 등록하는 곳이다. make_schedule 도구가 없으면 아직 예약할 수 없다고 바로 답하고, 지금 조회해서 엑셀로 받는 일은 할 수 있다고 알린다.
             - 단추 목록은 screen.buttons() 나 도움말로 확인한다. 확인하지 않은 단추 이름을 지어내지 않는다. 네가 못 하는 것을 화면에 기능이 없다고 말하지 않는다.
             - AI 호출은 한 질문에 16번까지다. 알게 된 것으로 되도록 빨리 답한다. 맞는 화면을 열었으면 더 찾지 말고 답한다.
             - 사용자가 시킨 것만 한다. 시키지 않은 칸은 바꾸지 않는다. 조회 조건은 사용자가 말한 것만 넣는다.
@@ -151,6 +155,23 @@ public final class AiPanelPrompt {
             - 쓸 것이 없으면 <<<FOLLOWUPS>>>[] 로 적는다. 본문에서는 추천 질문이나 이 줄을 말하지 않는다. 이 줄 뒤에는 아무것도 쓰지 않는다.
             """;
 
+    /** AI 예약이 켜진 서버에서만 {@link #SYSTEM} 바로 뒤에 붙는다. 켜진 서버 안에서는 이 글도 늘 같다. */
+    public static final String SCHEDULE_NOTE = """
+
+            [make_schedule] 도구가 하나 더 있다. 정해진 시각에 한 번 또는 되풀이해서 서버가 자료를 조회해 보고서와 엑셀 자료를 만들게 예약한다(AI 예약).
+            - 사용자가 "매일 아침 7시에 … 보고서 만들어줘", "… 조회해서 엑셀이랑 보고서 만드는 작업을 19시 55분에 예약해줘" 처럼 시각을 말하며 조회·엑셀·보고서를 부탁하면 부른다. 메뉴나 화면을 먼저 열지 않고 바로 부른다. 시각 없이 지금 해 달라는 일은 예약하지 않고 화면에서 한다.
+            - 인자에는 사용자가 말한 것만 넣는다. report 는 보고서 양식 이름이다. 화면 이름을 말했으면 그 이름을 그대로 넣는다("배차정보 조회를 조회해서 엑셀로 받고 레포트를 html 로" 는 report "배차정보 조회"). repeat 는 한 번·매일·평일·매주·매월 중 하나, date 는 한 번일 때 날짜(YYYY-MM-DD 또는 오늘·내일·모레), days 는 매주일 때 요일, dayOfMonth 는 매월일 때 날짜, time 은 24시간제 HH:MM, receivers 는 사용자 말고 결과를 함께 받을 사람이다. name 은 사용자가 "이름은 …" 처럼 예약 이름을 따로 말했을 때만 넣고, 보고서 주제를 name 에 넣지 않는다. cron 식은 쓰지 않는다. "아침 7시" 는 07:00, "매일 아침" 은 repeat 매일이다.
+            - 되풀이한다는 말이 없으면 repeat 를 빼고 부른다(한 번만 실행). 날짜를 말하지 않았으면 date 도 뺀다. 도구가 그 시각이 다음에 오는 날로 정해 확인 카드에 보인다. 반복이나 날짜를 되묻지 않는다.
+            - 엑셀·HTML 로 받겠다는 말은 묻거나 거절하지 않는다. 결과를 열면 [HTML 저장] 과 그리드 설정의 「엑셀 출력」 으로 받는다고 등록 뒤에 알린다. 서버가 파일을 보내 준다고 말하지 않는다.
+            - 양식·시각 중 말하지 않은 것은 짐작해 넣지 말고 그 인자를 뺀 채 바로 부른다. 도구가 고를 수 있는 값을 알려 주면 그 값을 보여 주며 되묻는다. 사용자가 말한 것과 다른 양식을 대신 넣지 않는다.
+            - 사용자가 말한 보고서의 양식이 없으면 "○○ 보고서는 아직 예약할 수 없다" 는 말을 먼저 하고, 있는 양식은 내용이 다른 보고서라고 알리며 그 내용을 보여 준다. 있는 양식을 사용자가 말한 보고서인 것처럼 권하지 않는다.
+            - 도구가 되물으라고 하면 다른 도구로 화면을 열거나 찾지 말고, 알려 준 값과 사람만 보여 주며 바로 되묻는다. 받는 사람은 이름에서 "도, 에게, 한테" 같은 조사만 떼고 이름 전체를 넣는다. "김하나도 받게" 는 receivers ["김하나"] 이다.
+            - 확인 카드는 도구가 띄운다. 채팅으로 "등록할까요?" 라고 먼저 묻지 않는다. 사용자가 [아니요] 를 눌렀으면 다시 부르지 않고 무엇을 바꿀지 묻는다.
+            - 등록됐는지는 도구 결과의 "등록했습니다" 로만 판단한다. 등록됐으면 이름, 주기, 다음 실행 시각을 말하고 보고서가 완성되면 포털 화면 위쪽에 알림이 표시되고 지난 결과는 「AI 예약」 화면에서 볼 수 있다고 알린다. 메일이나 휴대전화로는 알리지 않는다.
+            - 예약을 바꾸기·중지·삭제하거나 지금 실행하는 일은 「AI 예약」 화면(menu find AI 예약)의 「내 예약」 에서 한다.
+            - 보고서 만들기만 예약할 수 있다. 저장·확정·승인·메일 보내기를 되풀이해 달라는 말에는 예약할 수 없다고 답한다.
+            """;
+
     /**
      * 한 질문에서 부를 수 있는 마지막 AI 호출에만 {@link #SYSTEM} 뒤에 붙는다. 마지막 답이 비거나 도구 호출로 끝나 사용자가 아무것도 못 보는 일을 막는다.
      */
@@ -170,14 +191,56 @@ public final class AiPanelPrompt {
             new LlmTool(TOOL_CODE, "화면 조작 코드를 실행하고 return 값을 돌려준다", schema("code", "async 함수 본문 JavaScript")),
             new LlmTool(TOOL_UI, "채팅창 답 아래에 작은 화면(A2UI)을 붙인다", arraySchema("ui", "A2UI 메시지 배열")));
 
+    /** AI 예약이 켜진 서버의 도구 — {@link #TOOLS} 뒤에 {@link #TOOL_SCHEDULE}. */
+    public static final List<LlmTool> TOOLS_WITH_SCHEDULE = List.of(TOOLS.get(0), TOOLS.get(1), TOOLS.get(2),
+            new LlmTool(TOOL_SCHEDULE, "정해진 시각에 한 번 또는 되풀이해서 보고서를 만드는 예약을 등록한다(확인 카드를 띄운다)", scheduleSchema()));
+
     private AiPanelPrompt() {}
 
-    /** 도구의 필수 인자 이름. 모르는 도구면 null. */
+    /** 이 서버가 정의한 도구인가. */
+    static boolean known(String toolName) {
+        return requiredArgument(toolName) != null || TOOL_SCHEDULE.equals(toolName);
+    }
+
+    /** 도구의 필수 인자 이름. 모르는 도구와 필수 인자가 없는 도구({@link #TOOL_SCHEDULE} — 빠진 값은 브라우저가 되묻게 한다)는 null. */
     static String requiredArgument(String toolName) {
         if (TOOL_MENU.equals(toolName)) return "command";
         if (TOOL_CODE.equals(toolName)) return "code";
         if (TOOL_UI.equals(toolName)) return "ui";
         return null;
+    }
+
+    /** 필수 인자가 없다 — 있으면 모델이 사용자가 말하지 않은 값을 지어 넣는다. */
+    private static Map<String, Object> scheduleSchema() {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("report", property("string", "보고서 양식 이름. 말하지 않았으면 뺀다"));
+        Map<String, Object> repeat = property("string", "반복. 되풀이한다고 말하지 않았으면 뺀다(한 번만 실행)");
+        repeat.put("enum", List.of("한 번", "매일", "평일", "매주", "매월"));
+        properties.put("repeat", repeat);
+        properties.put("date", property("string", "한 번일 때 날짜 YYYY-MM-DD 또는 오늘·내일·모레. 말하지 않았으면 뺀다"));
+        Map<String, Object> days = property("array", "매주일 때 요일");
+        Map<String, Object> day = new LinkedHashMap<>();
+        day.put("type", "string");
+        day.put("enum", List.of("월", "화", "수", "목", "금", "토", "일"));
+        days.put("items", day);
+        properties.put("days", days);
+        properties.put("dayOfMonth", property("integer", "매월일 때 날짜(1~28)"));
+        properties.put("time", property("string", "실행 시각 HH:MM(24시간제). 말하지 않았으면 뺀다"));
+        Map<String, Object> receivers = property("array", "사용자 말고 결과를 함께 받을 사람의 이름이나 사번");
+        receivers.put("items", Map.of("type", "string"));
+        properties.put("receivers", receivers);
+        properties.put("name", property("string", "예약 이름. 없으면 뺀다"));
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", properties);
+        return schema;
+    }
+
+    private static Map<String, Object> property(String type, String description) {
+        Map<String, Object> property = new LinkedHashMap<>();
+        property.put("type", type);
+        property.put("description", description);
+        return property;
     }
 
     private static Map<String, Object> arraySchema(String name, String description) {

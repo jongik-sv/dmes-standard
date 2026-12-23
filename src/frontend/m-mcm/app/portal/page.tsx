@@ -21,6 +21,7 @@ import "@dk-oasis/shared/modal.css";
 import { resolvePortalPage } from "./registered-modules";
 import { useDockRegistry } from "./use-dock-registry";
 import { usePortalUsageReporter } from "./use-portal-usage-reporter";
+import { AiResultNotifier } from "@/lib/ai-agent/AiResultNotifier";
 import { useAiPanel } from "@/lib/ai-panel/use-ai-panel";
 import { useTabHelp } from "@/lib/help/use-tab-help";
 import { buildPopoutUrl } from "../popup/popup-target";
@@ -318,6 +319,7 @@ function PortalShellWithMessage({
       allowDuplicateTabs
     />
     {helpModal}
+    <AiResultNotifier />
     </>
   );
 }

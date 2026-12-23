@@ -19,6 +19,8 @@ export interface TurnDeps {
   step: (messages: AiMessage[], stepNo: number) => Promise<AiStepReply>;
   runCode: (code: string) => Promise<ToolOutcome>;
   runMenu: (command: string) => Promise<ToolOutcome>;
+  /** AI 예약 등록. AI 예약이 켜진 서버만 이 도구를 준다. */
+  makeSchedule?: (input: Record<string, unknown>) => Promise<ToolOutcome>;
   /** 지금 대상 화면의 설명(JSON). 없으면 null. */
   describe: () => string | null;
   history: readonly TurnRecord[];
@@ -26,7 +28,7 @@ export interface TurnDeps {
   images?: readonly string[];
   signal: AbortSignal;
   /** 진행 한 줄. */
-  onPhase?: (phase: "ai" | "menu" | "code") => void;
+  onPhase?: (phase: "ai" | "menu" | "code" | "schedule") => void;
 }
 
 /** ui = AI 가 show_ui 로 만든 작은 화면 — 답 아래에 붙는다. */
@@ -34,6 +36,8 @@ export type TurnOutcome = { kind: "answer" | "error" | "aborted"; text: string; 
 
 /** 작은 화면 도구. 부르면 이번 질문이 끝난다. */
 export const TOOL_UI = "show_ui";
+/** AI 예약 등록 도구(서버 AiPanelPrompt.TOOL_SCHEDULE). */
+export const TOOL_SCHEDULE = "make_schedule";
 /** 작은 화면만 오고 글이 없을 때의 답 — 단추가 있으면 고르기, 없으면(표 등) 보기. */
 const uiAnswer = (s: A2uiSurface) => {
   const kinds = new Set(Object.values(s.components).map((c) => c.component));
@@ -252,6 +256,15 @@ function showUi(call: AiToolCall): { surface?: A2uiSurface; out: ToolOutcome } {
 }
 
 async function runTool(call: AiToolCall, deps: TurnDeps): Promise<ToolOutcome> {
+  if (call.name === TOOL_SCHEDULE && deps.makeSchedule) {
+    if (call.invalid) return { content: "인자를 읽을 수 없습니다. 도구 정의대로 다시 부르세요.", error: true };
+    deps.onPhase?.("schedule");
+    try {
+      return await deps.makeSchedule(call.input);
+    } catch (e) {
+      return { content: e instanceof Error ? e.message : "실행하지 못했습니다.", error: true };
+    }
+  }
   if (call.name !== "menu_cli" && call.name !== "run_code") return { content: "없는 도구입니다. menu_cli, run_code, show_ui 만 있습니다.", error: true };
   if (call.invalid) return { content: "인자를 읽을 수 없습니다. 도구 정의대로 다시 부르세요.", error: true };
   const value = call.input[call.name === "menu_cli" ? "command" : "code"];

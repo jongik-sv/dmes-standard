@@ -99,7 +99,7 @@ public final class ModuleMenuSeeder extends SeedSupport {
 
     /**
      * 맞춤 레포트 메뉴 시드 (2026-10-10, 스펙 2026-10-10-user-query-program-design §3) —
-     * 폴더 1 + OBJECT 2 + 메뉴 leaf 2.
+     * 폴더 1 + OBJECT 3 + 메뉴 leaf 3.
      * <ul>
      *   <li>폴더 cmq(맞춤 레포트) — 공통관리 루트 {@code mcm} 아래 일곱 번째 그룹. MENU_SEQ '00000700' 은
      *       lsh(공지관리 '00000600') 다음이다.</li>
@@ -108,6 +108,8 @@ public final class ModuleMenuSeeder extends SeedSupport {
      *   <li>userQueryMng(맞춤 레포트 관리) — cmq 폴더 둘째 leaf. componentPath 가 {@code PARENT_MENU_ID/OBJECT_ID} 로 조립되므로
      *       FE 경로는 {@code cmq/userQueryMng} 다. action(search·get·save·delete·previewQuery·validate·searchAssign·saveAssign·
      *       searchUserList·searchDepts)은 {@link ObjPermCatalog} 에 있다.</li>
+     *   <li>aiAgentJob(AI 예약) — cmq 폴더 셋째 leaf(2026-12-23). 역할 권한은 넣지 않는다 — 처음에는 SYSADMIN 만 쓰고, 운영자가 권한 관리에서
+     *       역할마다 준다. 이미 채운 DB 에는 V62 가 같은 행을 넣는다.</li>
      * </ul>
      *
      * <p><b>경과</b> — 처음(10-10 오전)에는 폴더 이름이 「공용 조회」, 화면 이름이 「공용 쿼리 조회」·「쿼리 정의 관리」였고 관리 화면은
@@ -126,7 +128,11 @@ public final class ModuleMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(mngId, "맞춤 레포트 관리", "mcm");
         insertMcmSecMenuIfAbsent(mngId, "002", "맞춤 레포트 관리", "cmq", mngId);
         renameUserQueryMenus();
-        log.info("[DataInitializer] 맞춤 레포트 메뉴 시드 — 폴더 1(cmq) + OBJECT 2(userQuery·userQueryMng) + 메뉴 leaf 2(cmq)");
+
+        final String agentId = "aiAgentJob";
+        insertMcmSecObjIfAbsent(agentId, "AI 예약", "mcm");
+        insertMcmSecMenuIfAbsent(agentId, "003", "AI 예약", "cmq", agentId);
+        log.info("[DataInitializer] 맞춤 레포트 메뉴 시드 — 폴더 1(cmq) + OBJECT 3(userQuery·userQueryMng·aiAgentJob) + 메뉴 leaf 3(cmq)");
     }
 
     /**

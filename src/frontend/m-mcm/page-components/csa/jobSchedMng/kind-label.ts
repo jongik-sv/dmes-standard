@@ -6,6 +6,7 @@ export const KIND_LABEL: Record<JobKind, string> = {
   BPMN: "서비스 실행",
   QUERY: "쿼리 실행",
   COLLECT: "수집",
+  AGENT: "AI 예약",
 };
 
 export const kindLabel = (kind: string): string => KIND_LABEL[kind as JobKind] ?? kind;

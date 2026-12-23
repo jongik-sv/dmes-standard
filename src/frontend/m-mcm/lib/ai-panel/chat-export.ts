@@ -1,6 +1,8 @@
 /** AI 대화를 파일 하나(HTML)로 만든다. 모든 글은 이스케이프하고, 바깥 주소를 부르지 않는다. */
 import { parseChatText, type ChatInline, type ChatPanelItem } from "@dk-oasis/shared/chat-panel";
 
+import { downloadHtml } from "@/lib/utils/download-html";
+
 /** 질문마다 남기는 시각과 화면 이름. */
 export interface ChatItemMeta {
   at: Date;
@@ -87,14 +89,5 @@ export const chatFileName = (now: Date) => `AI대화_${day(now).replace(/-/g, ""
 
 export function downloadChat(items: readonly ChatPanelItem[], meta: ReadonlyMap<string, ChatItemMeta>, truncated: boolean): void {
   const now = new Date();
-  const url = URL.createObjectURL(new Blob([chatHtml(items, meta, now, truncated)], { type: "text/html;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = chatFileName(now);
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // 내려받기가 시작된 뒤에 푼다.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadHtml(chatFileName(now), chatHtml(items, meta, now, truncated));
 }

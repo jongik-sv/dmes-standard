@@ -22,9 +22,11 @@ public class JobRunController {
     static final String SYSTEM_AUTHORITY = "ROLE_SYSTEM";
 
     private final JobRunAcceptor acceptor;
+    private final JobServiceLookup services;
 
-    public JobRunController(JobRunAcceptor acceptor) {
+    public JobRunController(JobRunAcceptor acceptor, JobServiceLookup services) {
         this.acceptor = acceptor;
+        this.services = services;
     }
 
     @PostMapping("/run")
@@ -32,6 +34,15 @@ public class JobRunController {
     public ResponseEntity<Map<String, Object>> run(@RequestBody JobRunRequest body, Authentication auth) {
         if (!isMcmSystem(auth)) return ResponseEntity.status(403).body(Map.of("code", "JOB_FORBIDDEN"));
         AcceptResult r = acceptor.accept(body);
+        return ResponseEntity.status(r.status()).body(r.body());
+    }
+
+    /** 이 모듈에 있는 서비스인지. 실행하지 않는다. */
+    @PostMapping("/service")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> service(@RequestBody JobServiceLookup.Query body, Authentication auth) {
+        if (!isMcmSystem(auth)) return ResponseEntity.status(403).body(Map.of("code", "JOB_FORBIDDEN"));
+        AcceptResult r = services.find(body);
         return ResponseEntity.status(r.status()).body(r.body());
     }
 

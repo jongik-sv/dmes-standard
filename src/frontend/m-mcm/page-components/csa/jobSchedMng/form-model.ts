@@ -6,7 +6,7 @@
 import type { JobVarRow, VariableType } from "@dk-oasis/shared/variable-table";
 
 import { kindLabel } from "./kind-label";
-import type { HandlerRow, JobDef, JobGridRow, JobKind, JobListRow, JobRunGridRow, JobRunRow, JobSaveRequest } from "./types";
+import { JOB_KINDS, type HandlerRow, type JobDef, type JobGridRow, type JobKind, type JobListRow, type JobRunGridRow, type JobRunRow, type JobSaveRequest } from "./types";
 
 export const JOB_ID_PATTERN = /^[A-Za-z0-9_.-]{1,60}$/;
 const VAR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,29}$/;
@@ -33,7 +33,7 @@ export const BUILTIN_SERVICE_IDS: readonly string[] = ["jobDispatch", "jobCode",
 const VARIABLE_TYPES: readonly VariableType[] = ["STRING", "NUMBER", "DATE", "JSON"];
 
 /** 유형별 시간 초과 기본값(초) — 설계 §5.1. */
-export const DEFAULT_TIMEOUT_SEC: Record<JobKind, number> = { CODE: 1800, BPMN: 600, QUERY: 600, COLLECT: 120 };
+export const DEFAULT_TIMEOUT_SEC: Record<JobKind, number> = { CODE: 1800, BPMN: 600, QUERY: 600, COLLECT: 120, AGENT: 600 };
 
 /** unsupported = 저장된 정의의 원천을 이 화면이 모른다(예: 2026-10-09 제거한 exchange) — 고칠 때까지 저장할 수 없다. */
 export type CollectSourceKind = "sql" | "http" | "unsupported";
@@ -195,7 +195,7 @@ export function serializeVars(vars: readonly JobVarRow[]): string {
 
 /** 서버 정의(get·save 응답)를 폼으로. 유형에 맞는 configJson 만 읽는다. */
 export function toForm(def: JobDef, codeMissing = false): JobForm {
-  const kind = (["CODE", "BPMN", "QUERY", "COLLECT"].includes(def.jobKind) ? def.jobKind : "BPMN") as JobKind;
+  const kind = JOB_KINDS.find((k) => k === def.jobKind) ?? "BPMN";
   const base = emptyForm(kind, def.moduleCd || "MCM");
   const opts = parseObject(def.optsJson);
   const { retry, ...extraOpts } = opts;

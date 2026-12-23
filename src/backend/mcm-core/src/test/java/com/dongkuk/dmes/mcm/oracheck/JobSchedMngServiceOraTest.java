@@ -10,6 +10,7 @@ import com.dongkuk.dmes.mcm.job.server.JobCallSink;
 import com.dongkuk.dmes.mcm.job.server.JobDefStore;
 import com.dongkuk.dmes.mcm.job.server.JobDispatchService;
 import com.dongkuk.dmes.mcm.job.server.JobSchedMngService;
+import com.dongkuk.dmes.mcm.job.server.JobServiceProbe;
 import com.dongkuk.dmes.mcm.job.server.dto.JobSchedMngRequest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -38,6 +39,8 @@ class JobSchedMngServiceOraTest {
     private JobSchedMngService service;
     private final List<JobRunRequest> submitted = new ArrayList<>();
     private final JobCallSink sink = submitted::add;
+    private final List<String> probed = new ArrayList<>();
+    private JobServiceProbe.Found found;
 
     @BeforeEach
     void setUp() {
@@ -45,8 +48,10 @@ class JobSchedMngServiceOraTest {
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_JOB_HANDLER (HANDLER_ID, MODULE_CD, HANDLER_NM, SEEN_AT) VALUES ('mdm.sync', 'MDM', '동기화', " + NOW + ")");
         jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_JOB_HANDLER (HANDLER_ID, MODULE_CD, HANDLER_NM, SEEN_AT) VALUES ('mdm.old', 'MDM', '옛 처리기', " + NOW + " - INTERVAL '10' DAY)");
         JobDefStore store = new JobDefStore(dataSource, "MCMAPUSER");
-        service = new JobSchedMngService(store, new JobDispatchService(dataSource, "MCMAPUSER"), sink, new JobCollectSql(dataSource), Duration.ofMillis(300), null);
+        service = new JobSchedMngService(store, new JobDispatchService(dataSource, "MCMAPUSER"), sink, (module, id) -> { probed.add(module + ":" + id); return found; }, new JobCollectSql(dataSource), Duration.ofMillis(300), null);
         submitted.clear();
+        probed.clear();
+        found = new JobServiceProbe.Found(JobServiceProbe.State.FOUND, List.of("run", "search"));
     }
 
     @AfterEach
@@ -529,5 +534,63 @@ class JobSchedMngServiceOraTest {
         assertThat(hs).extracting(h -> h.get("handlerId")).containsExactly("mdm.old", "mdm.sync");
         assertThat(hs.get(0).get("missing")).isEqualTo(true);
         assertThat(hs.get(1).get("missing")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("AI 예약은 이 화면에서 사용 중지만 된다 — 새로 만들기·유형을 바꿔 덮어쓰기·다시 켜기·삭제·지금 실행은 거절")
+    void agentJobIsReadOnlyHere() {
+        assertThatThrownBy(() -> service.save(req("ai1", "MCM", "AGENT", "0 7 * * *"))).hasMessageContaining("AI 예약");
+        jdbc.update("INSERT INTO MCMAPUSER.TB_MCM_JOB_DEF (JOB_ID, MODULE_CD, JOB_NM, JOB_KIND, SERVICE_ID, ACTION, CRON_EXPR, USE_YN, TIMEOUT_SEC, OWNER_TP) "
+                + "VALUES ('ai1', 'MCM', 'n', 'AGENT', 'jobAgent', 'run', '0 7 * * *', 'Y', 600, 'USER')");
+        JobSchedMngRequest overwrite = queryReq("ai1");
+        assertThatThrownBy(() -> service.save(overwrite)).hasMessageContaining("AI 예약");
+        JobSchedMngRequest r = req("ai1", "MCM", "AGENT", "0 7 * * *");
+        assertThatThrownBy(() -> service.runNow(r)).hasMessageContaining("AI 예약");
+        r.setUseYn("N");
+        service.setUse(r);
+        assertThatThrownBy(() -> service.delete(r)).hasMessageContaining("AI 예약");
+        r.setUseYn("Y");
+        assertThatThrownBy(() -> service.setUse(r)).hasMessageContaining("AI 예약");
+        assertThat(jdbc.queryForObject("SELECT JOB_KIND || USE_YN FROM MCMAPUSER.TB_MCM_JOB_DEF WHERE JOB_ID = 'ai1'", String.class)).isEqualTo("AGENTN");
+        assertThat(submitted).isEmpty();
+    }
+
+    private static JobSchedMngRequest bpmn(String jobId, String serviceId, String action) {
+        JobSchedMngRequest r = req(jobId, "MLS", "BPMN", "57 19 * * *");
+        r.setServiceId(serviceId);
+        r.setSvcAction(action);
+        return r;
+    }
+
+    @Test
+    @DisplayName("서비스 확인 — 모듈에 없는 서비스·없는 Action 은 저장하지 않고, 모듈이 답하지 않으면 없는 서비스와 다르게 알린다")
+    void bpmnServiceMustExist() {
+        found = new JobServiceProbe.Found(JobServiceProbe.State.NOT_FOUND, List.of());
+        assertThatThrownBy(() -> service.save(bpmn("mls.dispatchReport", "subMatDispatchInq", "rebuild"))).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("MLS 모듈에 없는 서비스입니다: subMatDispatchInq");
+        found = new JobServiceProbe.Found(JobServiceProbe.State.UNKNOWN, List.of());
+        assertThatThrownBy(() -> service.save(bpmn("mls.dispatchReport", "subMatDispatchInq", "rebuild"))).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("응답하지 않아");
+        found = new JobServiceProbe.Found(JobServiceProbe.State.FOUND, List.of("run", "search"));
+        assertThatThrownBy(() -> service.save(bpmn("mls.dispatchReport", "mlsClose", "rebuild"))).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("rebuild").hasMessageContaining("run, search");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM MCMAPUSER.TB_MCM_JOB_DEF", Integer.class)).isZero();
+        found = new JobServiceProbe.Found(JobServiceProbe.State.FOUND, List.of());   // 동작 이름을 알 수 없는 서비스
+        service.save(bpmn("mls.close", "mlsClose", "rebuild"));
+        assertThat(probed).containsOnly("MLS:subMatDispatchInq", "MLS:mlsClose");
+    }
+
+    @Test
+    @DisplayName("서비스 확인 — 대상이 그대로면 묻지 않는다(모듈이 꺼져 있어도 일정을 고친다). Action 을 바꾸면 다시 묻는다")
+    void bpmnServiceCheckedOnlyWhenChanged() {
+        service.save(bpmn("mls.close", "mlsClose", "run"));
+        probed.clear();
+        found = new JobServiceProbe.Found(JobServiceProbe.State.UNKNOWN, List.of());
+        JobSchedMngRequest later = bpmn("mls.close", "mlsClose", "run");
+        later.setCronExpr("0 21 * * *");
+        service.save(later);
+        assertThat(probed).isEmpty();
+        assertThat(row("mls.close").get("CRON_EXPR")).isEqualTo("0 21 * * *");
+        assertThatThrownBy(() -> service.save(bpmn("mls.close", "mlsClose", "search"))).isInstanceOf(BusinessException.class).hasMessageContaining("응답하지 않아");
     }
 }

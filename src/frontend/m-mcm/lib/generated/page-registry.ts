@@ -15,6 +15,7 @@
  */
 export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> = {
   "anl/logViewer": () => import("@/page-components/anl/logViewer/page"),
+  "cmq/aiAgentJob": () => import("@/page-components/cmq/aiAgentJob/page"),
   "cmq/userQuery": () => import("@/page-components/cmq/userQuery/page"),
   "cmq/userQueryMng": () => import("@/page-components/cmq/userQueryMng/page"),
   "csa/commMenuMng": () => import("@/page-components/csa/commMenuMng/page"),

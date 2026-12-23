@@ -5,7 +5,7 @@ import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screenMessages, screenOpsStore, type ScreenAction, type ScreenGridHandle } from "@dk-oasis/shared/screen-ops";
 
-const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), loadDoc: vi.fn(), prepare: vi.fn(), setThinking: vi.fn() }));
+const h = vi.hoisted(() => ({ step: vi.fn(), opened: [] as string[], onOpen: (_p: string) => {}, sandbox: vi.fn(), access: { ready: true, read: true, readIt: false, userId: "u" }, index: vi.fn(), find: vi.fn(), card: vi.fn(), section: vi.fn(), loadDoc: vi.fn(), prepare: vi.fn(), setThinking: vi.fn(), jobs: { listReports: vi.fn(), previewJob: vi.fn(), saveJob: vi.fn() } }));
 vi.mock("./api", () => ({ requestStep: h.step }));
 vi.mock("@/lib/portal-menu-store", () => ({
   usePortalMenuItems: () => [],
@@ -28,6 +28,7 @@ vi.mock("@/lib/help/help-doc", () => ({
   fetchHelpSection: h.section,
   loadHelpDoc: h.loadDoc,
 }));
+vi.mock("@/page-components/cmq/aiAgentJob/api", () => h.jobs);
 vi.mock("./image-input", () => ({ IMAGES_MAX: 3, prepareImages: h.prepare }));
 vi.mock("@/lib/help/HelpRefModal", () => ({
   HelpRefModal: (p: { refId: string; audience: string; onClose: () => void }) => createElement("button", { "data-testid": "ref-modal", onClick: p.onClose }, `${p.audience} ${p.refId}`),
@@ -250,6 +251,27 @@ describe("AiPanelHost", () => {
       expect(statuses().some((s) => s.includes("자동 처리: 가 화면 › [저장]"))).toBe(true);
       await click("chat-auto-run");
       expect(setAuto).toHaveBeenCalledWith(false);
+    });
+
+    it("schedule_confirm: 예약 등록은 자동이 켜져 있어도 카드를 띄우고 [계속] 뒤에만 저장한다", async () => {
+      extra = { autoRun: { value: true, onChange: vi.fn() } };
+      h.jobs.listReports.mockResolvedValue([{ rptId: "r1", rptNm: "생산일보 보고서", denyReason: "", ownerOnly: false, users: [] }]);
+      h.jobs.previewJob.mockResolvedValue({ scheduleDesc: "매일 07:00", nextRuns: ["2026-12-24T07:00:00"], enabled: true });
+      h.jobs.saveJob.mockResolvedValue(undefined);
+      await render();
+      for (const press of [0, -1]) {
+        h.step.mockResolvedValueOnce(tool("make_schedule", { report: "생산일보", repeat: "매일", time: "07:00" })).mockResolvedValueOnce(text("끝"));
+        await ask("매일 7시에 생산일보 보고서 만들어줘");
+        await until(() => el.querySelector('[data-testid="chat-confirm"]'));
+        expect(el.querySelector('[data-testid="chat-confirm"]')?.textContent).toContain("주기: 매일 07:00");
+        expect(h.jobs.saveJob).not.toHaveBeenCalled();
+        const buttons = [...el.querySelectorAll('[data-testid="chat-confirm"] button')] as HTMLElement[];
+        await act(async () => buttons.at(press)?.click());
+        await idle();
+      }
+      expect(h.jobs.saveJob).toHaveBeenCalledTimes(1);
+      expect(h.jobs.saveJob).toHaveBeenCalledWith(expect.objectContaining({ rptId: "r1", time: "07:00" }), "매일 7시에 생산일보 보고서 만들어줘");
+      expect(lastTool().content).toContain("등록했습니다");
     });
   });
 

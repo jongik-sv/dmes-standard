@@ -153,4 +153,14 @@ class AiPanelConfigTest {
         assertThat(AiPanelPrompt.SYSTEM).contains("screen.dropRows(gridId, [행 키], 노드 id, treeId)", "dropTo", "저장 안 됨",
                 "rowCount 는 실제로 옮긴 행 수다");
     }
+
+    @Test
+    @DisplayName("지시문은 서비스 ID·Action 을 묻지 않게 하고, 예약 도구는 반복을 말하지 않으면 한 번으로 등록하게 한다(2026-12-23)")
+    void schedulePrompt() throws Exception {
+        assertThat(AiPanelPrompt.SYSTEM).contains("서비스 ID·작업 ID·Action 같은 개발자용 값은 사용자에게 묻지 않고", "「예약 작업 관리」 화면으로 등록하지 않는다", "아직 예약할 수 없다고 바로 답하고");
+        assertThat(AiPanelPrompt.SCHEDULE_NOTE).contains("메뉴나 화면을 먼저 열지 않고 바로 부른다", "repeat 를 빼고 부른다(한 번만 실행)", "반복이나 날짜를 되묻지 않는다", "[HTML 저장]");
+        assertThat(AiPanelPrompt.TOOLS_WITH_SCHEDULE).extracting(t -> t.name()).containsExactly("menu_cli", "run_code", "show_ui", AiPanelPrompt.TOOL_SCHEDULE);
+        assertThat(new ObjectMapper().writeValueAsString(AiPanelPrompt.TOOLS_WITH_SCHEDULE.get(3).inputSchema()))
+                .contains("[\"한 번\",\"매일\",\"평일\",\"매주\",\"매월\"]", "\"date\"").doesNotContain("\"required\"");
+    }
 }
