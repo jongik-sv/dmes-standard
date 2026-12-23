@@ -1,11 +1,11 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fb173b600e1e0635e5912701dae68d86f407efcd1ae9abf5b547ce578aad7e42 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f4ecd648b72c29106225824aaeb6f5ea04829f547afe6872bfe2ffecd6e9a1df -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
 
 - [AI 예약 — IT 담당자 안내](screen/mcm/aiAgentJob/it.md)
   AI 예약의 실행 흐름, 권한 판정, 설정, 장애 대응과 소스 위치를 설명합니다
-  찾는 말: ONCE, 한 번만 실행, dispatchSample, AI_AGENT_ENABLED, aiAgentJob, AgentWorker, DONE_NOAI, BLOCKED, STOP_YN, make_schedule
+  찾는 말: AI_DOC, DocAuthor, DocPlan, DocSources, DocPivot, DocPeriod, PLAN_JSON, 보고서 구성, 프롬프트, ONCE, 한 번만 실행, dispatchSample, AI_AGENT_ENABLED, aiAgentJob, AgentWorker, DONE_NOAI, BLOCKED, STOP_YN, make_schedule, 담당자 변경, changeOwner, 양식 고정, keepYn, CRON, 반복 예약으로 등록
 - [AI 예약 — 소스·서비스·권한](screen/mcm/aiAgentJob/it.gen.md)
 - [메뉴 관리 처리 흐름·저장 규칙](screen/mcm/commMenuMng/it.md)
   메뉴·메뉴 폴더 저장 규칙, 메뉴 ID 자동 부여, 장애 대응을 설명합니다

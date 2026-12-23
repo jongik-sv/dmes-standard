@@ -3,16 +3,22 @@ package com.dongkuk.dmes.mcm.ai.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocDesk;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocPlan;
 import com.dongkuk.dmes.mcm.ai.agent.dto.AiAgentJobRequest;
 import com.dongkuk.dmes.mcm.ai.agent.report.AgentReports;
 import com.dongkuk.dmes.mcm.ai.agent.report.JobRunDailyReport;
 import com.dongkuk.dmes.mcm.ai.agent.run.AgentAccess;
 import com.dongkuk.dmes.mcm.ai.agent.service.AiAgentJobService;
 import com.dongkuk.dmes.mcm.ai.agent.store.AgentRunStore;
+import com.dongkuk.dmes.mcm.common.exception.BusinessException;
+import com.dongkuk.dmes.mcm.common.exception.ErrorCode;
 import com.dongkuk.dmes.mcm.ai.agent.store.AiAgentJobStore;
 import com.dongkuk.dmes.mcm.common.security.SecurityIdentity;
 import com.dongkuk.dmes.mcm.job.server.JobDispatchService;
@@ -34,7 +40,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** AI 예약 화면 서비스 — 등록자 고정, 받는 사용자 제한, 결과 열람 권한, 관리자가 할 수 있는 일의 범위. 운영처럼 서비스 호출마다 트랜잭션 하나로 부른다. */
+/** AI 예약 화면 서비스 — 담당자 고정, 받는 사용자 제한, 결과 열람 권한, 관리자가 할 수 있는 일의 범위. 운영처럼 서비스 호출마다 트랜잭션 하나로 부른다. */
 @SpringJUnitConfig(UserQueryOraConfig.class)
 class AiAgentJobServiceOraTest {
 
@@ -50,6 +56,8 @@ class AiAgentJobServiceOraTest {
     private AiAgentJobService service;
     private String me = "userA";
     private String deny;
+    /** 실행 권한이 없는 사용자. */
+    private String noRight = "userC";
     private boolean personal;
     private final Set<String> readers = new HashSet<>(Set.of("userA", "userB"));
 
@@ -62,15 +70,27 @@ class AiAgentJobServiceOraTest {
         jdbc.update("INSERT INTO " + S + "TB_MCM_USRQ_DEF (QUERY_ID, QUERY_NM, SQL_TEXT, MAX_ROW_CNT, USE_YN) VALUES (?, '이력', 'SELECT 1 AS A FROM DUAL', 10, 'Y')", QUERY);
         for (String u : List.of("userA", "userB")) jdbc.update("INSERT INTO " + S + "TB_MCM_USRQ_ASSIGN (QUERY_ID, USER_ID) VALUES (?, ?)", QUERY, u);
         access = mock(AgentAccess.class);
-        when(access.denyRun(anyString(), anyString())).thenAnswer(i -> Optional.ofNullable(deny));
+        when(access.denyRun(anyString(), anyString())).thenAnswer(i -> Optional.ofNullable(i.getArgument(0).equals(noRight) ? "맞춤 레포트가 할당되어 있지 않습니다" : deny));
         when(access.canRead(anyString(), anyString())).thenAnswer(i -> readers.contains(i.<String>getArgument(0)));
         when(access.isManager(anyString())).thenAnswer(i -> "boss".equals(i.getArgument(0)));
         when(access.usesVariables(anyString(), any())).thenAnswer(i -> personal);
         SecurityIdentity identity = mock(SecurityIdentity.class);
         when(identity.requireUserId()).thenAnswer(i -> me);
         runs = new AgentRunStore(dataSource, "MCMAPUSER");
+        when(access.denyRun(anyString(), anyCollection())).thenAnswer(i -> Optional.ofNullable(i.getArgument(0).equals(noRight) || !i.getArgument(1).equals(Set.of(QUERY)) ? "맞춤 레포트가 할당되어 있지 않습니다" : deny));
+        when(access.canRead(anyString(), eq(Set.of(QUERY)))).thenAnswer(i -> readers.contains(i.<String>getArgument(0)));
+        DocDesk docs = mock(DocDesk.class);
+        when(docs.deny(anyString())).thenAnswer(i -> Optional.ofNullable(deny));
+        when(docs.verified(anyString(), any())).thenAnswer(i -> {
+            access.denyRun(i.getArgument(0), Set.of(QUERY)).ifPresent(reason -> {
+                throw new BusinessException(ErrorCode.ACCESS_DENIED, reason);
+            });
+            return DocPlan.parse(i.getArgument(1));
+        });
+        when(docs.view(any(DocPlan.class))).thenReturn(Map.of("outline", List.of("요약: 설명"), "tables", List.of("사용자"), "fixedDates", List.of()));
+        when(docs.view(anyString())).thenReturn(Map.of("outline", List.of("요약: 설명"), "tables", List.of("사용자"), "fixedDates", List.of()));
         service = new AiAgentJobService(new AiAgentJobStore(dataSource, "MCMAPUSER"), runs, access, new AgentReports(List.of(new JobRunDailyReport())),
-                new JobDispatchService(dataSource, "MCMAPUSER", runs), identity, true);
+                new JobDispatchService(dataSource, "MCMAPUSER", runs), identity, docs, true);
     }
 
     @AfterEach
@@ -111,7 +131,7 @@ class AiAgentJobServiceOraTest {
     }
 
     @Test
-    @DisplayName("등록하면 등록자는 인증된 사용자이고, 놓친 회차 실행이 켜진 AGENT 작업이 생긴다. 고치면 VER 로 겹침을 막는다")
+    @DisplayName("등록하면 담당자는 인증된 사용자이고, 놓친 회차 실행이 켜진 AGENT 작업이 생긴다. 고치면 VER 로 겹침을 막는다")
     void saveAndUpdate() {
         AiAgentJobRequest r = req();
         r.setReceiversJson("[\"userB\",\"userA\"]");
@@ -135,6 +155,106 @@ class AiAgentJobServiceOraTest {
                 .containsEntry("recvCnt", new java.math.BigDecimal(0)));
     }
 
+    private static final String PLAN = "{\"title\":\"진행현황 보고서\",\"queries\":[{\"id\":\"q\",\"title\":\"합계\",\"source\":\"report/" + QUERY + "\",\"columns\":[{\"key\":\"N1\",\"label\":\"수\","
+            + "\"fmt\":\"int\",\"agg\":\"count\"}]}],\"pages\":[{\"title\":\"요약\",\"blocks\":[{\"type\":\"text\",\"items\":[\"{{q.N1}}건입니다.\"]}]}]}";
+
+    private static AiAgentJobRequest composed() {
+        AiAgentJobRequest r = req();
+        r.setJobNm(null);
+        r.setRptId("AI_DOC");
+        r.setPlanJson(PLAN);
+        r.setPromptTxt("- 목적: 진행현황");
+        r.setAddPromptTxt("시스템별로 더 자세히");
+        return r;
+    }
+
+    @Test
+    @DisplayName("AI 가 구성하는 보고서 — 프롬프트와 구성을 저장하고, 담당자만 받으며, 고정 양식으로 바꾸면 비운다")
+    void composedJob() {
+        Map<String, Object> job = saved(composed());
+        assertThat(job).containsEntry("jobNm", "진행현황 보고서").containsEntry("rptNm", "AI가 구성하는 보고서").containsEntry("promptTxt", "- 목적: 진행현황")
+                .containsEntry("addPromptTxt", "시스템별로 더 자세히").containsEntry("outline", List.of("요약: 설명"));
+        assertThat(DocPlan.parse((String) job.get("planJson")).title()).isEqualTo("진행현황 보고서");
+        AiAgentJobRequest shared = composed();
+        shared.setReceiversJson("[\"userB\"]");
+        assertThatThrownBy(() -> saved(shared)).hasMessageContaining("담당자만 받습니다");
+
+        AiAgentJobRequest edit = req();
+        edit.setJobId((String) job.get("jobId"));
+        edit.setVer(((Number) job.get("ver")).longValue());
+        assertThat(saved(edit)).containsEntry("rptId", "jobRunDaily").doesNotContainKey("planJson");
+        assertThat(jdbc.queryForMap("SELECT PROMPT_TXT, ADD_PROMPT_TXT, PLAN_JSON FROM " + S + "TB_MCM_AGENT_JOB").values()).containsOnlyNulls();
+        deny = "맞춤 레포트가 할당되어 있지 않습니다";
+        assertThatThrownBy(() -> saved(composed())).hasMessageContaining("할당되어 있지 않습니다");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> origin(Map<String, Object> result) {
+        return (Map<String, Object>) result.get("origin");
+    }
+
+    @Test
+    @DisplayName("한 번 실행한 결과를 그대로 반복 예약으로 등록할 수 있다 — 결과를 만든 구성을 주고, 예약을 바꾸거나 지워도 남는다. 직접 설정한 주기도 저장한다")
+    void repeatFromResult() {
+        AiAgentJobRequest first = composed();
+        first.setRepeatTp("ONCE");
+        LocalDateTime at = dbNow().plusDays(1);
+        first.setRunDate(at.toLocalDate().toString());
+        String jobId = (String) saved(first).get("jobId");
+        runs.enqueue(jobId, "r1", at.withSecond(0).withNano(0));
+        AgentRunStore.Run run = runs.claim().orElseThrow();
+        AgentRunStore.Doc doc = runs.doc(jobId).orElseThrow();
+        assertThat(runs.complete(run, "DONE", null, new AgentRunStore.Result("보고서", "AI_DOC", "[]", "[]", "[]", "{\"title\":\"보고서\"}", 3, null, doc))).isTrue();
+        call(() -> service.delete(id(jobId)));
+
+        AiAgentJobRequest r = new AiAgentJobRequest();
+        r.setRunId("r1");
+        Map<String, Object> from = origin(call(() -> service.result(r)));
+        assertThat(from).containsEntry("kept", true).containsEntry("repeats", false).containsEntry("addPromptTxt", "시스템별로 더 자세히").containsEntry("fixedDates", List.of());
+        AiAgentJobRequest again = composed();
+        again.setPlanJson((String) from.get("planJson"));
+        again.setRepeatTp("CRON");
+        again.setTime(null);
+        again.setCronExpr("0 9,14 * * 1-5");
+        Map<String, Object> job = saved(again);
+        assertThat(job).containsEntry("repeatTp", "CRON").containsEntry("cronExpr", "0 9,14 * * 1-5").containsEntry("planJson", doc.planJson());
+        again.setCronExpr("*/10 * * * *");
+        assertThatThrownBy(() -> saved(again)).hasMessageContaining("60분 이상");
+    }
+
+    @Test
+    @DisplayName("AI 가 구성한 결과는 담당자만, 쓴 맞춤 레포트를 지금도 모두 볼 수 있을 때만 연다. 어떤 자료를 썼는지 모르는 결과는 관리자만 연다")
+    void composedResult() {
+        String jobId = (String) saved(composed()).get("jobId");
+        runs.enqueue(jobId, "rd", LocalDateTime.of(2026, 12, 23, 7, 0));
+        assertThat(runs.complete(runs.claim().orElseThrow(), "DONE", null, new AgentRunStore.Result("보고서", "AI_DOC", "[]", "[]", "[]", "{\"title\":\"보고서\"}", 3, null, runs.doc(jobId).orElseThrow()))).isTrue();
+        AiAgentJobRequest r = new AiAgentJobRequest();
+        r.setRunId("rd");
+        Map<String, Object> seen = call(() -> service.result(r));
+        assertThat(seen).containsEntry("rptId", "AI_DOC").containsEntry("doc", Map.of("title", "보고서")).doesNotContainKey("rows");
+        assertThat(origin(seen)).containsEntry("kept", true).containsEntry("repeats", true).containsEntry("promptTxt", "- 목적: 진행현황");
+        readers.remove("userA");
+        assertThatThrownBy(() -> call(() -> service.result(r))).as("할당이 빠졌다").hasMessageContaining("볼 권한이 없습니다");
+        readers.add("userA");
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_RESULT SET PLAN_JSON = '{\"queries\":[{\"sql\":\"SELECT 1 FROM DUAL\"}]}'");
+        assertThatThrownBy(() -> call(() -> service.result(r))).as("조회문으로 만든 예전 결과").hasMessageContaining("볼 권한이 없습니다");
+        jdbc.update("INSERT INTO " + S + "TB_MCM_AGENT_RESULT_USER (RUN_ID, USER_ID) VALUES ('rd', 'userB')");
+        me = "userB";
+        assertThatThrownBy(() -> call(() -> service.result(r))).hasMessageContaining("볼 권한이 없습니다");
+    }
+
+    @Test
+    @DisplayName("담당자 변경과 재개 — AI 가 구성한 예약은 쓰는 맞춤 레포트가 모두 할당된 사용자에게만 넘기고, 조회문으로 만든 예전 예약은 다시 구성하게 한다")
+    void composedOwner() {
+        Map<String, Object> job = saved(composed());
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userC")))).hasMessageContaining("할당되어 있지 않습니다");
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_JOB SET PLAN_JSON = '{\"queries\":[{\"sql\":\"SELECT 1 FROM DUAL\"}]}'");
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userB")))).hasMessageContaining("다시 구성해 주세요");
+        AiAgentJobRequest on = id((String) job.get("jobId"));
+        on.setUseYn("Y");
+        assertThatThrownBy(() -> call(() -> service.setUse(on))).hasMessageContaining("다시 구성해 주세요");
+    }
+
     @Test
     @DisplayName("권한이 없으면 등록·미리 보기·재개를 거절한다")
     void denied() {
@@ -154,7 +274,7 @@ class AiAgentJobServiceOraTest {
     }
 
     @Test
-    @DisplayName("받는 사용자는 레포트가 할당된 사람만, 20명까지. 등록자 기준 레포트는 다른 사람에게 보낼 수 없다")
+    @DisplayName("받는 사용자는 레포트가 할당된 사람만, 20명까지. 담당자 기준 레포트는 다른 사람에게 보낼 수 없다")
     void receivers() {
         AiAgentJobRequest r = req();
         r.setReceiversJson("[\"userC\"]");
@@ -167,7 +287,7 @@ class AiAgentJobServiceOraTest {
         assertThatThrownBy(() -> saved(r)).hasMessageContaining("형식");
         personal = true;
         r.setReceiversJson("[\"userB\"]");
-        assertThatThrownBy(() -> saved(r)).hasMessageContaining("등록자 기준");
+        assertThatThrownBy(() -> saved(r)).hasMessageContaining("담당자 기준");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + S + "TB_MCM_JOB_DEF", Integer.class)).isZero();
     }
 
@@ -184,7 +304,7 @@ class AiAgentJobServiceOraTest {
     }
 
     @Test
-    @DisplayName("남의 예약은 조회·변경·삭제할 수 없다. 관리자는 중지와 지금 실행만 할 수 있고, 등록자로 실행된다")
+    @DisplayName("남의 예약은 조회·변경·삭제할 수 없다. 관리자는 중지와 지금 실행만 할 수 있고, 담당자로 실행된다")
     void ownership() {
         Map<String, Object> job = saved(req());
         String jobId = (String) job.get("jobId");
@@ -211,6 +331,63 @@ class AiAgentJobServiceOraTest {
         assertThat(jdbc.queryForObject("SELECT OWNER_USR_ID FROM " + S + "TB_MCM_AGENT_RUN", String.class)).isEqualTo("userA");
         call(() -> service.setUse(off));
         assertThat(jdbc.queryForObject("SELECT USE_YN FROM " + S + "TB_MCM_JOB_DEF", String.class)).isEqualTo("N");
+    }
+
+    private static AiAgentJobRequest hand(Map<String, Object> job, String to) {
+        AiAgentJobRequest r = id((String) job.get("jobId"));
+        r.setVer(((Number) job.get("ver")).longValue());
+        r.setOwnerUsrId(to);
+        return r;
+    }
+
+    @Test
+    @DisplayName("담당자 변경 — 담당자나 관리자만, 실행할 수 있는 사용자에게만. 다음 실행부터 새 담당자가 받고, 받은 결과는 앞 담당자에게 남는다")
+    void changeOwner() {
+        AiAgentJobRequest r = req();
+        r.setReceiversJson("[\"userB\"]");
+        Map<String, Object> job = saved(r);
+        String jobId = (String) job.get("jobId");
+        call(() -> service.runNow(id(jobId)));
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userB")))).as("접수한 실행이 있다").hasMessageContaining("대기 또는 실행 중");
+        String old = complete();
+
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userC")))).hasMessageContaining("새 담당자가 이 예약을 실행할 수 없습니다").hasMessageContaining("할당되어 있지 않습니다");
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userA")))).hasMessageContaining("지금 담당자와 같습니다");
+        me = "userB";
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userB")))).as("남의 예약은 가져올 수 없다").hasMessage("예약을 찾을 수 없습니다");
+        me = "userA";
+        AiAgentJobRequest find = id(jobId);
+        find.setKeyword("이름user");
+        assertThat((List<?>) call(() -> service.ownerSearch(find)).get("users")).as("지금 담당자와 권한 없는 사용자는 뺀다").singleElement()
+                .isEqualTo(Map.of("userId", "userB", "userNm", "이름userB", "deptCd", "D100"));
+        find.setKeyword("%");
+        assertThatThrownBy(() -> call(() -> service.ownerSearch(find))).hasMessageContaining("2자 이상");
+        find.setKeyword("%%");
+        assertThat((List<?>) call(() -> service.ownerSearch(find)).get("users")).isEmpty();
+
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_CFG SET CFG_VAL = '0' WHERE CFG_KEY = 'MAX_JOB_PER_USER'");
+        try {
+            assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userB")))).hasMessageContaining("새 담당자의 예약이 이미");
+        } finally {
+            jdbc.update("UPDATE " + S + "TB_MCM_AGENT_CFG SET CFG_VAL = '5' WHERE CFG_KEY = 'MAX_JOB_PER_USER'");
+        }
+        assertThat(call(() -> service.changeOwner(hand(job, "userB")))).containsEntry("ownerUsrId", "userB");
+        assertThatThrownBy(() -> call(() -> service.get(id(jobId)))).as("넘긴 예약은 더 볼 수 없다").hasMessage("예약을 찾을 수 없습니다");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + S + "TB_MCM_AGENT_RECV", Integer.class)).as("담당자는 늘 받으므로 받는 사람에서 뺀다").isZero();
+        AiAgentJobRequest seen = new AiAgentJobRequest();
+        seen.setRunId(old);
+        assertThat(call(() -> service.result(seen))).as("받은 결과는 남는다").containsEntry("runId", old);
+
+        me = "boss";
+        assertThatThrownBy(() -> call(() -> service.changeOwner(hand(job, "userA")))).as("앞에서 바뀌어 VER 가 다르다").hasMessageContaining("먼저 변경");
+        me = "userB";
+        assertThat(rows(call(() -> service.search(new AiAgentJobRequest())))).hasSize(1);
+        // 같은 초에는 한 번만 접수한다 — 앞 실행을 1분 전으로 옮긴다.
+        jdbc.update("UPDATE " + S + "TB_MCM_JOB_RUN SET SCHED_AT = SCHED_AT - INTERVAL '1' MINUTE");
+        assertThat(call(() -> service.runNow(id(jobId)))).containsEntry("accepted", true);
+        String next = complete();
+        assertThat(jdbc.queryForList("SELECT USER_ID FROM " + S + "TB_MCM_AGENT_RESULT_USER WHERE RUN_ID = ?", String.class, next)).containsExactly("userB");
+        assertThat(jdbc.queryForObject("SELECT OWNER_USR_ID FROM " + S + "TB_MCM_AGENT_RUN WHERE RUN_ID = ?", String.class, next)).isEqualTo("userB");
     }
 
     @Test
@@ -249,6 +426,17 @@ class AiAgentJobServiceOraTest {
         assertThat(result).containsEntry("title", "보고서 제목").containsEntry("hasReport", true).containsEntry("rows", List.of(Map.of("A", 1)))
                 .containsEntry("ownerNm", "이름userA");
         assertThat(call(() -> service.resultList(new AiAgentJobRequest()))).containsEntry("unreadCnt", 0);
+        // 알림은 읽은 뒤 1시간 동안 남는다. 읽지 않은 것만 볼 때는 바로 빠진다.
+        AiAgentJobRequest recent = new AiAgentJobRequest();
+        recent.setRecentYn("Y");
+        AiAgentJobRequest unread = new AiAgentJobRequest();
+        unread.setUnreadYn("Y");
+        assertThat(rows(call(() -> service.resultList(recent)))).hasSize(1);
+        assertThat(rows(call(() -> service.resultList(unread)))).isEmpty();
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_RESULT_USER SET READ_AT = READ_AT - INTERVAL '61' MINUTE");
+        assertThat(rows(call(() -> service.resultList(recent)))).isEmpty();
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_RESULT_USER SET READ_AT = NULL");
+        assertThat(rows(call(() -> service.resultList(recent)))).hasSize(1);
 
         readers.remove("userB");
         assertThatThrownBy(() -> call(() -> service.result(open))).hasMessageContaining("조회할 권한이 없습니다");

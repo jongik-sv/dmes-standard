@@ -1,5 +1,9 @@
 package com.dongkuk.dmes.mcm.ai.agent.run;
 
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocData;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocPlan;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocReports;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocSources;
 import com.dongkuk.dmes.mcm.ai.agent.report.AgentReport;
 import com.dongkuk.dmes.mcm.ai.agent.report.AgentReports;
 import com.dongkuk.dmes.mcm.ai.agent.report.Fact;
@@ -24,7 +28,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * AI 예약 한 건의 실행(설계 2026-12-23-ai-scheduled-tasks §4). 권한 확인 → 조회 → 마감 확인 → 숫자 계산 → 문장 작성 → 저장.
- * <b>등록자</b>로({@link RunScope#asUser}) 조회한다 — 맞춤 레포트의 할당 검사와 {@code :userId}·{@code :deptCd} 가 등록자로 돈다.
+ * <b>담당자</b>로({@link RunScope#asUser}) 조회한다 — 맞춤 레포트의 할당 검사와 {@code :userId}·{@code :deptCd} 가 담당자로 돈다.
  * AI 에는 도구를 주지 않으므로 이 실행이 할 수 있는 일은 정해진 레포트 조회 하나뿐이다.
  */
 public class AgentRunner {
@@ -34,23 +38,28 @@ public class AgentRunner {
     static final int FAIL_RETRY_MIN = 5;
     static final int MAX_FAIL_RETRY = 2;
     static final int MAX_ABORT = 3;
+    /** 건수를 세는 조회는 자료가 없어도 0 이 든 한 행을 준다. 진짜 0건인지 자료가 없는지는 사람이 확인해야 한다. */
+    public static final String NOTHING = "조건에 맞는 자료가 없어 수치가 모두 0입니다. 조회 기간과 대상 자료를 확인하세요";
 
     private static final Logger log = LoggerFactory.getLogger(AgentRunner.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final DateTimeFormatter TITLE_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final DateTimeFormatter AS_OF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final AgentRunStore store;
     private final AgentAccess access;
     private final AgentReports reports;
     private final UserQueryService queries;
     private final ReportWriter writer;
+    private final DocReports docs;
 
-    public AgentRunner(AgentRunStore store, AgentAccess access, AgentReports reports, UserQueryService queries, ReportWriter writer) {
+    public AgentRunner(AgentRunStore store, AgentAccess access, AgentReports reports, UserQueryService queries, ReportWriter writer, DocReports docs) {
         this.store = store;
         this.access = access;
         this.reports = reports;
         this.queries = queries;
         this.writer = writer;
+        this.docs = docs;
     }
 
     /** 선점한 한 건을 끝까지 처리한다. 예외를 던지지 않는다 — 어떤 오류든 상태로 남긴다. */
@@ -72,6 +81,7 @@ public class AgentRunner {
         if (store.stopped()) return stopped(run);
 
         store.step(run, "ACCESS");
+        if (DocPlan.REPORT_ID.equals(run.rptId())) return compose(run);
         AgentReport report = reports.find(run.rptId()).orElse(null);
         if (report == null) return finish(run, AgentRunStore.FAIL, "보고서 양식을 찾을 수 없습니다", false);
         Optional<String> deny = access.denyRun(run.ownerUsrId(), report.queryId());
@@ -103,8 +113,7 @@ public class AgentRunner {
         List<Fact> facts = report.facts(baseDate, rows);
         if (store.stopped()) return stopped(run);
         store.step(run, "WRITE");
-        ReportWriter.Written written = writer.write(report.name(), facts, call -> store.usage(run.ownerUsrId(), run.runId(), writer.model(),
-                call.usage() == null ? null : call.usage().inputTokens(), call.usage() == null ? null : call.usage().outputTokens(), call.elapsedMs(), call.ok()));
+        ReportWriter.Written written = writer.write(report.name(), facts, usage(run));
 
         store.step(run, "SAVE");
         Map<String, Object> body = new LinkedHashMap<>();
@@ -118,6 +127,45 @@ public class AgentRunner {
                 new AgentRunStore.Result(report.name() + " " + TITLE_DATE.format(baseDate), report.queryId(), colsJson, json(baseRows), json(facts), json(body),
                         baseRows.size(), written.written() ? writer.model() : null));
         return saved ? status : "LOST";
+    }
+
+    /** AI 가 구성한 보고서 — 고른 맞춤 레포트를 담당자로 조회하고, 저장된 쪽 구성에 값을 채운다. */
+    private String compose(AgentRunStore.Run run) {
+        AgentRunStore.Doc saved = store.doc(run.jobId()).orElse(null);
+        DocPlan plan;
+        try {
+            plan = DocPlan.parse(saved == null ? null : saved.planJson());
+        } catch (DocPlan.Invalid e) {
+            return finish(run, AgentRunStore.FAIL, "저장된 보고서 구성을 읽을 수 없습니다. 예약의 [변경]에서 다시 구성해 주세요", false);
+        }
+        Optional<String> deny = access.denyRun(run.ownerUsrId(), DocSources.reportIds(plan));
+        if (deny.isPresent()) return finish(run, AgentRunStore.BLOCKED, deny.get() + ". 예약을 중지했습니다", true);
+
+        store.step(run, "QUERY");
+        DocData data;
+        try {
+            data = RunScope.asUser(run.ownerUsrId(), () -> docs.query(plan));
+        } catch (BusinessException e) {
+            return failed(run, e.getMessage());
+        }
+        if (data.isEmpty()) return finish(run, AgentRunStore.NO_DATA, "조회한 자료가 없습니다", false);
+        if (store.stopped()) return stopped(run);
+
+        store.step(run, "WRITE");
+        String asOf = AS_OF.format(saved.now());
+        DocReports.Made made = docs.make(plan, data, asOf, saved.ownerNm(), usage(run));
+        store.step(run, "SAVE");
+        return store.complete(run, AgentRunStore.DONE, data.allZero() ? NOTHING : null, new AgentRunStore.Result(title(plan.title(), asOf), DocPlan.REPORT_ID, "[]", "[]", "[]", json(made.doc()),
+                made.rowCnt(), made.analyzed() ? docs.model() : null, saved)) ? AgentRunStore.DONE : "LOST";
+    }
+
+    private static String title(String name, String asOf) {
+        return name + " " + asOf;
+    }
+
+    private ReportWriter.CallListener usage(AgentRunStore.Run run) {
+        return call -> store.usage(run.ownerUsrId(), run.runId(), writer.model(), call.usage() == null ? null : call.usage().inputTokens(),
+                call.usage() == null ? null : call.usage().outputTokens(), call.elapsedMs(), call.ok());
     }
 
     private WidgetQueryResult query(AgentReport report, LocalDate date) {

@@ -40,16 +40,19 @@ afterEach(() => {
 });
 
 describe("AI 예약 결과 위젯", () => {
-  it("누르면 그 결과를 화면에 넘기고 목록에서 뺀다", async () => {
+  it("누르면 그 결과를 화면에 넘기고, 읽음으로 남긴다", async () => {
     mocks.listResults.mockResolvedValue({ rows: [row("r1"), row("r2")], unreadCnt: 2 });
     await render();
-    expect(mocks.listResults).toHaveBeenCalledWith({ unreadOnly: true, limit: 20 });
+    expect(mocks.listResults).toHaveBeenCalledWith({ recent: true, limit: 100 });
     expect(q("extra")?.textContent).toBe("읽지 않음 2건");
     act(() => q("home-ai-results-list")?.querySelector("li")?.click());
     expect(mocks.openPortalPage).toHaveBeenCalledWith("mcm:cmq/aiAgentJob");
     expect(takePendingRun()).toBe("r1");
     expect(takePendingRun()).toBeNull();
-    expect(q("home-ai-results-list")?.querySelectorAll("li")).toHaveLength(1);
+    expect(q("home-ai-results-list")?.querySelectorAll("li")).toHaveLength(2);
+    expect(q("home-ai-results-list")?.querySelector("li")?.textContent).toContain("읽음 · ");
+    expect(q("extra")?.textContent).toBe("읽지 않음 1건");
+    act(() => q("home-ai-results-list")?.querySelector("li")?.click());
     expect(q("extra")?.textContent).toBe("읽지 않음 1건");
   });
 

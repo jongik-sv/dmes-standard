@@ -70,5 +70,5 @@ PageLayout  buttons: 조회 · 신규(내 예약 탭)
 | `ai-job-problem` | 등록 창의 문제 안내 |
 | `ai-job-next` | 다음 실행 3개 |
 | `ai-job-report-desc` | 등록 창의 양식 설명 |
-| `ai-result-news` | 포털 완료 알림 카드. 화면 위쪽 가운데, 모달과 도구 창보다 아래 층 |
+| `portal-notifications` | 완료 알림. 포털 머리의 종 단추 목록(`portal-notifications-panel`)에 지난 알림과 함께 보인다 |
 | `home-ai-results-list`, `home-ai-results-empty`, `home-ai-results-error` | 홈 위젯 |

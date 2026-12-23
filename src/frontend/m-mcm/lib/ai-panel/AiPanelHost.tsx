@@ -65,7 +65,7 @@ const GUIDE_START_FAILED = "따라 하기를 시작하지 못했습니다. 화�
 const VOICE_AUTO_SEND_MS = 5000;
 /** 음성 입력 단축키(use-ai-panel 이 듣는다). */
 export const VOICE_SHORTCUT_LABEL = "Ctrl+Shift+Space";
-const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", schedule: "예약 내용 확인하는 중", confirm: "확인을 기다리는 중" } as const;
+const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", schedule: "예약 내용 확인하는 중", draft: "보고서를 구성하는 중(1분쯤 걸립니다)", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
   activeTabId: string | null;
@@ -338,6 +338,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         makeSchedule(input, {
           question: shown ?? question,
           signal: run.signal,
+          pageId: tabOf(targetRef.current?.id)?.pageId ?? null,
+          onDraft: () => phase("draft"),
           confirm: (text) => {
             phase("confirm");
             return ask(text, run.signal);

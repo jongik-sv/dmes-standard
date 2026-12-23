@@ -38,6 +38,11 @@ public class AiPanelConfig {
                 positive(props.getThinkingMaxTokens(), DEFAULT_THINKING_MAX_TOKENS));
     }
 
+    /** 답이 긴 호출(AI 예약의 보고서 구성)이 쓰는 공급자 — 시간·토큰 한도와 생각 칸 모양을 따로 정한다. */
+    public static LlmClient createClient(AiPanelProperties props, int timeoutSec, int maxTokens, String thinkingStyle) {
+        return createClient(props, builder(positive(timeoutSec, DEFAULT_THINKING_TIMEOUT_SEC)), maxTokens, thinkingStyle);
+    }
+
     private static RestClient.Builder builder(int readTimeoutSec) {
         HttpClient httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(CONNECT_TIMEOUT).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
@@ -47,13 +52,17 @@ public class AiPanelConfig {
 
     /** 빌더에는 요청 팩토리가 이미 걸려 있어야 한다. 꺼져 있거나 base-url·model 이 비면 null. */
     static LlmClient createClient(AiPanelProperties props, RestClient.Builder builder, int maxTokens) {
+        return createClient(props, builder, maxTokens, props.getThinkingStyle());
+    }
+
+    private static LlmClient createClient(AiPanelProperties props, RestClient.Builder builder, int maxTokens, String thinkingStyle) {
         if (!props.isEnabled()) return null;
         if (blank(props.getBaseUrl()) || blank(props.getModel())) {
             log.warn("[aiPanel] enabled=true 에는 base-url·model 이 필요합니다 — 꺼진 것으로 둡니다");
             return null;
         }
         return new OpenAiCompatibleLlmClient(builder, new OpenAiCompatibleLlmClient.Settings(
-                props.getBaseUrl(), props.getModel(), props.getApiKey(), maxTokens, props.getThinkingStyle()));
+                props.getBaseUrl(), props.getModel(), props.getApiKey(), maxTokens, thinkingStyle));
     }
 
     private static int positive(int value, int fallback) {

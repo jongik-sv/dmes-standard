@@ -27,6 +27,11 @@ public class AiAgentProperties {
     /** 생각 끔 칸을 보낼지 — 이 칸을 모르는 서버면 false. */
     private boolean thinkingParam = true;
     private String thinkingStyle = "chat-template";
+    /** 보고서 구성(등록할 때, AI 도우미의 모델) 호출 한 번의 시간(초)과 토큰 한도. */
+    private int authorTimeoutSec = 180;
+    private int authorMaxTokens = 16000;
+    /** 보고서 구성 호출의 생각 끔 칸 모양(chat-template·glm). 비면 AI 도우미의 설정을 따른다. */
+    private String authorThinkingStyle = "";
 
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -48,6 +53,12 @@ public class AiAgentProperties {
     public void setThinkingParam(boolean thinkingParam) { this.thinkingParam = thinkingParam; }
     public String getThinkingStyle() { return thinkingStyle; }
     public void setThinkingStyle(String thinkingStyle) { this.thinkingStyle = thinkingStyle; }
+    public int getAuthorTimeoutSec() { return authorTimeoutSec; }
+    public void setAuthorTimeoutSec(int authorTimeoutSec) { this.authorTimeoutSec = authorTimeoutSec; }
+    public int getAuthorMaxTokens() { return authorMaxTokens; }
+    public void setAuthorMaxTokens(int authorMaxTokens) { this.authorMaxTokens = authorMaxTokens; }
+    public String getAuthorThinkingStyle() { return authorThinkingStyle; }
+    public void setAuthorThinkingStyle(String authorThinkingStyle) { this.authorThinkingStyle = authorThinkingStyle; }
 
     @Override
     public String toString() {

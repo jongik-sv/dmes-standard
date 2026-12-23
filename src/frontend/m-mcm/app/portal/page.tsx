@@ -21,7 +21,7 @@ import "@dk-oasis/shared/modal.css";
 import { resolvePortalPage } from "./registered-modules";
 import { useDockRegistry } from "./use-dock-registry";
 import { usePortalUsageReporter } from "./use-portal-usage-reporter";
-import { AiResultNotifier } from "@/lib/ai-agent/AiResultNotifier";
+import { useAiResultInbox } from "@/lib/ai-agent/use-ai-result-inbox";
 import { useAiPanel } from "@/lib/ai-panel/use-ai-panel";
 import { useTabHelp } from "@/lib/help/use-tab-help";
 import { buildPopoutUrl } from "../popup/popup-target";
@@ -68,6 +68,7 @@ function PortalShellWithMessage({
   const widgetDock = useDockRegistry();
   // 포털 오른쪽 「AI 도우미」 — 서버가 켜 둔 사용자에게만 있다.
   const sidePanel = useAiPanel();
+  const inbox = useAiResultInbox();
   // 탭 줄 「이 화면 도움말」 — 도움말 목록에 있는 화면에만 단추가 보인다.
   const { tabHelp, helpModal } = useTabHelp();
 
@@ -314,12 +315,12 @@ function PortalShellWithMessage({
       onUsageSegments={onUsageSegments}
       widgetDock={widgetDock}
       sidePanel={sidePanel}
+      inbox={inbox}
       tabHelp={tabHelp}
       popout={popout}
       allowDuplicateTabs
     />
     {helpModal}
-    <AiResultNotifier />
     </>
   );
 }
