@@ -627,7 +627,7 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
     expect((mocks.grids.legacyTables.data as Record<string, unknown>[])[0].unknownWords).toEqual(["약품", "량"]);
   });
 
-  it("칩 점수·상위 5개 표, 칩을 누르면 그 낱말 표로 바뀐다", async () => {
+  it("칩 점수·비슷한 용어 표(5줄 높이 스크롤), 칩을 누르면 그 낱말 표로 바뀐다", async () => {
     await render();
     await openColumn();
     expect(calls.find((c) => c.action === "tokenSim")?.params).toEqual({ columnName: "COIL_ID" });
@@ -642,6 +642,7 @@ describe("lgcColMng 선택한 컬럼 — 낱말 유사도·등록 판정·용어
     await act(async () => chipBtn.click());
     expect(sim()).toContain("낱말 「탈지」 — 등록된 용어와 일치 0.99 · 비슷한 다른 용어");
     const rows = [...container.querySelectorAll('[data-testid="lgc-detail-sim-table"] tbody tr')].map((tr) => visibleText(tr));
+    expect(container.querySelector<HTMLElement>('[data-testid="lgc-detail-sim-scroll"]')!.style.maxHeight).toBe("156px");
     expect(rows).toEqual(["1탈지 탱크ABS_TNK0.82같은 뜻 후보", "2건조DRY0.60"]);
   });
 

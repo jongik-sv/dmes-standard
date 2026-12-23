@@ -269,8 +269,9 @@ const REF_KURE_COLUMNS: GridColumn[] = uiCols([
 ], []);
 
 const NO_REF_KURE: RefKureRow[] = [];
-/** 참고 용어집 표 높이 — 머리줄 + 5행(행 26px). 나머지 행은 표 안에서 스크롤한다. */
-const REF_KURE_HEIGHT = 32 + 5 * 26 + 2;
+/** KURE 비슷한 용어·참고 용어집 표 높이 — 머리줄 + 5행(행 26px). 나머지 행은 표 안에서 스크롤한다. */
+const KURE_ROWS = 5;
+const KURE_HEIGHT = 32 + KURE_ROWS * 26 + 2;
 
 export const CandDetail = memo(function CandDetail({
   view,
@@ -628,6 +629,7 @@ export const CandDetail = memo(function CandDetail({
                 label="KURE 비슷한 용어 설명"
                 testId="lgc-cand-kure-tip"
                 text={[
+                  "점수가 높은 용어 10개(5개씩 보이고 스크롤)",
                   "진하게 = 의미 점수 0.65 이상(기준 [0.65] 안)",
                   "[별칭으로 등록]을 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장",
                   "구분 「등록」 = 용어 관리에 있는 용어, 「등록 대상」 = 확인함 대상(등록 전, 별칭은 등록 때 함께 들어감)",
@@ -636,7 +638,7 @@ export const CandDetail = memo(function CandDetail({
                 ]}
               />
             </div>
-            <AgDataGrid gridId="candKure" height="auto" columnSizing="fit" columns={KURE_COLUMNS} data={kureData} rowKey="kureKey" acceptScreenApply={false} />
+            <AgDataGrid gridId="candKure" height={kure.length > KURE_ROWS ? KURE_HEIGHT : "auto"} columnSizing="fit" columns={KURE_COLUMNS} data={kureData} rowKey="kureKey" acceptScreenApply={false} />
             {aliasName ? (
               <NoticeBox tone="primary" testId="lgc-cand-alias-done">
                 등록함: 「{aliasName}」 별칭에 「{word}」 추가 → 이 대상은 「등록 끝(별칭)」. 걸린 설명은 다시 분해합니다. 되돌리려면 [등록 취소]
@@ -672,7 +674,7 @@ export const CandDetail = memo(function CandDetail({
             </div>
             {refKure.length > 0 ? (
               <RefFillContext.Provider value={refFill}>
-              <AgDataGrid gridId="candRefKure" height={REF_KURE_HEIGHT} columnSizing="fit" columns={REF_KURE_COLUMNS} data={refKureData} rowKey="refId" acceptScreenApply={false} />
+              <AgDataGrid gridId="candRefKure" height={KURE_HEIGHT} columnSizing="fit" columns={REF_KURE_COLUMNS} data={refKureData} rowKey="refId" acceptScreenApply={false} />
               </RefFillContext.Provider>
             ) : (
               <NoticeBox>없음</NoticeBox>

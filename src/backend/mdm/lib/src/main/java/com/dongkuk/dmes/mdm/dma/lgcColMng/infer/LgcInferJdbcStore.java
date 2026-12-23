@@ -49,6 +49,9 @@ public class LgcInferJdbcStore implements LgcInferStore {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final MdmTemporalBinder temporal;
+    /** 유추 입력에 넣는 KURE 후보 수 — 화면(10개)과 따로 둔다. */
+    static final int KURE_TOP = 5;
+
     private final LgcTokenSimilarity similarity;
     private final MdmTermRepository termRepository;
 
@@ -107,7 +110,7 @@ public class LgcInferJdbcStore implements LgcInferStore {
             tokens.add(t);
         }
         Map<String, List<Map<String, Object>>> kure = new HashMap<>();
-        Object scored = similarity.score(tokens).get("tokens");
+        Object scored = similarity.score(tokens, KURE_TOP).get("tokens");
         if (scored instanceof List<?> list) {
             for (Object o : list) {
                 if (o instanceof Map<?, ?> m && m.get("surface") != null && m.get("candidates") instanceof List<?> cands) {

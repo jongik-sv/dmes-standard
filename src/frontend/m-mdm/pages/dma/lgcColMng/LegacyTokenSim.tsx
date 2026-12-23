@@ -2,7 +2,7 @@
 
 /**
  * 「선택한 컬럼」 의 「용어 분해 · 낱말별 유사도(KURE)」 칸(시안 1-B, B-011).
- * 칩은 분해 낱말과 점수를 보인다(등록 낱말 = 맞춘 용어 유사도, 미등록 낱말 = 「→ 1위 이름 점수」). 칩을 누르면 아래 표에 비슷한 용어 상위 5개가 나온다.
+ * 칩은 분해 낱말과 점수를 보인다(등록 낱말 = 맞춘 용어 유사도, 미등록 낱말 = 「→ 1위 이름 점수」). 칩을 누르면 아래 표에 비슷한 용어 상위 10개가 나온다(5줄 높이, 나머지는 스크롤).
  * 0.80 이상은 진하게(「같은 뜻 후보」), 0.65 미만은 흐리게. 인코더가 꺼져 있으면 한 줄 안내만, `tokenSim` 이 실패해도 칩은 그대로 보인다.
  * 미등록 낱말을 고르면 [용어 대상으로](candAdd)·[용어 대상 탭에서 보기] 단추가 나온다.
  */
@@ -40,9 +40,22 @@ const BOX: CSSProperties = {
   flexDirection: "column",
   gap: 6,
 };
-const TABLE: CSSProperties = { width: "100%", borderCollapse: "collapse", fontSize: "var(--font-size-sm)" };
-const TH: CSSProperties = { textAlign: "left", padding: "3px 6px", borderBottom: "1px solid var(--color-border)", fontWeight: 600 };
-const TD: CSSProperties = { padding: "3px 6px", borderBottom: "1px solid var(--color-border-light)" };
+const TABLE: CSSProperties = { width: "100%", borderCollapse: "separate", borderSpacing: 0, fontSize: "var(--font-size-sm)" };
+const SIM_ROW_HEIGHT = 26;
+/** 머리줄 + 5줄 높이. 나머지 줄은 안에서 스크롤한다. */
+const SIM_SCROLL: CSSProperties = { maxHeight: 6 * SIM_ROW_HEIGHT, overflowY: "auto" };
+const TH: CSSProperties = {
+  textAlign: "left",
+  height: SIM_ROW_HEIGHT,
+  boxSizing: "border-box",
+  padding: "3px 6px",
+  fontWeight: 600,
+  position: "sticky",
+  top: 0,
+  background: "var(--color-bg-header)",
+  boxShadow: "inset 0 -1px 0 var(--color-border)",
+};
+const TD: CSSProperties = { height: SIM_ROW_HEIGHT, boxSizing: "border-box", padding: "3px 6px", borderBottom: "1px solid var(--color-border-light)" };
 
 const TONE_STYLE: Record<SimTone, CSSProperties> = {
   strong: { fontWeight: 700 },
@@ -121,28 +134,31 @@ export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, si
           ) : simFailed ? (
             <div style={MUTED}>{SIM_FAIL_MESSAGE}</div>
           ) : rows.length > 0 ? (
-            <table style={TABLE} data-testid="lgc-detail-sim-table">
-              <thead>
-                <tr>
-                  <th style={{ ...TH, width: "10%" }}>순위</th>
-                  <th style={{ ...TH, width: "32%" }}>비슷한 용어</th>
-                  <th style={{ ...TH, width: "22%" }}>약어</th>
-                  <th style={{ ...TH, width: "16%" }}>유사도</th>
-                  <th style={{ ...TH, width: "20%" }} aria-label="비고" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.rank}>
-                    <td style={TD}>{r.rank}</td>
-                    <td style={{ ...TD, ...TONE_STYLE[r.tone] }}>{r.name}</td>
-                    <td style={{ ...TD, ...MONO }}>{r.abbr}</td>
-                    <td style={{ ...TD, ...TONE_STYLE[r.tone] }}>{r.score}</td>
-                    <td style={{ ...TD, ...MUTED }}>{r.tag}</td>
+            // key — 다른 낱말을 고르면 스크롤을 맨 위로
+            <div key={sel} style={SIM_SCROLL} tabIndex={0} role="group" aria-label="비슷한 용어 표" data-testid="lgc-detail-sim-scroll">
+              <table style={TABLE} data-testid="lgc-detail-sim-table">
+                <thead>
+                  <tr>
+                    <th style={{ ...TH, width: "10%" }}>순위</th>
+                    <th style={{ ...TH, width: "32%" }}>비슷한 용어</th>
+                    <th style={{ ...TH, width: "22%" }}>약어</th>
+                    <th style={{ ...TH, width: "16%" }}>유사도</th>
+                    <th style={{ ...TH, width: "20%" }} aria-label="비고" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.rank}>
+                      <td style={TD}>{r.rank}</td>
+                      <td style={{ ...TD, ...TONE_STYLE[r.tone] }}>{r.name}</td>
+                      <td style={{ ...TD, ...MONO }}>{r.abbr}</td>
+                      <td style={{ ...TD, ...TONE_STYLE[r.tone] }}>{r.score}</td>
+                      <td style={{ ...TD, ...MUTED }}>{r.tag}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : sim ? (
             <div style={MUTED}>비슷한 용어가 없습니다.</div>
           ) : null}

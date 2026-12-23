@@ -88,9 +88,9 @@ export interface SimRow {
   tag: string;
 }
 
-/** 상위 5개 후보 표. */
+/** 후보 표 행 — 서버가 준 상위 10개. */
 export function simRows(t: Pick<SimToken, "candidates">): SimRow[] {
-  return (t.candidates ?? []).slice(0, 5).map((c, i) => ({
+  return (t.candidates ?? []).map((c, i) => ({
     rank: i + 1,
     name: c.termName,
     abbr: c.abbr ?? "",

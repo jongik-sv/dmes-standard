@@ -86,9 +86,9 @@ describe("낱말별 유사도 표시", () => {
     expect(chipScoreText(simTok(1, "x", "MATCHED", [], null))).toBe("");
   });
 
-  it("후보 표 — 상위 5개, 0.80 이상만 「같은 뜻 후보」", () => {
+  it("후보 표 — 서버가 준 후보 전부, 0.80 이상만 「같은 뜻 후보」", () => {
     const rows = simRows(ABS_SIM.tokens[1]);
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     expect(rows[0]).toEqual({ rank: 1, name: "약제", abbr: "AGNT", score: "0.81", tone: "strong", tag: "같은 뜻 후보" });
     expect(rows[1].tag).toBe("");
     expect(rows[4].tone).toBe("dim");

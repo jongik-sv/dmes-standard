@@ -115,6 +115,10 @@ class LgcTokenSimilarityTest {
         assertEquals(List.of(3L, 2L, 1L), devCands.stream().map(c -> c.get("termId")).toList());
         assertEquals(0.96, (Double) devCands.get(0).get("score"), 1e-6);
 
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> top1 = (List<Map<String, Object>>) sim.score(List.of(token(1, "편차", "UNKNOWN", null)), 1).get("tokens");
+        assertEquals(1, ((List<?>) top1.get(0).get("candidates")).size(), "후보 수를 따로 정할 수 있다(유추 입력)");
+
         assertTrue(((List<?>) tokens.get(2).get("candidates")).isEmpty(), "숫자만인 낱말은 빈 목록");
         assertNull(tokens.get(2).get("matchScore"));
     }

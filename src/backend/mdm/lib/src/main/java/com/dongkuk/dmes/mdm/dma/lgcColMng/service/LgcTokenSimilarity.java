@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LgcTokenSimilarity {
 
-    static final int TOP_N = 5;
+    static final int TOP_N = 10;
 
     private final TermRecommendationCache cache;
     private final TermEmbeddingEncoder encoder;
@@ -48,6 +48,11 @@ public class LgcTokenSimilarity {
 
     /** 분해 토큰({@code SPLIT_JSON.tokens}) → 토큰별 점수·후보, 인코더 사용 여부·모델. */
     public Map<String, Object> score(List<?> tokens) {
+        return score(tokens, TOP_N);
+    }
+
+    /** {@link #score(List)} — 낱말마다 후보를 {@code top} 개까지 낸다. */
+    public Map<String, Object> score(List<?> tokens, int top) {
         boolean enabled = encoder.isEnabled();
         List<Map<?, ?>> list = new ArrayList<>();
         if (tokens != null) {
@@ -96,7 +101,7 @@ public class LgcTokenSimilarity {
                         .map(c -> Map.entry(c, dot(q, c.embedding())))
                         .sorted(Comparator.comparing((Map.Entry<CachedTerm, Double> e) -> -e.getValue())
                                 .thenComparing(e -> e.getKey().termId()))
-                        .limit(TOP_N)
+                        .limit(top)
                         .forEach(e -> {
                             Map<String, Object> c = new LinkedHashMap<>();
                             c.put("termId", e.getKey().termId());

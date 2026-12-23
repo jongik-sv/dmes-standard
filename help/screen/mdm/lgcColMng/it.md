@@ -252,7 +252,7 @@ flowchart TD
 | 상세 열기 | `tables`·`view`·`tokenSim` 을 `Promise.allSettled` 로 함께 호출. `tokenSim` 실패는 오류 창 없이 「낱말별 유사도를 불러오지 못했습니다」 한 줄 | `LegacyTab.tsx` `openDetail` :427 |
 | 등록 판정 | 확정 맵핑 → 분해 없음 → 미등록 낱말 → 사전 대응 막힘 → 사전에 있음 → 새로 만듦 순. 설명 묶음이 갈리면 묶음 수, 지금 맵핑 요약을 덧붙임 | `LegacyJudge.ts` `registerJudgement` :240 |
 | 임베딩 추천 | 모든 미등록 낱말의 1위 후보가 0.80 이상이고 약어가 있고, 물리명 `***` 수가 미등록 낱말 수와 같을 때만 새 이름을 채움 | `LegacyJudge.ts` `embeddingFill` :132 |
-| 유사도 표시 | 0.80 이상 진하게·「같은 뜻 후보」, 0.65 미만 흐리게, 상위 5개 | `LegacyJudge.ts` `SIM_SAME` :22 · `simRows` :92 |
+| 유사도 표시 | 0.80 이상 진하게·「같은 뜻 후보」, 0.65 미만 흐리게, 상위 10개(5줄 높이, 스크롤) | `LegacyJudge.ts` `SIM_SAME` :22 · `simRows` :92 |
 | 모르는 낱말 표시 | `search` 행 `tokens` 중 `UNKNOWN`·`CANDIDATE`(숫자 빼고). `tokens` 가 없으면 `unknownWords` 를 글에서 찾아 표시(긴 낱말 먼저). 색 `#a63c06`, 점선 `#e8590c` — 「등록 대상」 탭과 같음 | `LegacyJudge.ts` `listDescParts` :413 · `LegacyMarks.tsx` |
 | 맵핑 대상 행 | 체크한 행 또는 컬럼명 전체에서 보류·제외 행을 뺌. 대상이 모두 확정 맵핑이면 [맵핑 등록] 비활성 | `helpers.ts` `mapTargetRows` :482 · `isMapLocked` :477 |
 | 새 이름 담기 | [새 이름으로 등록]은 사전 컬럼을 만들지 않고 `mapSave {logical, phys}` 로 이름과 함께 담음(응답 `colId` null·`staged`). 이름이 사전 컬럼과 같으면 [맵핑 등록]으로 바로 맵핑. 이름이 없거나 `***` 면 `targetAdd` 로 이름 없이 담음 | `LegacyMapPart.tsx` `linkNow`·`stage` |
@@ -401,7 +401,7 @@ flowchart TD
 
 `LgcTermCandStore.confirmedPeers`(2026-12-22)는 확인함 대상의 확정 값을 `LgcCandRules.Peer` 로 읽습니다. 확인함 대상을 등록한 용어처럼 다룹니다.
 
-- KURE: `candView.kure` 에 `LgcTokenSimilarity.scorePeers` 결과를 섞어 점수 순 5개. 대표가 될 대상만(`Peer.repCapable` = 새 용어·합성어 + 용어명), 입력은 `TermWriter.buildEncodingInput(용어명, 영문명)`. 벡터는 입력 글로 메모리에 둡니다(5,000 넘으면 비움). 행은 `termId` = null, `candId`·`provisional`·`word`. 기존 컬럼 탭 `tokenSim`·LLM 유추 입력에는 넣지 않습니다(유추 값 `repTermId` 가 대상을 가리킬 수 없음).
+- KURE: `candView.kure` 에 `LgcTokenSimilarity.scorePeers` 결과를 섞어 점수 순 10개(`KURE_TOP`, 화면은 5줄 높이). LLM 유추 입력은 5개(`LgcInferJdbcStore.KURE_TOP`). 대표가 될 대상만(`Peer.repCapable` = 새 용어·합성어 + 용어명), 입력은 `TermWriter.buildEncodingInput(용어명, 영문명)`. 벡터는 입력 글로 메모리에 둡니다(5,000 넘으면 비움). 행은 `termId` = null, `candId`·`provisional`·`word`. 기존 컬럼 탭 `tokenSim`·LLM 유추 입력에는 넣지 않습니다(유추 값 `repTermId` 가 대상을 가리킬 수 없음).
 - 대표: 확정 값 `repCandId`(별칭·동의어, `repTermId` 가 없을 때만, `normalizeFix`). `candAliasQuick {candId, repCandId}` 는 사전을 바꾸지 않고 `{action: ALIAS, termName, repCandId, quick}` 로 `saveFix`(확인함)한 뒤 `wordRows` 를 다시 분해합니다. `candAliasCancel` 은 확인함·`quick`·`repCandId` 면 `clearFixToOpen`(유추 값 있으면 유추됨, 없으면 유추 전).
 - 분해: `manualOpenWords` 가 `repCandId` 를 그 대상 확정 약어로(등록 끝이면 그 용어 약어, `repCandAbbr`) 풉니다. `wordRows` 는 대표로 둔 대상(`dependents`)의 행도 더합니다. 저장·보류·되돌리기·반려가 함께 다시 분해합니다.
 - `candView` 의 `fix.repCandName`(「소둔 (ANN)」)·`repCandStat`.

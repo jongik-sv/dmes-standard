@@ -919,7 +919,7 @@ public class LgcTermCandService {
         return out;
     }
 
-    /** KURE 비슷한 용어 5개 — {@link LgcTokenSimilarity}(용어 관리 2차 의미 추천과 같은 계산). 인코더가 꺼지면 빈 목록. */
+    /** KURE 비슷한 용어 {@value #KURE_TOP}개 — {@link LgcTokenSimilarity}(용어 관리 2차 의미 추천과 같은 계산). 인코더가 꺼지면 빈 목록. */
     private Map<String, Object> kure(String word, long selfCandId, List<LgcCandRules.Peer> peers) {
         Map<String, Object> out = withSame(kureMixed(word, selfCandId, peers), store.sameTerms(word, KURE_TOP));
         return out;
@@ -929,8 +929,8 @@ public class LgcTermCandService {
     private static final Map<String, String> SAME_LABEL = Map.of("NAME", "같은 용어명", "ABBR", "같은 약어", "ALIAS", "별칭", "SYNONYM", "동의어");
 
     /**
-     * 같은 말인 등록 용어를 KURE 맨 위에 둔다(2026-12-22 「이미 용어관리에 등록된 용어를 조회하면 KURE 에서는 나와야지」) — 점수가 낮아 상위 5개에
-     * 못 들어도 넣는다. 이미 있으면 그 행을 위로 올리고 {@code sameBy}·{@code reason} 을 붙인다. 행 수는 같은 말 수가 5개를 넘지 않는 한 5개.
+     * 같은 말인 등록 용어를 KURE 맨 위에 둔다(2026-12-22 「이미 용어관리에 등록된 용어를 조회하면 KURE 에서는 나와야지」) — 점수가 낮아 상위 {@value #KURE_TOP}개에
+     * 못 들어도 넣는다. 이미 있으면 그 행을 위로 올리고 {@code sameBy}·{@code reason} 을 붙인다. 행 수는 같은 말 수가 {@value #KURE_TOP}개를 넘지 않는 한 {@value #KURE_TOP}개까지.
      */
     static Map<String, Object> withSame(Map<String, Object> out, List<Map<String, Object>> same) {
         if (same.isEmpty()) {
@@ -968,10 +968,10 @@ public class LgcTermCandService {
         return o;
     }
 
-    /** KURE 사전 용어 + 확인함 대상 섞어 점수 상위 5개. */
+    /** KURE 사전 용어 + 확인함 대상 섞어 점수 상위 {@value #KURE_TOP}개. */
     private Map<String, Object> kureMixed(String word, long selfCandId, List<LgcCandRules.Peer> peers) {
         Map<String, Object> out = kure(word);
-        // 확인함 대상(등록 전 용어)도 용어처럼 — 같은 점수 계산으로 섞어 상위 5개(2026-12-22). 자기 자신·같은 낱말은 뺀다
+        // 확인함 대상(등록 전 용어)도 용어처럼 — 같은 점수 계산으로 섞는다(2026-12-22). 자기 자신·같은 낱말은 뺀다
         List<LgcCandRules.Peer> others = peers.stream().filter(p -> p.candId() != selfCandId && !p.word().equals(word)).toList();
         List<Map<String, Object>> prov = tokenSimilarity.scorePeers(word, others, KURE_TOP);
         if (prov.isEmpty()) {
@@ -1006,8 +1006,8 @@ public class LgcTermCandService {
         return tokenSimilarity.scoreRefs(word, store.refWords(), KURE_REF_TOP);
     }
 
-    /** KURE 비슷한 용어 수. */
-    static final int KURE_TOP = 5;
+    /** KURE 비슷한 용어 수(화면은 5줄 높이, 나머지는 스크롤). */
+    static final int KURE_TOP = 10;
 
     private Map<String, Object> kure(String word) {
         Map<String, Object> token = new LinkedHashMap<>();
