@@ -1,0 +1,150 @@
+{
+ "version": 1,
+ "spec": {
+  "screenId": "M301001010",
+  "title": "배차정보 조회",
+  "breadcrumb": "부재료관리 > 입고관리 > 배차정보 조회",
+  "buttons": [
+   {
+    "id": "btn_search",
+    "label": "조회",
+    "primary": true
+   }
+  ],
+  "filters": [
+   {
+    "key": "alcCarNo",
+    "label": "배차번호",
+    "type": "text"
+   },
+   {
+    "key": "alcCarDd",
+    "label": "예정일",
+    "type": "dateRange",
+    "value": [
+     "2026-12-20",
+     "2026-12-24"
+    ]
+   }
+  ],
+  "grids": [
+   {
+    "id": "master",
+    "title": "배차 공통 정보",
+    "rowKey": "alcCarNo",
+    "buttons": [
+     {
+      "id": "btn_ret_print",
+      "label": "반출증"
+     }
+    ],
+    "columns": [
+     {
+      "key": "alcCarNo",
+      "header": "배차번호",
+      "width": 130,
+      "kind": "text",
+      "pinned": true
+     },
+     {
+      "key": "smtlAlcPrgNm",
+      "header": "상태",
+      "width": 80,
+      "kind": "badge",
+      "tones": {
+       "확정": "info",
+       "완료": "success"
+      }
+     },
+     {
+      "key": "smtlSlpNm",
+      "header": "공급업체",
+      "width": 150,
+      "kind": "text"
+     },
+     {
+      "key": "alcCarDd",
+      "header": "입(출)문예정일",
+      "width": 120,
+      "kind": "date"
+     }
+    ],
+    "rowTone": null,
+    "rows": [
+     {
+      "alcCarNo": "D1221-001",
+      "smtlAlcPrgNm": "완료",
+      "alcCarDd": "2026-12-21",
+      "smtlSlpNm": "가나포장"
+     },
+     {
+      "alcCarNo": "D1221-002",
+      "smtlAlcPrgNm": "확정",
+      "alcCarDd": "2026-12-21",
+      "smtlSlpNm": "다라필름"
+     },
+     {
+      "alcCarNo": "D1222-001",
+      "smtlAlcPrgNm": "확정",
+      "alcCarDd": "2026-12-22",
+      "smtlSlpNm": "마바도료"
+     }
+    ]
+   },
+   {
+    "id": "detail",
+    "title": "배차 상세 정보",
+    "rowKey": "smtlId",
+    "parentKey": "alcCarNo",
+    "columns": [
+     {
+      "key": "smtlId",
+      "header": "포장ID",
+      "width": 100,
+      "kind": "text"
+     },
+     {
+      "key": "grp",
+      "header": "배차",
+      "children": [
+       {
+        "key": "alcCarQty",
+        "header": "수량",
+        "width": 80,
+        "kind": "number"
+       },
+       {
+        "key": "alcCarUnt",
+        "header": "단위",
+        "width": 60,
+        "kind": "text"
+       }
+      ]
+     }
+    ],
+    "rows": [
+     {
+      "alcCarNo": "D1221-001",
+      "smtlId": "P0001",
+      "alcCarQty": 1200,
+      "alcCarUnt": "KG"
+     },
+     {
+      "alcCarNo": "D1221-002",
+      "smtlId": "P0002",
+      "alcCarQty": 800,
+      "alcCarUnt": "KG"
+     },
+     {
+      "alcCarNo": "D1221-002",
+      "smtlId": "P0003",
+      "alcCarQty": 450,
+      "alcCarUnt": "KG"
+     }
+    ]
+   }
+  ],
+  "form": null,
+  "popup": null
+ }
+}
