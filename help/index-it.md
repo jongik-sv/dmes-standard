@@ -1,8 +1,12 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0257bd581a83ba441cc24b4b9598a39c93481ddb595b0dc34fcf0e0ec9823dcf -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fb173b600e1e0635e5912701dae68d86f407efcd1ae9abf5b547ce578aad7e42 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
 
+- [AI 예약 — IT 담당자 안내](screen/mcm/aiAgentJob/it.md)
+  AI 예약의 실행 흐름, 권한 판정, 설정, 장애 대응과 소스 위치를 설명합니다
+  찾는 말: ONCE, 한 번만 실행, dispatchSample, AI_AGENT_ENABLED, aiAgentJob, AgentWorker, DONE_NOAI, BLOCKED, STOP_YN, make_schedule
+- [AI 예약 — 소스·서비스·권한](screen/mcm/aiAgentJob/it.gen.md)
 - [메뉴 관리 처리 흐름·저장 규칙](screen/mcm/commMenuMng/it.md)
   메뉴·메뉴 폴더 저장 규칙, 메뉴 ID 자동 부여, 장애 대응을 설명합니다
   찾는 말: 메뉴 저장 규칙, 메뉴 ID 자동 부여, 메뉴 순서, MENU_SEQ, 메뉴 폴더 삭제, 같은 폴더에 이 화면이 이미 있습니다, 모듈 폴더, FORM_URL 고정, MenuChangedEvent, MenuCatalog, 사이드바에 메뉴 안 보임
@@ -98,7 +102,7 @@
 - [마스터 코드 — 소스·서비스·권한](screen/mdm/codeMng/it.gen.md)
 - [컬럼 사전 처리 흐름·저장 규칙](screen/mdm/columnMng/it.md)
   컬럼 저장 규칙, 분해·팝업 처리, 장애 대응과 소스 위치를 설명합니다
-  찾는 말: 컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV
+  찾는 말: 컬럼 저장 규칙, 컬럼 분해, compare, MDM016, MDM017, MDM018, MDM019, MDM020, 표준 관리자, MDM_STD_ADMIN, 시스템 별칭, TB_MDM_COLUMN_SYSTEM, 확정 대기, termRegPop, domainRegPop, codeRegPop, TB_MDM_META_REV, TERM_IDS, 용어 변경 컬럼 이름, D-174
 - [컬럼 사전 — 소스·서비스·권한](screen/mdm/columnMng/it.gen.md)
 - [항목 편집 — IT 담당자 안내](screen/mdm/dataItemMng/it.md)
   항목 선분 저장 규칙, 카테고리·CSV·이력 처리와 장애 대응을 설명합니다
@@ -128,6 +132,10 @@
   전문 저장 검사, 길이 계산, 버전 단추와 장애 대응을 설명합니다
   찾는 말: 전문 저장 거부, LAYOUT_SAVE_REJECTED, L01, L09, L11, L12, L16, 시각 T, asOf, EAI 표준 헤더, 상수 재정의, 새 버전, 확정취소, MDM006, MDM013, LayoutDraftBuilder
 - [전문 레이아웃 — 소스·서비스·권한](screen/mdm/layoutMng/it.gen.md)
+- [기존 컬럼 관리 — IT 담당자 안내](screen/mdm/lgcColMng/it.md)
+  기존 컬럼 적재·다듬기·분해 규칙과 장애 대응, 소스 위치를 설명합니다
+  찾는 말: lgcColMngService, TB_MDM_LGC_COL, TB_MDM_LGC_LOAD, PROC_STAT, CLEAN_CMT, SPLIT_JSON, LegacyDescCleaner, 원본에 없음, MDM016, MDM_STD_ADMIN, MDM_STEWARD, 맵핑, TB_MDM_COL_MAP_RULE, V23, V53, 적재 회차, LOADING, confirmedPeers, repCandId, DUP, 겹쳐도 등록
+- [기존 컬럼 관리 — 소스·서비스·권한](screen/mdm/lgcColMng/it.gen.md)
 - [MDM 샘플 — IT 담당자 안내](screen/mdm/mdmSample/it.md)
   MDM 모듈 화면 적재 확인용 샘플의 구성, 등록, 장애 대응을 설명합니다
   찾는 말: mdmSample, MDM 샘플, 스캐폴드, MdmPageLayout, VersionStatusBadge, DraftLockBadge, MdmMenuSeeder
@@ -158,7 +166,7 @@
 - [룰 세트 — 소스·서비스·권한](screen/mdm/ruleSetMng/it.gen.md)
 - [용어 관리 — IT 담당자 안내](screen/mdm/termMng/it.md)
   용어 저장 규칙, 유사어 추천 계산, 임베딩 재인코딩과 소스 위치를 설명합니다
-  찾는 말: 용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder, 합성어, PART_TERM_IDS, 구성 용어, impactConfirmed, COMPOUND_ABBR_CHANGED
+  찾는 말: 용어 저장 규칙, 표기 의미 번호 중복, ENG_ABBR_DUP, 유사어 추천 점수, 임베딩, 재인코딩 배치, TermRecommendationCache, TermWriter, mdm.embedding.encoder, 합성어, PART_TERM_IDS, 구성 용어, impactConfirmed, COMPOUND_ABBR_CHANGED, COLUMNS_RENAMED, TermColumnCascade, 컬럼 이름 함께 변경, 자동 변경 불가, 후속 조치
 - [용어 관리 — 소스·서비스·권한](screen/mdm/termMng/it.gen.md)
 - [단위 마스터 — IT 담당자 안내](screen/mdm/unitMng/it.md)
   단위 저장·삭제 규칙, 환산 계산식, 거절 문구와 소스 위치를 설명합니다

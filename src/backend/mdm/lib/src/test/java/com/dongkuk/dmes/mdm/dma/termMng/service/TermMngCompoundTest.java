@@ -17,6 +17,10 @@ import static org.mockito.Mockito.when;
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingEncoder;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingRepository;
+import com.dongkuk.dmes.mdm.common.dictionary.ColumnPhysUsers;
+import com.dongkuk.dmes.mdm.common.metarev.MetaRevisionRecorder;
+import com.dongkuk.dmes.mdm.common.support.MdmJsonLists;
+import com.dongkuk.dmes.mdm.dma.support.TermColumnCascade;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache;
 import com.dongkuk.dmes.mdm.dma.support.TermWriter;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.RecommendRequest;
@@ -26,12 +30,13 @@ import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveRequest;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSaveResult;
 import com.dongkuk.dmes.mdm.dma.termMng.dto.TermSearchRequest;
 import com.dongkuk.dmes.mdm.entity.MdmColumn;
+import com.dongkuk.dmes.mdm.entity.MdmColumnSystem;
 import com.dongkuk.dmes.mdm.entity.MdmTerm;
 import com.dongkuk.dmes.mdm.repository.MdmColumnRepository;
+import com.dongkuk.dmes.mdm.repository.MdmColumnSystemRepository;
 import com.dongkuk.dmes.mdm.repository.MdmTermRepository;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,16 +56,20 @@ import org.springframework.test.util.ReflectionTestUtils;
  *   <li>10 약어는 구성 용어 약어를 {@code _} 로 이어 서버가 채운다(요청 약어 무시).</li>
  *   <li>11 단일어 약어에 {@code _} 금지(옛 행이 약어를 그대로 두면 받는다).</li>
  *   <li>12 자기 자신·순환 거부. 14 약어가 바뀌면 합성어 약어 연쇄 + 저장 전 확인 목록. 15 구성 용어 삭제 거부.</li>
+ *   <li>D-174(결정 14 변경) 용어명·약어가 바뀌면 그 용어(와 연쇄로 바뀐 합성어)를 쓰는 컬럼 이름도 함께 바뀐다. 겹치면 저장을 막는다.</li>
  *   <li>16 구성 후보(이름·옛 약어). 17 같은 구성 합성어 거부. 18 동음이의어 구성 용어는 의미를 고르게 한다.</li>
  * </ul>
  */
 class TermMngCompoundTest {
 
     private final Map<Long, MdmTerm> store = new LinkedHashMap<>();
-    private final Map<Long, List<MdmColumn>> columnsByTerm = new HashMap<>();
+    /** 컬럼 사전 흉내 — findUsingTermId 는 TERM_IDS 로 찾는다. */
+    private final Map<Long, MdmColumn> columnStore = new LinkedHashMap<>();
     private long nextId = 100;
     private MdmTermRepository repo;
     private TermMngService service;
+    private MetaRevisionRecorder recorder;
+    private ColumnPhysUsers followUps;
 
     @BeforeEach
     void setUp() {
@@ -71,8 +80,25 @@ class TermMngCompoundTest {
         MdmColumnRepository columns = mock(MdmColumnRepository.class);
         when(encoder.isEnabled()).thenReturn(false);
         when(cache.values()).thenReturn(List.of());
-        when(columns.findUsingTermId(anyLong()))
-                .thenAnswer(inv -> columnsByTerm.getOrDefault(inv.getArgument(0, Long.class), List.of()));
+        when(columns.findUsingTermId(anyLong())).thenAnswer(inv -> columnStore.values().stream()
+                .filter(c -> MdmJsonLists.readLongs(c.getTermIds()).contains(inv.getArgument(0, Long.class))).toList());
+        when(columns.findByPhysNameIn(any())).thenAnswer(inv -> {
+            Collection<String> names = inv.getArgument(0);
+            return columnStore.values().stream().filter(c -> names.contains(c.getPhysName())).toList();
+        });
+        when(columns.findByColumnNameIn(any())).thenAnswer(inv -> {
+            Collection<String> names = inv.getArgument(0);
+            return columnStore.values().stream().filter(c -> names.contains(c.getColumnName())).toList();
+        });
+        when(columns.save(any(MdmColumn.class))).thenAnswer(inv -> inv.getArgument(0));
+        MdmColumnSystemRepository systems = mock(MdmColumnSystemRepository.class);
+        when(systems.findByColumnIdIn(any())).thenAnswer(inv -> {
+            Collection<Long> ids = inv.getArgument(0);
+            return ids.contains(500L) ? List.of(new MdmColumnSystem(500L, "LEGACY", "WORK_NO")) : List.of();
+        });
+        recorder = mock(MetaRevisionRecorder.class);
+        followUps = mock(ColumnPhysUsers.class);
+        when(followUps.usersOf(any())).thenReturn(List.of());
         when(repo.findById(any())).thenAnswer(inv -> Optional.ofNullable(store.get(inv.getArgument(0, Long.class))));
         when(repo.findAllById(any())).thenAnswer(inv -> {
             Iterable<Long> ids = inv.getArgument(0);
@@ -110,7 +136,7 @@ class TermMngCompoundTest {
         org.mockito.Mockito.doAnswer(inv -> store.remove(inv.getArgument(0, MdmTerm.class).getTermId()))
                 .when(repo).delete(any(MdmTerm.class));
         service = new TermMngService(repo, embeddings, cache, encoder, new TermWriter(repo, embeddings, cache, encoder),
-                columns, TermMngService.NO_MIN_STAGE2_SCORE, 5, 5);
+                new TermColumnCascade(columns, systems, recorder, List.of(followUps)), TermMngService.NO_MIN_STAGE2_SCORE, 5, 5);
 
         put(1L, "작업", 1, "WK", null);
         put(2L, "사번", 1, "UID", null);
@@ -142,10 +168,22 @@ class TermMngCompoundTest {
         return r;
     }
 
-    private static MdmColumn column(long id, String name, String phys) {
+    private MdmColumn column(long id, String name, String phys, String termIds) {
         MdmColumn c = new MdmColumn(name, phys, null);
         ReflectionTestUtils.setField(c, "columnId", id);
+        c.setTermIds(termIds);
+        columnStore.put(id, c);
         return c;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(TermSaveResult r, String key) {
+        return (List<Map<String, Object>>) r.getImpact().get(key);
+    }
+
+    private static TermSaveRequest confirmed(TermSaveRequest r) {
+        r.setImpactConfirmed(true);
+        return r;
     }
 
     @Test
@@ -183,7 +221,7 @@ class TermMngCompoundTest {
         put(20L, "고객사", 1, "CUS_CMP", "[4,5]");
         BusinessException e = assertThrows(BusinessException.class,
                 () -> service.save(req(null, "고객업체", 1, null, "4,5")));
-        assertEquals("구성이 같은 합성어 「고객사」(CUS_CMP)이(가) 이미 있습니다. 「고객업체」은(는) 그 용어의 동의어로 등록하세요.",
+        assertEquals("구성이 같은 합성어 「고객사」(CUS_CMP)이(가) 이미 있습니다. 「고객업체」은(는) 그 용어의 별칭으로 등록하세요.",
                 e.getMessage());
         // 순서가 다르면 다른 구성이다
         assertTrue(service.save(req(null, "업체고객", 1, null, "5,4")).isSaved());
@@ -202,36 +240,93 @@ class TermMngCompoundTest {
     }
 
     @Test
-    void 약어가_바뀌면_합성어_약어가_연쇄로_바뀌고_저장_전에_목록을_확인한다() {
+    void 약어가_바뀌면_합성어_약어와_쓰는_컬럼_이름이_함께_바뀌고_저장_전에_목록을_확인한다() {
         put(20L, "작업자사번", 1, "WK_UID", "[1,2]");
         put(21L, "작업자사번번호", 1, "WK_UID_NO", "[20,6]");
         put(22L, "고객사", 1, "CUS_CMP", "[4,5]");
-        columnsByTerm.put(1L, List.of(column(500L, "작업 번호", "WK_NO")));
-        columnsByTerm.put(21L, List.of(column(501L, "작업자 사번 번호", "WK_UID_NO"), column(500L, "작업 번호", "WK_NO")));
+        column(500L, "작업 번호", "WK_NO", "[1,6]");
+        column(501L, "작업자사번번호", "WK_UID_NO", "[21]");
+        column(502L, "작업 사번", "WK_EMP", "[1,2]"); // 손으로 고친 물리명
+        column(503L, "고객사 번호", "CUS_CMP_NO", "[22,6]"); // 바뀌지 않는 용어만 쓴다
+        when(followUps.usersOf(any())).thenReturn(List.of(new ColumnPhysUsers.PhysUser("LAYOUT", "7",
+                "작업 실적 전문", List.of("1.000"), List.of("WK_NO"))));
 
         TermSaveResult first = service.save(req(1L, "작업", 1, "WRK", null));
         assertFalse(first.isSaved());
         assertEquals("WK", store.get(1L).getEngAbbr());
         assertEquals("WK_UID", store.get(20L).getEngAbbr());
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> compounds = (List<Map<String, Object>>) first.getImpact().get("compounds");
-        assertEquals(List.of("작업자사번 WK_UID→WRK_UID", "작업자사번번호 WK_UID_NO→WRK_UID_NO"), compounds.stream()
+        assertEquals(List.of("작업자사번 WK_UID→WRK_UID", "작업자사번번호 WK_UID_NO→WRK_UID_NO"), list(first, "compounds").stream()
                 .map(m -> m.get("termName") + " " + m.get("oldAbbr") + "→" + m.get("newAbbr")).toList());
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> cols = (List<Map<String, Object>>) first.getImpact().get("columns");
-        assertEquals(List.of("작업 번호", "작업자 사번 번호"), cols.stream().map(m -> m.get("columnName")).toList());
+        assertEquals(List.of("작업 번호 WK_NO→작업 번호 WRK_NO", "작업자사번번호 WK_UID_NO→작업자사번번호 WRK_UID_NO"),
+                list(first, "columns").stream().map(m -> m.get("columnName") + " " + m.get("physName") + "→"
+                        + m.get("newColumnName") + " " + m.get("newPhysName")).toList());
         assertEquals(2, first.getImpact().get("columnTotal"));
+        assertEquals(List.of("작업 사번 WK_EMP 물리명이 용어 약어로 다시 만든 값(WK_UID)과 다릅니다"), list(first, "autoFail").stream()
+                .map(m -> m.get("columnName") + " " + m.get("physName") + " " + m.get("reason")).toList());
+        assertEquals(1, first.getImpact().get("autoFailTotal"));
+        assertEquals(List.of("LAYOUT 작업 실적 전문 [WK_NO]"), list(first, "followUps").stream()
+                .map(m -> m.get("kind") + " " + m.get("targetName") + " " + m.get("physNames")).toList());
+        verify(followUps).usersOf(java.util.Set.of("WK_NO", "WK_UID_NO"));
         verify(repo, never()).saveAndFlush(any(MdmTerm.class));
+        assertEquals("WK_NO", columnStore.get(500L).getPhysName(), "확인 전에는 쓰지 않는다");
 
-        TermSaveRequest confirmed = req(1L, "작업", 1, "WRK", null);
-        confirmed.setImpactConfirmed(true);
-        TermSaveResult second = service.save(confirmed);
+        TermSaveResult second = service.save(confirmed(req(1L, "작업", 1, "WRK", null)));
         assertTrue(second.isSaved());
         assertTrue(second.getWarnings().contains(TermMngService.WARN_COMPOUND_ABBR_CHANGED));
+        assertTrue(second.getWarnings().contains(TermMngService.WARN_COLUMNS_RENAMED));
         assertEquals("WRK", store.get(1L).getEngAbbr());
         assertEquals("WRK_UID", store.get(20L).getEngAbbr());
         assertEquals("WRK_UID_NO", store.get(21L).getEngAbbr());
         assertEquals("CUS_CMP", store.get(22L).getEngAbbr());
+        assertEquals("WRK_NO", columnStore.get(500L).getPhysName());
+        assertEquals("WRK_UID_NO", columnStore.get(501L).getPhysName());
+        assertEquals("WK_EMP", columnStore.get(502L).getPhysName(), "자동 변경 불가는 그대로");
+        assertEquals("CUS_CMP_NO", columnStore.get(503L).getPhysName());
+        verify(recorder).column("WK_NO", "WRK_NO", true, java.util.Set.of("WORK_NO"));
+        verify(recorder).column("WK_UID_NO", "WRK_UID_NO", true, java.util.Set.of());
+    }
+
+    @Test
+    void 용어명이_바뀌면_쓰는_컬럼_논리명이_바뀐다() {
+        column(500L, "작업 번호", "WK_NO", "[1,6]");
+        column(504L, "고객번호", "CUS_NO", "[4,6]");
+        TermSaveResult first = service.save(req(6L, "넘버", 1, "NO", null));
+        assertFalse(first.isSaved(), "약어가 그대로여도 용어명이 바뀌면 확인받는다");
+        assertEquals(List.of(), list(first, "compounds"));
+        TermSaveResult second = service.save(confirmed(req(6L, "넘버", 1, "NO", null)));
+        assertTrue(second.isSaved());
+        assertEquals("작업 넘버", columnStore.get(500L).getColumnName());
+        assertEquals("고객넘버", columnStore.get(504L).getColumnName());
+        assertEquals("WK_NO", columnStore.get(500L).getPhysName());
+        verify(recorder).column("WK_NO", "WK_NO", true, java.util.Set.of("WORK_NO"));
+    }
+
+    @Test
+    void 새_컬럼_이름이_다른_컬럼과_겹치면_저장을_막는다() {
+        column(500L, "작업 번호", "WK_NO", "[1,6]");
+        column(510L, "직무 번호", "JOB_NO", "[7,6]");
+        BusinessException e = assertThrows(BusinessException.class, () -> service.save(req(1L, "작업", 1, "JOB", null)));
+        assertTrue(e.getMessage().startsWith("용어를 바꾸면 이 용어를 쓰는 컬럼 이름이 겹치거나 너무 길어져 저장할 수 없습니다."), e.getMessage());
+        assertTrue(e.getMessage().contains("「작업 번호」(WK_NO) 새 물리명 JOB_NO 이(가) 컬럼 「직무 번호」(JOB_NO)와 겹칩니다"),
+                e.getMessage());
+        // 확인하고 보내도 막는다
+        assertThrows(BusinessException.class, () -> service.save(confirmed(req(1L, "작업", 1, "JOB", null))));
+        assertEquals("WK", store.get(1L).getEngAbbr());
+        verify(repo, never()).saveAndFlush(any(MdmTerm.class));
+
+        // 논리명 겹침 — 번호 → 사번 이면 「작업 번호」가 「작업 사번」과 같아진다
+        column(511L, "작업 사번", "WK_UID", "[1,2]");
+        BusinessException named = assertThrows(BusinessException.class, () -> service.save(req(6L, "사번", 5, "NO", null)));
+        assertTrue(named.getMessage().contains("새 논리명 작업 사번 이(가) 컬럼 「작업 사번」(WK_UID)와 겹칩니다"), named.getMessage());
+    }
+
+    @Test
+    void 새_물리명이_50자를_넘으면_저장을_막는다() {
+        column(500L, "작업 번호", "WK_NO", "[1,6]");
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> service.save(req(1L, "작업", 1, "W".repeat(48), null)));
+        assertTrue(e.getMessage().contains("「작업 번호」(WK_NO) 새 물리명 " + "W".repeat(48) + "_NO 이(가) 50자를 넘습니다"),
+                e.getMessage());
     }
 
     @Test

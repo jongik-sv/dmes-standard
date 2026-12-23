@@ -320,6 +320,23 @@ describe("ChatPanel 생각·추천 질문·근거", () => {
     expect(tid("chat-thinking")!.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("화면 할 일 단추 — 없으면 그리지 않고, 누르면 onClick, 진행 중이거나 disabled 면 막힌다", () => {
+    show(props());
+    expect(tid("chat-screen-tasks")).toBeNull();
+    const onClick = vi.fn();
+    show(props({ screenTasks: { label: "이 화면 할 일", title: "지금 화면에서 할 수 있는 일을 고릅니다", onClick } }));
+    const b = tid("chat-screen-tasks") as HTMLButtonElement;
+    expect([b.textContent, b.title, b.disabled]).toEqual(["이 화면 할 일", "지금 화면에서 할 수 있는 일을 고릅니다", false]);
+    click(b);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    show(props({ screenTasks: { label: "이 화면 할 일", onClick }, busyText: "답을 기다리는 중" }));
+    expect((tid("chat-screen-tasks") as HTMLButtonElement).disabled).toBe(true);
+    show(props({ screenTasks: { label: "이 화면 할 일", disabled: true, onClick } }));
+    expect((tid("chat-screen-tasks") as HTMLButtonElement).disabled).toBe(true);
+    click(tid("chat-screen-tasks"));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it("자동 처리 단추 — 없으면 그리지 않고, 켜면 눌림 표시·경고 모양, 진행 중에도 바꿀 수 있다", () => {
     show(props());
     expect(tid("chat-auto-run")).toBeNull();
@@ -428,6 +445,50 @@ describe("ChatPanel 음성 입력", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("voiceAutoSendMs — 조용한 시간 전에 브라우저가 스스로 끝내면 다시 켜서 이어 듣고, 시간이 차면 앞뒤 말을 함께 보낸다", () => {
+    vi.useFakeTimers();
+    try {
+      support();
+      const p = props({ voiceAutoSendMs: 5000 });
+      show(p);
+      click(mic());
+      const first = rec();
+      first.say("정보기술팀", true);
+      act(() => void vi.advanceTimersByTime(2000));
+      act(() => first.onerror?.({ error: "no-speech" }));
+      act(() => first.onend?.());
+      expect(rec()).not.toBe(first);
+      expect(rec().start).toHaveBeenCalledTimes(1);
+      expect(tid("chat-voice-error")).toBeNull();
+      expect(tid("chat-composer-note")?.textContent).toBe("듣는 중 · 5초 쉬면 보냅니다");
+      rec().say("사용자 조회해줘", true);
+      expect(input().value).toBe("정보기술팀 사용자 조회해줘");
+      act(() => void vi.advanceTimersByTime(3000));
+      act(() => rec().onend?.()); // 말 없이 또 끝나도 남은 2초만 더 센다
+      act(() => void vi.advanceTimersByTime(1999));
+      expect(rec().stop).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect(rec().stop).toHaveBeenCalledTimes(1);
+      act(() => rec().onend?.());
+      expect(p.onSend).toHaveBeenCalledTimes(1);
+      expect(p.onSend).toHaveBeenCalledWith("정보기술팀 사용자 조회해줘");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("voiceAutoSendMs — 켜자마자 계속 끝나면 다시 켜기를 그만두고 들은 글을 보낸다", () => {
+    support();
+    const p = props({ voiceAutoSendMs: 5000 });
+    show(p);
+    click(mic());
+    rec().say("조회해줘", true);
+    for (let i = 0; i < 6; i++) act(() => rec().onend?.());
+    expect(p.onSend).toHaveBeenCalledTimes(1);
+    expect(p.onSend).toHaveBeenCalledWith("조회해줘");
+    expect(mic()?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("voiceAutoSendMs — 사람이 마이크로 멈추거나 입력 칸에 쓰면 보내지 않는다", () => {

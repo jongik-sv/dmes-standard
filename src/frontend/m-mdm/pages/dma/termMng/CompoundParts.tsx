@@ -4,7 +4,7 @@
  * termMng 합성어(D-172) 칸 — 상세 표 안의 「구성 용어」·「구성 후보」 내용. 용어 관리 업무에만 쓰는 부품이라 화면 폴더에 둔다.
  *
  * - {@link PartsField}: 구성 용어 칩(순서 ◀ ▶·빼기 ×)과 [찾기]·[추가]. 의미를 고르지 않은 동음이의어 칩은 의미 선택 칸이 된다(결정 18).
- * - {@link CompoundCheck}: 서버 확인 결과 — 문제(결정 12 등)와 같은 구성 합성어(결정 17, 새 용어면 [동의어로 등록]).
+ * - {@link CompoundCheck}: 서버 확인 결과 — 문제(결정 12 등)와 같은 구성 합성어(결정 17, 새 용어면 [별칭으로 등록]).
  * - {@link SuggestionList}: 이름·옛 약어로 찾은 구성 후보와 [이 구성 사용](결정 16 — 사람이 확인해 고른다).
  *
  * 모두 memo 라 다른 칸을 입력하는 동안에는 다시 그리지 않는다(Screen-Performance-Guide R12). 콜백은 상세 폼이 useCallback 으로 고정해 넘긴다.
@@ -34,8 +34,8 @@ import {
 } from "./compound";
 import type { CompoundSuggestion, PartRef, RecommendCandidate, TermPart } from "./types";
 
-/** [동의어로 등록] 대상 — 추천 후보 행이나 같은 구성 합성어. */
-export type SynonymTarget = Pick<RecommendCandidate, "termId" | "termName">;
+/** [별칭으로 등록] 대상 — 추천 후보 행이나 같은 구성 합성어. */
+export type AliasTarget = Pick<RecommendCandidate, "termId" | "termName">;
 
 const LINE: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--spacing-xs)" };
 const CHIP: CSSProperties = {
@@ -276,21 +276,21 @@ function PartPicker({
   );
 }
 
-/** 서버 확인 결과 — 문제 목록과 같은 구성 합성어. 새 용어면 같은 구성 합성어의 동의어로 등록할 수 있다(결정 17). */
+/** 서버 확인 결과 — 문제 목록과 같은 구성 합성어. 새 용어면 같은 구성 합성어의 별칭으로 등록할 수 있다(결정 17). */
 export const CompoundCheck = memo(function CompoundCheck({
   problems,
   sameCompound,
   isNew,
-  canRegisterSynonym,
+  canRegisterAlias,
   busy,
-  onRegisterSynonym,
+  onRegisterAlias,
 }: {
   problems: readonly string[];
   sameCompound: PartRef | null;
   isNew: boolean;
-  canRegisterSynonym: boolean;
+  canRegisterAlias: boolean;
   busy: boolean;
-  onRegisterSynonym: (target: SynonymTarget) => void;
+  onRegisterAlias: (target: AliasTarget) => void;
 }) {
   if (problems.length === 0 && !sameCompound) return null;
   const same = sameCompound && isResolved(sameCompound) ? sameCompound : null;
@@ -307,15 +307,15 @@ export const CompoundCheck = memo(function CompoundCheck({
         <div style={{ ...LINE, marginTop: "var(--spacing-xs)" }} data-testid="term-parts-same">
           <span className="form-error-message">{sameCompoundMessage(same)}</span>
           {isNew && (
-            // 저장이라 AI 도우미는 채팅 확인 뒤 누른다(추천 행 [동의어로 등록] 과 같다).
+            // 저장이라 AI 도우미는 채팅 확인 뒤 누른다(추천 행 [별칭으로 등록] 과 같다).
             <Button
               size="mini"
               data-testid="term-parts-same-register"
               aiPress="confirm"
-              disabled={!canRegisterSynonym || busy}
-              onClick={() => onRegisterSynonym({ termId: same.termId, termName: same.termName })}
+              disabled={!canRegisterAlias || busy}
+              onClick={() => onRegisterAlias({ termId: same.termId, termName: same.termName })}
             >
-              동의어로 등록
+              별칭으로 등록
             </Button>
           )}
         </div>

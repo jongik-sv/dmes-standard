@@ -7,6 +7,7 @@ import { downloadBlob } from "./capture";
 import { recordingEventsFileName, startRecordOverlay } from "./record-overlay";
 import {
   formatElapsed,
+  RECORD_MAX_MS,
   recordingFileName,
   recordingUnsupportedReason,
   startScreenRecording,
@@ -44,7 +45,8 @@ function downloadEventsText(text: string, videoFileName: string): boolean {
 
 /**
  * 포털 머리 「녹화」 단추(시험판). 누르면 화면 공유 창이 뜨고, 고르면 녹화를 시작한다.
- * 녹화 중에는 빨간 점과 「중지 0:12」 처럼 지난 시간을 보이고, 다시 누르면 멈추고 영상을 내려받는다.
+ * 녹화 중에는 빨간 점과 「중지 0:12 / 0:30」 처럼 지난 시간과 최대 길이를 보이고, 다시 누르면 멈추고 영상을 내려받는다.
+ * 최대 길이(30초)가 되면 녹화가 스스로 멈추고 같은 내려받기를 한다(2026-12-18).
  *
  * <p>녹화하는 동안 표시 층(./record-overlay)이 클릭·드래그·특수 키·오류를 화면에 그려 영상에 함께 찍히게 하고,
  * 멈추면 영상 옆에 같은 이름의 동작 기록(-events.txt)도 내려받는다.
@@ -57,6 +59,7 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [starting, setStarting] = useState(false);
   const [now, setNow] = useState(0);
+  const [maxMs, setMaxMs] = useState(RECORD_MAX_MS);
   const recordingRef = useRef<ScreenRecording | null>(null);
   const startingRef = useRef(false);
 
@@ -95,6 +98,7 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
           recordingRef.current = recording;
           setStartedAt(recording.startedAt);
           setNow(recording.startedAt);
+          setMaxMs(recording.maxMs);
           onRecordingChange?.(recording);
           const overlay = startRecordOverlay({ startedAt: recording.startedAt, getArea: getTarget });
           void recording.done
@@ -109,13 +113,17 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
                 // 영상을 먼저 받는다. 연속 내려받기가 막히면 동작 기록만 빠진다.
                 downloadBlob(blob, videoFileName);
                 const eventsSaved = downloadEventsText(overlay.toText(title), videoFileName);
+                // 최대 길이로 멈췄으면 그 사실을 앞에 붙인다(사용자가 누르지 않았는데 멈췄으므로).
+                const limitNote = recording.endedByLimit ? `${Math.round(recording.maxMs / 1000)}초가 되어 녹화를 마쳤습니다. ` : "";
                 // 두 번째 파일은 브라우저가 「여러 파일 다운로드」 를 물을 수 있다(막아도 오류가 나지 않아 알 수 없다).
                 notifications.show({
-                  message: eventsSaved
-                    ? "녹화 영상과 동작 기록을 내려받았습니다. 동작 기록이 안 보이면 브라우저의 「여러 파일 다운로드」 를 허용하세요."
-                    : "녹화 영상을 내려받았습니다.",
+                  message:
+                    limitNote +
+                    (eventsSaved
+                      ? "녹화 영상과 동작 기록을 내려받았습니다. 동작 기록이 안 보이면 브라우저의 「여러 파일 다운로드」 를 허용하세요."
+                      : "녹화 영상을 내려받았습니다."),
                   color: "teal",
-                  autoClose: eventsSaved ? 4000 : 2000,
+                  autoClose: eventsSaved || limitNote ? 4000 : 2000,
                 });
               },
               (err: unknown) => {
@@ -148,7 +156,7 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
     ? "녹화를 멈추고 영상을 내려받습니다"
     : unsupported
       ? `녹화할 수 없습니다 — ${unsupported}`
-      : "지금 화면을 동영상(초당 10장)으로 녹화합니다. 클릭·드래그·특수 키·오류를 화면에 표시하고, 다시 누르면 영상과 동작 기록을 내려받습니다";
+      : `지금 화면을 동영상(초당 10장)으로 최대 ${Math.round(RECORD_MAX_MS / 1000)}초 녹화합니다. 클릭·드래그·특수 키·오류를 화면에 표시하고, 다시 누르거나 ${Math.round(RECORD_MAX_MS / 1000)}초가 되면 영상과 동작 기록을 내려받습니다`;
 
   return (
     <button
@@ -164,7 +172,9 @@ export function RecordButton({ canStart, getTarget, getTitle, onRecordingChange 
       {recording ? (
         <>
           <span className="portal-shell__record-dot" aria-hidden="true" />
-          <span>중지 {formatElapsed(now - startedAt)}</span>
+          <span>
+            중지 {formatElapsed(Math.min(now - startedAt, maxMs))} / {formatElapsed(maxMs)}
+          </span>
         </>
       ) : (
         <>

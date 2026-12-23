@@ -334,9 +334,24 @@ body > .ag-popup {
   background-color: var(--color-warning-soft) !important;
 }
 
-/* 값을 넣는 칸 — 입력 칸임을 배경으로 보인다(편집 가능한 행에만 건다). 경고·수정 표시가 있으면 그쪽이 이긴다. */
+/* 값을 넣는 칸 — 입력 칸임을 배경으로 보인다. editable 칸에 AgDataGrid 가 저절로 단다(column-defs GRID_INPUT_CELL_CLASS, 2026-12-18).
+   경고·수정·오류 표시(!important)가 있으면 그쪽이 이긴다. */
 .cm-data-grid .ag-cell.cell-input {
   background-color: var(--color-input-cell);
+}
+
+/* 고른 행은 선택색과 섞어 입력 칸과 현재 행을 함께 보인다. */
+.cm-data-grid .ag-row-selected .ag-cell.cell-input,
+.cm-data-grid .ag-row-highlighted .ag-cell.cell-input {
+  background-color: color-mix(in srgb, var(--color-input-cell) 45%, var(--cm-grid-row-selected-color));
+}
+
+/* 행 상태(추가·수정·삭제·오류)가 있으면 행 색이 이긴다 — 입력 칸 색이 저장 대상 표시를 가리지 않게. 고른 행이어도 같다(위 규칙보다 뒤). */
+.cm-data-grid .ag-row-inserted .ag-cell.cell-input,
+.cm-data-grid .ag-row-modified .ag-cell.cell-input,
+.cm-data-grid .ag-row-deleted .ag-cell.cell-input,
+.cm-data-grid .ag-row-error .ag-cell.cell-input {
+  background-color: transparent;
 }
 
 .cm-data-grid .ag-cell.cell-edited {

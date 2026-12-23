@@ -7,9 +7,9 @@
  * (A-RECO, 리포에 선례가 없어 새로 만든다 — 순수 `setTimeout`+`AbortController`).
  *
  * 2026-12-17 결정 4·6·8:
- *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 0.85 이상 후보가 있으면 한 번 묻는다(공통 확인 창).
+ *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 점수가 기준(모델마다 다름, KURE-v1 0.85) 이상인 후보가 있으면 한 번 묻는다(공통 확인 창).
  *   - 저장 응답의 동의어 겹침 경고(synonymWarnings)를 저장 뒤 보인다.
- *   - 추천 행 [동의어로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 동의어로 저장한다.
+ *   - 추천 행 [별칭으로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 별칭으로 저장한다.
  *
  * D-172 합성어:
  *   - 목록 「구성」 칸에 구성 용어를 「고객 + 업체」로 보인다(동음이의어는 의미 번호를 붙인다).
@@ -37,10 +37,13 @@ import { AgDataGrid, GridLimitNotice, GridPanel, type GridColumn } from "@dk-oas
 import { ProgressBar } from "@dk-oasis/shared/form";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { FIRST_SEARCH_LIMIT } from "@/oasis-screen";
-import { MdmPageLayout } from "@/shell";
+import { scoreGuideOf } from "@/score-guide";
+import { MdmPageLayout, useMdmPageParams } from "@/shell";
 
-import { addSynonymTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
+import { addAliasTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
 import {
+  COLUMNS_RENAMED,
+  COLUMNS_RENAMED_MESSAGE,
   COMPOUND_ABBR_CHANGED,
   COMPOUND_ABBR_CHANGED_MESSAGE,
   deriveAbbr,
@@ -49,11 +52,11 @@ import {
   partsText,
   unresolvedMessage,
 } from "./compound";
-import type { SynonymTarget } from "./CompoundParts";
+import type { AliasTarget } from "./CompoundParts";
 import { findSimilarAlert, saveWarningLines, similarAlertMessage, type SimilarAlert } from "./similar";
 import { TermDetailPane, type TermDetailHandle } from "./TermDetailPane";
 import {
-  initialFilters,
+  emptyFilters,
   emptyTermForm,
   termFormFromRow,
   type TermForm,
@@ -70,7 +73,7 @@ const SCREEN_ID = "termMng";
 async function similarBeforeSave(form: TermForm): Promise<SimilarAlert | null> {
   try {
     const payload = await recommend(null, form.termName, form.engName);
-    return findSimilarAlert(payload.candidates ?? []);
+    return findSimilarAlert(payload.candidates ?? [], scoreGuideOf(payload.scoreGuide));
   } catch {
     return null;
   }
@@ -87,11 +90,14 @@ const TERM_COLUMNS: GridColumn[] = [
   { key: "synonymsText", header: "동의어", meta: "SYNONYMOUS_LIST", width: 220, align: "left" },
 ];
 
-export default function TermMngPage() {
+/** 용어 관리 화면 경로(넘김 규약 `openMdmPage`). */
+const COMPONENT_PATH = "dma/termMng";
+
+export default function TermMngPage({ tabId }: { tabId?: string } = {}) {
   // 새 창으로 분리할 때 이어받는 상태(useCarryState) — 조회 조건·조회 결과(bulky)·건수·전체 보기 여부·선택 행(selectedTermId).
   // 선택 행의 상세 폼(입력 값은 TermDetailPane 이 가진다)은 이어받지 않는다. 선택 키만 남으면 같은 행을 눌러도 폼이 안 채워지므로
   // (`handleRowClick` 이 같은 행이면 빠져나간다) 새 창에서 이어받은 행으로 폼 적재 함수(`loadForm`)를 직접 한 번 부른다.
-  const [filters, setFilters] = useCarryState<TermMngFilters>("filters", initialFilters);
+  const [filters, setFilters] = useCarryState<TermMngFilters>("filters", emptyFilters);
   const [rows, setRows] = useCarryState<TermRow[]>("rows", [], { bulky: true });
   /** 목록이 상한으로 잘렸을 때의 전체 건수(안 잘렸으면 null). */
   const [rowsTotal, setRowsTotal] = useCarryState<number | null>("rowsTotal", null);
@@ -128,7 +134,7 @@ export default function TermMngPage() {
     setImpactMessage(null);
     answer?.(ok);
   }, []);
-  // 추천 행 [동의어로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
+  // 추천 행 [별칭으로 등록] 은 머리 버튼이 아니라 PageLayout 이 권한을 보지 않는다 — 저장(save) 권한으로 직접 막는다.
   const rbac = useUserButtonRbac(true);
   const canSave = canDoButton(rbac, SCREEN_ID, "save");
 
@@ -150,10 +156,11 @@ export default function TermMngPage() {
 
   // [조회] 는 첫 조회 상한(R1)을 걸고, [전체 보기] 는 상한 없이 받는다. 저장·삭제 뒤 재조회는 지금 모드를 따른다.
   // keepTermId 는 행 없이 복원돼 재조회할 때만 준다 — 받은 목록에 그 행이 있으면 선택을 비우지 않고 폼을 다시 채운다.
-  const handleSearch = useCallback(async (all = false, keepTermId: number | null = null) => {
+  const handleSearch = useCallback(async (all = false, keepTermId: number | null = null, override?: TermMngFilters) => {
     setIsBusy(true);
     try {
-      const payload = await searchTerms(filters.keyword, filters.systems, filters.context, all ? undefined : FIRST_SEARCH_LIMIT);
+      const f = override ?? filters;
+      const payload = await searchTerms(f.keyword, f.systems, f.context, all ? undefined : FIRST_SEARCH_LIMIT);
       const list = payload.list ?? [];
       setRows(list);
       setRowsTotal(payload.truncated ? (payload.totalCount ?? null) : null);
@@ -167,6 +174,14 @@ export default function TermMngPage() {
       setIsBusy(false);
     }
   }, [filters, loadForm, setRows, setRowsTotal, setShowAll, setSelectedTermId]);
+
+  // 다른 화면에서 넘겨받은 검색어·용어(예: 기존 컬럼 관리 KURE 용어명 링크, 2026-12-22) — 그 검색어로 조회하고 그 용어를 고른다
+  useMdmPageParams(COMPONENT_PATH, tabId, (params) => {
+    if (!params.keyword) return;
+    const next = { ...emptyFilters(), keyword: params.keyword };
+    setFilters(next);
+    void handleSearch(false, params.termId ? Number(params.termId) : null, next);
+  });
 
   // 첫 진입 자동 조회 없음 — [조회] 버튼으로만 조회(2026-10-02 사용자 요청)
   // 분리 창이 조회 결과(행)를 못 받았을 때만 이어받은 조건으로 한 번 다시 조회한다(조회 안 한 탭은 재조회하지 않는다).
@@ -235,7 +250,7 @@ export default function TermMngPage() {
     setWarningMessage(null);
     try {
       let result = await saveTerm(form);
-      // 결정 14 — 약어가 바뀌어 영향받는 합성어·컬럼이 있으면 서버는 아무것도 쓰지 않고 목록을 준다. [취소] 면 폼을 그대로 둔다.
+      // 결정 14·D-174 — 용어명·약어가 바뀌어 함께 바뀌는 합성어·컬럼이 있으면 서버는 아무것도 쓰지 않고 목록을 준다. [취소] 면 폼을 그대로 둔다.
       if (result.saved === false) {
         if (!(await askImpact(impactConfirmMessage(result.impact)))) return;
         result = await saveTerm(form, true);
@@ -244,8 +259,12 @@ export default function TermMngPage() {
       const abbr = form.parts.length > 0 ? (deriveAbbr(form.parts) ?? form.engAbbr) : form.engAbbr;
       const lines = saveWarningLines(result.warnings, result.synonymWarnings, abbr);
       if (lines.length > 0) setWarningMessage(lines.join("\n"));
-      if ((result.warnings ?? []).includes(COMPOUND_ABBR_CHANGED)) {
-        showMessage({ message: COMPOUND_ABBR_CHANGED_MESSAGE, alertType: "info", toast: true });
+      const changed = [
+        (result.warnings ?? []).includes(COMPOUND_ABBR_CHANGED) ? COMPOUND_ABBR_CHANGED_MESSAGE : null,
+        (result.warnings ?? []).includes(COLUMNS_RENAMED) ? COLUMNS_RENAMED_MESSAGE : null,
+      ].filter((m): m is string => m != null);
+      if (changed.length > 0) {
+        showMessage({ message: changed.join(" "), alertType: "info", toast: true });
       }
       await handleSearch(showAll);
     } catch (e) {
@@ -256,22 +275,22 @@ export default function TermMngPage() {
   }, [validate, handleSearch, showAll, confirm, showMessage, askImpact]);
 
   /**
-   * 결정 8 [동의어로 등록] — 지금 입력한 새 용어의 표기를 후보 용어(추천 행, 또는 구성이 같은 합성어 — D-172 결정 17)의 동의어로 저장한다.
+   * 결정 8 [별칭으로 등록] — 지금 입력한 새 용어의 표기를 후보 용어(추천 행, 또는 구성이 같은 합성어 — D-172 결정 17)의 별칭으로 저장한다.
    * 새 용어는 만들지 않는다. 끝나면 목록을 다시 조회하고(새 폼도 비워진다) 알린다. 폼은 ref 로 읽는다 — 입력 값에 의존하면 추천 열이 매 글자 바뀐다(R12).
    */
-  const handleRegisterSynonym = useCallback(async (candidate: SynonymTarget) => {
+  const handleRegisterAlias = useCallback(async (candidate: AliasTarget) => {
     const form = detailRef.current?.getForm() ?? null;
     const word = form?.termName.trim() ?? "";
     if (!form || form.termId != null || !word) return;
     setIsBusy(true);
     setWarningMessage(null);
     try {
-      const result = await addSynonymTo(candidate.termId, word);
-      const exists = (result.warnings ?? []).includes("SYNONYM_EXISTS");
+      const result = await addAliasTo(candidate.termId, word);
+      const exists = (result.warnings ?? []).includes("ALIAS_EXISTS");
       showMessage({
         message: exists
-          ? `「${word}」은(는) 이미 용어 「${candidate.termName}」의 동의어입니다`
-          : `「${word}」을(를) 용어 「${candidate.termName}」의 동의어로 추가했습니다`,
+          ? `「${word}」은(는) 이미 용어 「${candidate.termName}」의 별칭입니다`
+          : `「${word}」을(를) 용어 「${candidate.termName}」의 별칭으로 추가했습니다`,
         alertType: exists ? "info" : "success",
         toast: true,
       });
@@ -381,14 +400,18 @@ export default function TermMngPage() {
           </GridPanel>
         </ContentPanel>
 
-        <ContentBody direction="column" width={560} resizable storageKey="mdm.dma.termMng.detail">
+        {/*
+          오른쪽 상세는 카드 하나다 — 위 상세 폼은 내용 높이만큼, 아래 「유사어 추천」 은 남은 높이를 쓴다(TermDetailPane 머리 주석).
+          분할 골격(ContentPanel)은 이 자리의 직접 자식이어야 크기 규칙을 받는다(Part B §4-3) — 상세 컴포넌트 안에 패널을 두지 않는다.
+        */}
+        <ContentPanel width={560}>
           <TermDetailPane
             ref={detailRef}
             busy={isBusy}
-            canRegisterSynonym={canSave}
-            onRegisterSynonym={handleRegisterSynonym}
+            canRegisterAlias={canSave}
+            onRegisterAlias={handleRegisterAlias}
           />
-        </ContentBody>
+        </ContentPanel>
       </ContentBody>
 
       {warningMessage && (

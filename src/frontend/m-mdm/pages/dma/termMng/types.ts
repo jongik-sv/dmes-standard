@@ -21,6 +21,8 @@ export interface TermRow {
   parts?: PartRef[];
   /** 같은 표기의 다른 용어가 있는가(동음이의어, D-172 결정 18). 옛 응답에는 없다. */
   homonym?: boolean;
+  /** 조회한 때의 값 지문 — 저장 때 되돌려 보내 그사이 바뀌었으면 서버가 거절한다. 옛 응답에는 없다. */
+  rev?: string;
 }
 
 /**
@@ -59,9 +61,16 @@ export interface CompoundInfo {
 /** 약어 변경 영향(결정 14) — save 가 saved=false 로 돌려준다. */
 export interface SaveImpact {
   compounds?: { termId: number; termName: string; senseNo: number; oldAbbr: string | null; newAbbr: string }[];
-  columns?: { columnId: number; columnName: string; physName: string }[];
+  /** 함께 바뀌는 사전 컬럼(D-174) — columnName·physName 은 옛 이름, new* 는 새 이름. 옛 서버 응답이면 new* 가 없다. */
+  columns?: { columnId: number; columnName: string; physName: string; newColumnName?: string; newPhysName?: string }[];
   columnTotal?: number;
   columnLimit?: number;
+  /** 자동 변경 불가 — 지금 사전 분해·TERM_IDS·물리명이 맞지 않아 이름을 바꾸지 않는 컬럼과 까닭. */
+  autoFail?: { columnId: number; columnName: string; physName: string; reason: string }[];
+  autoFailTotal?: number;
+  /** 후속 조치 — 옛 물리명을 쓰는 확정 전문(LAYOUT)·ERD 모델. */
+  followUps?: { kind: string; targetId: string; targetName: string; vers: string[]; physNames: string[] }[];
+  followUpTotal?: number;
 }
 
 export interface TermMngFilters {
@@ -72,14 +81,6 @@ export interface TermMngFilters {
 
 export function emptyFilters(): TermMngFilters {
   return { keyword: "", systems: "", context: "" };
-}
-
-/** 화면을 처음 열 때 「사용 시스템」 값. 용어 개편 중에는 확정 용어(MES 1차, term.csv 307건)만 먼저 보이게 한다(2026-12-18 사용자 결정).
- * 칸을 비우고 [조회]하면 전체가 나온다. 개편이 끝나면 빈 값으로 되돌린다. */
-export const DEFAULT_TERM_SYSTEMS = "MES 1차";
-
-export function initialFilters(): TermMngFilters {
-  return { ...emptyFilters(), systems: DEFAULT_TERM_SYSTEMS };
 }
 
 /** 상세 폼(A-DETAIL). synonyms/aliases/systems 는 콤마 구분 원본 텍스트다(D-006·D-009·D-010,
@@ -98,6 +99,8 @@ export interface TermForm {
   stdBasis: string;
   /** 구성 용어(순서 있음, D-172). 비었으면 단일어. 저장 때 ID 를 쉼표로 이어 보낸다. */
   parts: TermPart[];
+  /** 이 폼을 채운 행의 값 지문(TermRow.rev). 새 용어는 없다. */
+  rev?: string;
 }
 
 export function emptyTermForm(): TermForm {
@@ -131,6 +134,7 @@ export function termFormFromRow(row: TermRow): TermForm {
     systems: (row.systems ?? []).join(","),
     stdBasis: row.stdBasis ?? "",
     parts: row.parts ?? [],
+    rev: row.rev,
   };
 }
 

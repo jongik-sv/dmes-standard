@@ -23,6 +23,8 @@ public class TermRow {
     private List<Map<String, Object>> parts = List.of();
     /** 같은 표기의 용어가 둘 이상(동음이의어)인지 — 화면이 의미 번호를 함께 보인다(D-172 결정 18). */
     private boolean homonym;
+    /** 조회한 때의 값 지문 — 저장 요청의 {@code baseRev} 로 되돌려 받아 그사이 바뀌었는지 비교한다(2026-12-22). */
+    private String rev;
 
     public Long getTermId() { return termId; }
     public String getTermName() { return termName; }
@@ -38,6 +40,7 @@ public class TermRow {
     public List<Long> getPartIds() { return partIds; }
     public List<Map<String, Object>> getParts() { return parts; }
     public boolean isHomonym() { return homonym; }
+    public String getRev() { return rev; }
 
     public void setTermId(Long v) { this.termId = v; }
     public void setTermName(String v) { this.termName = v; }
@@ -53,4 +56,5 @@ public class TermRow {
     public void setPartIds(List<Long> v) { this.partIds = v; }
     public void setParts(List<Map<String, Object>> v) { this.parts = v; }
     public void setHomonym(boolean v) { this.homonym = v; }
+    public void setRev(String v) { this.rev = v; }
 }

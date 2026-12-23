@@ -380,8 +380,8 @@ class ColumnMngLookupCharacterizationTest extends AbstractMdmSharedDbTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void 컬럼_분해는_동의어를_입력한_말로_남기고_후보마다_동의어를_싣는다() {
-        // D-170 — 논리명은 입력한 말(별칭만 대표 용어로), 물리명은 대표 용어 약어. 화면 「사용할 말」 선택용으로 후보 동의어를 싣는다.
+    void 컬럼_분해는_별칭을_입력한_말로_남기고_후보마다_별칭을_싣는다() {
+        // D-170·D-173 — 논리명은 별칭이면 입력한 말, 동의어(다른 시스템 말)면 대표 용어. 물리명은 대표 용어 약어. 화면 「사용할 말」 선택용으로 후보 별칭을 싣는다(키 synonyms).
         seedDictionaryVariants();
 
         Map<String, Object> out = service.compare(compare("FORWARD", "원자재 코일재 두께"));
@@ -462,9 +462,9 @@ class ColumnMngLookupCharacterizationTest extends AbstractMdmSharedDbTest {
 
     /** 동의어·별칭 JSON 모양(문자열+괄호, name, term, 숫자, 다른 키, 배열 아닌 JSON — 깨진 JSON 은 표의 IS JSON 검사로 못 넣는다)·같은 약어·대소문자 섞인 약어·약어 없음. */
     private void seedDictionaryVariants() {
-        rmtl.setSynonyms("[\"원자재(ERP)\", {\"name\":\"원료\"}, {\"term\":\"소재\"}, 3, {\"x\":1}, \"  \"]");
+        rmtl.setAliases("[\"원자재(ERP)\", {\"name\":\"원료\"}, {\"term\":\"소재\"}, 3, {\"x\":1}, \"  \"]");
         terms.save(rmtl);
-        coil.setAliases("[\"코일재 (MES)\"]");
+        coil.setSynonyms("[\"코일재 (ERP)\"]");
         terms.save(coil);
         DmaTestSupport.term(terms, "같은약어1", "SAME", "Same One", null);
         DmaTestSupport.term(terms, "같은약어2", "same", "Same Two", null);

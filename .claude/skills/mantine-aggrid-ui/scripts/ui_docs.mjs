@@ -53,7 +53,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['화면 골격 (`@dk-oasis/shared/layout`)', ['page-layout', 'search-area', 'search-settings-menu', 'content-body', 'panel-frame', 'detail-form']],
   ['입력 (`@dk-oasis/shared/form`)', [
     'button', 'icon-button', 'link-button', 'input', 'select', 'combo-box', 'multi-select-combo-box', 'date-picker', 'date-range-picker', 'date-time-picker',
-    'checkbox', 'radio', 'segmented-control', 'textarea', 'form-group', 'loading', 'badge', 'notice-box', 'select-or-input',
+    'checkbox', 'radio', 'segmented-control', 'textarea', 'form-group', 'loading', 'badge', 'info-tip', 'notice-box', 'select-or-input',
     'use-detail-draft', 'use-busy',
   ]],
   ['목록 (`@dk-oasis/shared/grid`)', [
@@ -68,14 +68,15 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['위젯 도크·떠 있는 창·탭 분리 창·분리 상태 이어받기 (`@dk-oasis/shared/portal-shell`)', ['widget-dock', 'floating-window', 'portal-page-window', 'use-carry-state']],
   ['떠 있는 창 — 비모달 (`@dk-oasis/shared/floating-panel`)', ['floating-panel']],
   ['처음 둘러보기 — 말풍선 안내 (`@dk-oasis/shared/tour`)', ['tour']],
+  ['따라 하기 강조 층 — 여러 요소 강조 (`@dk-oasis/shared/guide-spotlight`)', ['guide-spotlight']],
   ['React Flow 캔버스 (`@dk-oasis/shared/react-flow`)', ['react-flow']],
   ['MDM 화면 메타 (`@dk-oasis/shared/mdm-meta`)', ['mdm-meta']],
   ['마스터 코드 선택지·이름 (`@dk-oasis/shared/master-code`)', ['use-master-code']],
   ['탭·트리·룩업·기타', [
     'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
-    'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'transfer-list', 'matrix-table',
+    'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'highlight-text', 'transfer-list', 'matrix-table',
     'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle', 'image-gallery',
-    'charts', 'export-to-excel', 'print-element-as-page', 'icons',
+    'charts', 'export-to-excel', 'import-excel', 'print-element-as-page', 'icons',
   ]],
 ];
 
@@ -172,6 +173,7 @@ export const EXPORT_FILES = DATA_OVERRIDE?.exportFiles ?? [
   'widget/index.ts',
   'widget-dock/index.ts',
   'screen-context/index.ts',
+  'components/guide-spotlight/index.ts',
   'components/chat-panel/index.ts',
   'components/voice-input/index.ts',
   'screen-ops/index.ts',

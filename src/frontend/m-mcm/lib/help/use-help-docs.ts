@@ -6,6 +6,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 
+import { addGuideLinks } from "@/lib/help-guide/guide-steps";
+import { useHelpGuideAvailable } from "@/lib/help-guide/guide-bus";
 import { HELP_NOT_FOUND, loadHelpDoc, useHelpAccess, type HelpAccess, type HelpAudience, type HelpDocument } from "./help-doc";
 import { rewriteHelpLinks } from "./help-links";
 
@@ -26,9 +28,25 @@ const keyOf = (userId: string, d: HelpDocKey): string => `${userId}\n${d.audienc
 /** 그리기에 쓸 글 — 문서 안 상대 링크를 같은 모달에서 열리는 주소로 바꾼다. */
 const toMarkdown = (doc: HelpDocument): string => rewriteHelpLinks(doc.text, doc.ref, window.location.origin);
 
+/** 링크를 넣은 글 — 같은 글을 그릴 때마다 다시 만들지 않는다. */
+const guided = new Map<string, string>();
+/** 사용자 문서에 「작업 순서」 가 있으면 따라 하기 목록·링크를 넣는다(AI 도우미가 켜진 사용자만, 설계 2026-12-18-help-guided-tasks §4). */
+function withGuide(state: HelpDocState, audience: HelpAudience): HelpDocState {
+  if (state.status !== "ready" || audience !== "user") return state;
+  const key = `${state.doc.ref}\n${state.markdown}`;
+  let markdown = guided.get(key);
+  if (markdown === undefined) {
+    markdown = addGuideLinks(state.markdown, { ref: state.doc.ref, pageId: state.doc.pageId, name: state.doc.name }, window.location.origin);
+    if (guided.size > 50) guided.clear();
+    guided.set(key, markdown);
+  }
+  return markdown === state.markdown ? state : { ...state, markdown };
+}
+
 /** enabled(모달이 열림)일 때만 부른다. 돌려주는 stateOf 로 문서별 상태를 읽는다. */
 export function useHelpDocs(list: readonly HelpDocKey[], enabled: boolean): { access: HelpAccess; stateOf: (d: HelpDocKey) => HelpDocState } {
   const access = useHelpAccess();
+  const guide = useHelpGuideAvailable();
   const [done, setDone] = useState<ReadonlyMap<string, HelpDocState>>(new Map());
   const { ready, read, readIt, userId } = access;
   const wanted = list.map((d) => `${d.audience}\n${d.ref}`).join("\n\n");
@@ -57,9 +75,10 @@ export function useHelpDocs(list: readonly HelpDocKey[], enabled: boolean): { ac
       (d: HelpDocKey): HelpDocState => {
         if (!ready) return { status: "loading", message: HELP_LOADING };
         if (!(d.audience === "it" ? readIt : read)) return { status: "denied", message: HELP_NOT_FOUND };
-        return done.get(keyOf(userId, d)) ?? { status: "loading", message: HELP_LOADING };
+        const state = done.get(keyOf(userId, d)) ?? { status: "loading", message: HELP_LOADING };
+        return guide ? withGuide(state, d.audience) : state;
       },
-    [done, ready, read, readIt, userId]
+    [done, ready, read, readIt, userId, guide]
   );
   return { access, stateOf };
 }

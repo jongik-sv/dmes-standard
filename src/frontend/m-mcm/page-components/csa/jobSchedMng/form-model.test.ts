@@ -177,6 +177,11 @@ describe("서버 검사와 같은 규칙", () => {
 });
 
 describe("변수 JSON", () => {
+  it("AI 예약은 서비스 실행으로 바꿔 읽지 않는다", () => {
+    expect(toForm(def({ jobKind: "AGENT", configJson: "", varsJson: "" })).jobKind).toBe("AGENT");
+    expect(toForm(def({ jobKind: "NEW_KIND" })).jobKind).toBe("BPMN");
+  });
+
   it("변수 JSON 왕복 — toSaveRequest(toForm(def)).varsJson 이 정규화되어 같다", () => {
     const d = def({ varsJson: '[ {"type":"DATE","name":" baseDt ","value":":yesterday"} ]' });
     const back = JSON.parse(toSaveRequest(toForm(d)).varsJson);

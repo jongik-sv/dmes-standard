@@ -4,6 +4,7 @@ import com.dongkuk.dmes.cactus.job.JobRunRequest;
 import com.dongkuk.dmes.cactus.remote.CallHeaders;
 import com.dongkuk.dmes.mcm.job.JobModule;
 import com.dongkuk.dmes.mcm.job.agent.AcceptResult;
+import com.dongkuk.dmes.mcm.job.agent.JobServiceLookup;
 import com.dongkuk.dmes.mcm.job.agent.LocalJobRunGateway;
 import com.dongkuk.oasis.logger.MDCTemplate;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,6 +17,7 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -35,7 +37,7 @@ import org.slf4j.MDC;
  * 404 JOB_HANDLER_NOT_FOUND → FAIL / 연결 거부·주소 없음·연결 시간 초과·그 밖의 4xx → FAIL(종류만) / <b>읽기 시간 초과·일반 5xx·우리 코드가 없는 503·읽는 중 끊김 →
  * RUN 유지</b>(접수됐는지 모른다 — 모듈의 결과 갱신이나 정리에 맡긴다). 재시도는 없다. MCM 자신의 모듈은 {@link LocalJobRunGateway} 로 직접 접수한다.
  */
-public class JobCaller implements JobCallSink, AutoCloseable {
+public class JobCaller implements JobCallSink, JobServiceProbe, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(JobCaller.class);
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -91,7 +93,7 @@ public class JobCaller implements JobCallSink, AutoCloseable {
 
     private void call(JobRunRequest req) {
         try {
-            AcceptResult result = localModule.name().equalsIgnoreCase(req.module()) ? local.call(req) : post(req);
+            AcceptResult result = localModule.name().equalsIgnoreCase(req.module()) ? local.call(req) : post(req.module(), "/internal/job/run", req);
             handle(req, result);
         } catch (CallFailure f) {
             log.warn("모듈 호출 실패 jobId={} runId={} module={} 종류={}", req.jobId(), req.runId(), req.module(), f.kind);
@@ -133,17 +135,34 @@ public class JobCaller implements JobCallSink, AutoCloseable {
         }
     }
 
-    private AcceptResult post(JobRunRequest req) {
-        String base = baseUrls.get(req.module().toLowerCase(Locale.ROOT));
-        if (base == null) base = baseUrls.get(req.module().toUpperCase(Locale.ROOT));
+    /** 화면이 저장하기 전에 묻는다(호출한 스레드에서 기다린다 — 연결·읽기 시간 제한은 실행 호출과 같다). 200 이 아니면 모른다고 답한다. */
+    @Override
+    public Found probe(String moduleCd, String serviceId) {
+        JobServiceLookup.Query query = new JobServiceLookup.Query(moduleCd, serviceId);
+        try {
+            AcceptResult r = localModule.name().equalsIgnoreCase(moduleCd) ? local.findService(query) : post(moduleCd, "/internal/job/service", query);
+            if (r.status() == 200 && r.body().get("found") instanceof Boolean found) {
+                List<String> actions = r.body().get("actions") instanceof List<?> names ? names.stream().map(String::valueOf).toList() : List.of();
+                return new Found(found ? State.FOUND : State.NOT_FOUND, actions);
+            }
+            log.warn("서비스 확인 응답을 알 수 없습니다 module={} HTTP={}", moduleCd, r.status());
+        } catch (RuntimeException e) {
+            log.warn("서비스 확인 실패 module={} 종류={}", moduleCd, e instanceof CallFailure f ? f.kind : e instanceof Uncertain u ? u.kind : e.getClass().getSimpleName());
+        }
+        return new Found(State.UNKNOWN, List.of());
+    }
+
+    private AcceptResult post(String module, String path, Object body) {
+        String base = baseUrls.get(module.toLowerCase(Locale.ROOT));
+        if (base == null) base = baseUrls.get(module.toUpperCase(Locale.ROOT));
         if (base == null || base.isBlank()) throw new CallFailure("모듈 호출 실패(주소 설정 없음)", "NoBaseUrl");
         try {
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + "/internal/job/run"))
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + path))
                     .timeout(readTimeout)
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")
                     .header(CallHeaders.CLIENT_KEY, clientKey)
-                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(req)));
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
             CallHeaders.system("mcm").forEach(builder::setHeader);
             CallHeaders.trace().forEach(builder::setHeader);   // 이 호출의 로그 태그를 넘겨 모듈 실행 로그와 잇는다
             HttpResponse<String> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());

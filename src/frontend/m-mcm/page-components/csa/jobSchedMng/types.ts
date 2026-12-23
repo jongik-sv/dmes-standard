@@ -6,8 +6,9 @@ import type { JobVarRow } from "@dk-oasis/shared/variable-table";
 
 export const SCREEN_ID = "jobSchedMng";
 
-export type JobKind = "CODE" | "BPMN" | "QUERY" | "COLLECT";
-export const JOB_KINDS: readonly JobKind[] = ["CODE", "BPMN", "QUERY", "COLLECT"];
+/** AGENT 는 「AI 예약」 화면이 등록한다. 이 화면에서는 조회와 중지만 한다(서버도 저장·삭제·실행·재개를 거절한다). */
+export type JobKind = "CODE" | "BPMN" | "QUERY" | "COLLECT" | "AGENT";
+export const JOB_KINDS: readonly JobKind[] = ["CODE", "BPMN", "QUERY", "COLLECT", "AGENT"];
 
 export const JOB_MODULES = ["MCM", "MDM", "MPP", "MLS", "MQC", "MPN"] as const;
 export type JobModule = (typeof JOB_MODULES)[number];

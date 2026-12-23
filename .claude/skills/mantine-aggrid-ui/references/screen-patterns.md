@@ -110,7 +110,7 @@ MES 화면(`m-mpp`·`m-mqc`·`m-mls`·`m-mcm` 등)을 누가 만들어도, 어�
 | 대기·미사용·비활성 | `muted` |
 
 - 행 전체를 칠할 때(NG 행 등)는 `getRowClassExtra={(r) => (r.judge === "NG" ? "ag-row-error" : undefined)}`. `ag-row-error` 는 shared `grid.css` 에 있으므로 화면 CSS 를 만들지 않는다. 편집으로 판정이 바뀔 수 있으면 `rowClassRefreshToken` 에 판정 집합(예: NG 행 키를 이은 문자열)을 넘긴다.
-- 셀만 칠할 때는 `cellClassRules` 에 `cell-light-pink`(오류)·`cell-warning`·`cell-edited`·`cell-emphasis`.
+- 셀만 칠할 때는 `cellClassRules` 에 `cell-light-pink`(오류)·`cell-warning`·`cell-edited`·`cell-emphasis`. 입력 칸 색(`cell-input`)은 `editable` 칸에 그리드가 저절로 단다.
 - 한 변 컬러 바, 16진수 색, 화면 CSS 의 색 값은 쓰지 않는다.
 
 ### 상세 폼

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=ce8ba850ae41c9d1b1b49bc2612d93d651ee5fab2b4a5bf018749a950ff77b0e -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=f03eb4e09738dc5a084caf598d7388eaa6f3ca66f871799f0a0e99d378a42b70 -->
 # AI 도우미 쓰는 법 (flow:ai-assistant)
 하는 일: AI 도우미에게 화면 일을 시키는 법과 확인 카드 읽는 법을 알려 줍니다
 담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com

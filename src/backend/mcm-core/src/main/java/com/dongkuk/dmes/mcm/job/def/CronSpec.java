@@ -81,6 +81,11 @@ public final class CronSpec {
         return String.join(" ", fields);
     }
 
+    /** 분·시·일·월이 모두 숫자 하나인 식 — 한 해에 한 번만 온다. AI 예약의 「한 번만 실행」 이 이 모양이다. */
+    public boolean fixedDate() {
+        return intOrNull(fields[0]) != null && intOrNull(fields[1]) != null && intOrNull(fields[2]) != null && intOrNull(fields[3]) != null && fields[4].equals("*");
+    }
+
     /** after 보다 엄격히 뒤인 첫 시각(초 0). 없으면 null. */
     public LocalDateTime next(LocalDateTime after) {
         ZonedDateTime n = spring.next(after.atZone(ZONE));

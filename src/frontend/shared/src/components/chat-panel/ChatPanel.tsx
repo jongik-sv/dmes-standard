@@ -106,6 +106,16 @@ export interface ChatPanelThinking {
   onChange: (value: boolean) => void;
 }
 
+/** 입력 아래 줄의 「지금 화면에서 할 일」 단추. 무엇을 보낼지는 호출부가 정한다. */
+export interface ChatPanelScreenTasks {
+  label: string;
+  /** 마우스를 올리면 보이는 설명. */
+  title?: string;
+  /** 누를 수 없을 때(열린 화면이 없음 등). 진행 중에는 늘 막힌다. */
+  disabled?: boolean;
+  onClick: () => void;
+}
+
 export interface ChatPanelItem {
   id: string;
   /** user=질문, assistant=답, status=한 일 한 줄, error=오류, changes=바꾼 값 목록(되돌리기), code=실행한 코드(접음). */
@@ -171,6 +181,8 @@ export interface ChatPanelProps {
    * 진행 중에도 바꿀 수 있다(떠 있는 카드는 그대로 둔다). 켜진 동안 경고 색으로 보인다.
    */
   autoRun?: ChatPanelThinking;
+  /** 「지금 화면에서 할 일」 단추. 없으면 그리지 않는다. */
+  screenTasks?: ChatPanelScreenTasks;
   /** 추천 질문을 눌렀을 때(바로 보낸다). 없으면 추천 질문을 그리지 않는다. */
   onSuggest?: (text: string) => void;
   /** 답 아래 링크 단추를 눌렀을 때. */
@@ -488,6 +500,7 @@ export function ChatPanel({
   images,
   thinking,
   autoRun,
+  screenTasks,
   onSuggest,
   onLink,
   onUiAction,
@@ -795,6 +808,18 @@ export function ChatPanel({
           data-testid="chat-input"
         />
         <div className="cm-chat__bar">
+          {screenTasks && (
+            <button
+              type="button"
+              className="cm-chat__toggle"
+              title={screenTasks.title}
+              disabled={busy || screenTasks.disabled === true}
+              onClick={screenTasks.onClick}
+              data-testid="chat-screen-tasks"
+            >
+              {screenTasks.label}
+            </button>
+          )}
           {thinking && (
             <button
               type="button"

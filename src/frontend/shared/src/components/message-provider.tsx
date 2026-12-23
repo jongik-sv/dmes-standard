@@ -181,12 +181,14 @@ export function MessageProvider({ children }: { children: ReactNode }) {
     ({ title, message, alertType = "info", callback, onConfirm, onCancel, toast, toastDuration }: ShowMessageParams, tabId?: string) => {
       // AI 채팅창이 단추를 누른 뒤 읽는다. 채팅에서 확인받은 누름이면 버스가 onConfirm 을 이미 불렀으니 창을 띄우지 않는다.
       if (screenMessages.note({ type: alertType, text: String(message), answer: alertType === "confirm" ? onConfirm : undefined, tabId })) return;
+      // 포털 종 단추가 지난 알림에 화면 이름을 붙일 때 읽는다(portal-shell/notification-history).
+      const tabAttr = tabId ? { "data-tab-id": tabId } : {};
       // AI 가 단추를 누르고 결과를 듣는 중이면 알림 모달이 화면을 덮어 다음 단계를 막는다.
       // 그때는 알림으로 띄운다. 글은 사람에게 그대로 보이고 AI 는 버스로 받는다. 모달을 닫은 것처럼 callback 은 다음 차례에 부른다.
       // 오류는 사람이 읽고 닫을 때까지 남기고, 경고는 8초 둔다. 확인 창(confirm)은 사람이 답할 몫이라 모달 그대로다.
       if (alertType !== "confirm" && !toast && screenMessages.pressing()) {
         const autoClose = alertType === "error" ? false : (toastDuration ?? (alertType === "warning" ? PRESS_WARNING_MS : PRESS_TOAST_MS));
-        notifications.show({ title, message, color: TOAST_COLOR_MAP[alertType], autoClose });
+        notifications.show({ title, message, color: TOAST_COLOR_MAP[alertType], autoClose, ...tabAttr });
         if (callback) setTimeout(callback, 0);
         return;
       }
@@ -196,6 +198,7 @@ export function MessageProvider({ children }: { children: ReactNode }) {
           message,
           color: TOAST_COLOR_MAP[alertType],
           autoClose: toastDuration ?? 3000,
+          ...tabAttr,
           onClose: () => callback?.(),
         });
         return;

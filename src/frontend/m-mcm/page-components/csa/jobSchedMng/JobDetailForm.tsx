@@ -259,15 +259,17 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
   const info = JOB_KIND_INFO[form.jobKind];
   const codeOwned = form.ownerTp === "CODE" && saved;
   const isCodeKind = form.jobKind === "CODE";
-  const disabled = busy;
+  /** AI 예약은 조회와 중지만 된다. */
+  const isAgent = form.jobKind === "AGENT";
+  const disabled = busy || isAgent;
   const failed = saved && lastFailure && (lastFailure.status === "FAIL" || lastFailure.status === "TIMEOUT");
   const statusBadge = dirty ? <Badge label={form.isNew ? "저장 전" : "변경됨"} tone="warning" /> : undefined;
 
-  const copyEnabled = saved && !codeOwned && permissions.save && !busy;
-  const useEnabled = saved && permissions.setUse && !busy;
-  const runEnabled = saved && permissions.runNow && !busy && !form.codeMissing;
-  const deleteEnabled = saved && form.ownerTp === "USER" && permissions.delete && !busy;
-  const saveEnabled = dirty && permissions.save && !busy;
+  const copyEnabled = saved && !codeOwned && !isAgent && permissions.save && !busy;
+  const useEnabled = saved && permissions.setUse && !busy && !(isAgent && form.useYn === "N");
+  const runEnabled = saved && permissions.runNow && !busy && !form.codeMissing && !isAgent;
+  const deleteEnabled = saved && form.ownerTp === "USER" && permissions.delete && !busy && !isAgent;
+  const saveEnabled = dirty && permissions.save && !busy && !isAgent;
 
   return (
     <>
@@ -360,19 +362,27 @@ function JobDetailFormImpl({ ref, handlers, busy, permissions, lastFailure, onAc
           />
 
           <CardFrame title={`${info.label} 설정`} testId="job-card-kind">
-            <KindEditor form={form} handlers={handlers} disabled={disabled} onChange={patch} onPickHandler={handlePickHandler} />
+            {isAgent ? (
+              <MutedText>{info.description}</MutedText>
+            ) : (
+              <KindEditor form={form} handlers={handlers} disabled={disabled} onChange={patch} onPickHandler={handlePickHandler} />
+            )}
           </CardFrame>
 
-          <VariablesCard vars={form.vars} valueOnly={isCodeKind} disabled={disabled} hint={info.variableHint} onChange={handleVars} />
+          {isAgent ? null : (
+            <>
+              <VariablesCard vars={form.vars} valueOnly={isCodeKind} disabled={disabled} hint={info.variableHint} onChange={handleVars} />
 
-          <AdvancedCard
-            timeoutSec={form.timeoutSec}
-            retryCount={form.retryCount}
-            retryIntervalMin={form.retryIntervalMin}
-            misfireRunOnce={form.misfireRunOnce}
-            disabled={disabled}
-            onPatch={patch}
-          />
+              <AdvancedCard
+                timeoutSec={form.timeoutSec}
+                retryCount={form.retryCount}
+                retryIntervalMin={form.retryIntervalMin}
+                misfireRunOnce={form.misfireRunOnce}
+                disabled={disabled}
+                onPatch={patch}
+              />
+            </>
+          )}
 
           {error ? (
             <div

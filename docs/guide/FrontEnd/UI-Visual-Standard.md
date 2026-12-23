@@ -70,6 +70,7 @@ DMES 전 모듈 화면의 색·글꼴·크기·밀도·셸 배치를 정한다. 
 | 위험 | `--color-danger` / `--color-danger-soft` | `#d42a2a` / `#fdeaea` |
 | 성공 | `--color-success` / `--color-success-soft` | `#13663a` / `#d8f0e0` |
 | 경고·수정됨 | `--color-warning` / `--color-edited` | `#a15c07` / `#fef3c7` |
+| 그리드 입력 칸 | `--color-input-cell` | `#fef9c3` |
 | 차트 계열 1~5 / 차트 눈금선 | `--color-chart-1` … `--color-chart-5` / `--color-chart-grid` | `#0b62d6` · `#7aabee` · `#13663a` · `#a15c07` · `#8a94a3` / `#e3e7ec` |
 
 ## 6. 포털 셸
@@ -97,6 +98,7 @@ DMES 전 모듈 화면의 색·글꼴·크기·밀도·셸 배치를 정한다. 
 | `deleted` | `ag-row-deleted` | `--color-danger-soft` (취소선) |
 | 선택 행 | `ag-row-highlighted` | `--color-selection` |
 
+- 입력 칸(자동 적용, 2026-12-18): `GridColumn.editable` 칸은 `cell-input` 클래스로 `--color-input-cell` 배경을 받는다. 행별 함수면 편집되는 행만이다. 추가·수정·삭제·오류 행은 행 색이 이기고, 고른 행은 선택색과 섞는다. 화면이 끄려면 `cellClassRules: { "cell-input": () => false }`.
 - MUST: 선택 행은 **배경 톤으로만** 구분한다. 왼쪽 컬러 바를 붙이지 않는다(§9).
 
 ## 8. 토스트(알림)

@@ -6,12 +6,18 @@ import com.dongkuk.dmes.cactus.job.JobRunRequest;
 public class LocalJobRunGateway {
 
     private final JobRunAcceptor acceptor;
+    private final JobServiceLookup services;
 
-    public LocalJobRunGateway(JobRunAcceptor acceptor) {
+    public LocalJobRunGateway(JobRunAcceptor acceptor, JobServiceLookup services) {
         this.acceptor = acceptor;
+        this.services = services;
     }
 
     public AcceptResult call(JobRunRequest request) {
         return acceptor.accept(request);
+    }
+
+    public AcceptResult findService(JobServiceLookup.Query query) {
+        return services.find(query);
     }
 }

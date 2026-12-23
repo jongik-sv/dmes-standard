@@ -68,6 +68,7 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 
 /* 머리 오른쪽 단추 — 「캡처」·「녹화」·옆 칸 단추는 「도구」(widget-dock/styles.tsx) 와 같은 모양이다. */
 .portal-shell__side-toggle,
+.portal-shell__bell,
 .portal-shell__capture,
 .portal-shell__record {
   display: inline-flex;
@@ -85,6 +86,7 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 }
 
 .portal-shell__side-toggle:hover,
+.portal-shell__bell:hover,
 .portal-shell__side-toggle[aria-pressed="true"],
 .portal-shell__capture:hover:not(:disabled),
 .portal-shell__record:hover:not(:disabled) {
@@ -93,6 +95,7 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 }
 
 .portal-shell__side-toggle:focus-visible,
+.portal-shell__bell:focus-visible,
 .portal-shell__capture:focus-visible,
 .portal-shell__record:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -100,6 +103,7 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
 }
 
 .portal-shell__side-toggle svg,
+.portal-shell__bell svg,
 .portal-shell__capture svg,
 .portal-shell__record svg {
   color: var(--shell-header-muted);
@@ -398,4 +402,121 @@ body:has(.mantine-Modal-overlay:not([style*="display: none"])) .portal-shell__si
   height: 7px;
   margin-top: -3.5px;
   border-radius: 50%;
+}
+
+/* 종 단추 — 화면에 떴던 알림을 다시 본다. 건수는 종 오른쪽 위에 겹친다. */
+.portal-shell__bell {
+  position: relative;
+}
+
+.portal-shell__bell-count {
+  position: absolute;
+  top: 1px;
+  left: 20px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--color-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.portal-shell__bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: var(--font-size-md);
+}
+
+.portal-shell__bell-clear {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.portal-shell__bell-clear:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.portal-shell__bell-clear:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.portal-shell__bell-empty {
+  margin: 0;
+  padding: 24px 12px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.portal-shell__bell-list {
+  max-height: min(420px, 60vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.portal-shell__bell-item {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: var(--font-size-sm);
+}
+
+.portal-shell__bell-item:last-child {
+  border-bottom: 0;
+}
+
+.portal-shell__bell-item[data-new="true"] {
+  background: var(--color-bg-hover);
+}
+
+.portal-shell__bell-item > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-text-muted);
+}
+
+.portal-shell__bell-item[data-kind="success"] > svg {
+  color: var(--color-success);
+}
+
+.portal-shell__bell-item[data-kind="warning"] > svg {
+  color: var(--color-warning);
+}
+
+.portal-shell__bell-item[data-kind="error"] > svg {
+  color: var(--color-danger);
+}
+
+.portal-shell__bell-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.portal-shell__bell-message {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.portal-shell__bell-meta {
+  color: var(--color-text-muted);
 }

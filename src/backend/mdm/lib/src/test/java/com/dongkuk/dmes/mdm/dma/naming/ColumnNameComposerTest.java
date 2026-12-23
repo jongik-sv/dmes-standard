@@ -51,7 +51,7 @@ class ColumnNameComposerTest {
     }
 
     @Test
-    void F4_동의어는_입력한_말을_논리명에_남기고_물리명은_대표_용어_약어다() {
+    void F4_별칭은_입력한_말을_논리명에_남기고_물리명은_대표_용어_약어다() {
         // D-170 — 같은 용어를 익숙한 말로 부른다. 논리명은 입력한 말, 물리명은 대표 용어 약어 하나다.
         NameComposition c = composer.forward("원자재 두께");
 
@@ -66,12 +66,12 @@ class ColumnNameComposerTest {
     }
 
     @Test
-    void F4b_별칭은_대표_용어로_바꾼다() {
-        // 별칭은 옛 약어·철자가 다른 표기다 — 논리명에 남기지 않고 대표 용어 이름으로 바꾼다.
-        NameComposition c = composer.forward("코일ID 두께");
+    void F4b_동의어는_대표_용어로_바꾼다() {
+        // 동의어는 다른 시스템의 말이다(2026-12-21) — 논리명에 남기지 않고 대표 용어 이름으로 바꾼다.
+        NameComposition c = composer.forward("COILID 두께");
 
         NameToken first = c.tokens().get(0);
-        assertEquals("코일ID", first.surface());
+        assertEquals("COILID", first.surface());
         assertEquals("코일", ColumnNameComposer.wordOf(first));
         assertEquals("코일 두께", c.logicalName());
         assertEquals("COIL_THK", c.physName());
@@ -86,20 +86,21 @@ class ColumnNameComposerTest {
     }
 
     @Test
-    void F5_여러_용어의_동의어면_AMBIGUOUS_이고_정렬_첫째를_고른다() {
+    void F5_여러_용어의_별칭이면_AMBIGUOUS_이고_정렬_첫째를_고른다() {
         NameComposition c = composer.forward("배치");
 
         NameToken token = c.tokens().get(0);
         assertEquals(TokenStatus.AMBIGUOUS, token.status());
         assertEquals(List.of(3L, 4L), token.candidates().stream().map(x -> x.term().termId()).toList());
         assertEquals("코일", token.selected().termName());
-        assertEquals("배치", c.logicalName(), "첫 후보가 동의어로 걸렸으므로 입력한 말을 남긴다");
+        assertEquals("배치", c.logicalName(), "첫 후보가 별칭으로 걸렸으므로 입력한 말을 남긴다");
         assertEquals("COIL", c.physName());
         assertFalse(c.placeholder());
     }
 
     @Test
     void F5b_정렬은_via_다음_senseNo_다음_termId() {
+        // via 순서는 NAME < ALIAS < SYNONYM(2026-12-21 — MES 안의 말이 다른 시스템 말보다 앞)
         TermDictionary dict = TermDictionary.of(List.of(
                 new TermEntry(9L, "배치", 2, "d", null, null, "BAT2", null, null),
                 new TermEntry(8L, "로트", 1, "d", null, null, "LOT", "[\"배치\"]", null),
@@ -108,7 +109,7 @@ class ColumnNameComposerTest {
 
         NameToken token = new ColumnNameComposer(dict).forward("배치").tokens().get(0);
 
-        assertEquals(List.of(7L, 9L, 8L, 6L), token.candidates().stream().map(x -> x.term().termId()).toList());
+        assertEquals(List.of(7L, 9L, 6L, 8L), token.candidates().stream().map(x -> x.term().termId()).toList());
         assertEquals(7L, token.selected().termId());
     }
 
@@ -199,7 +200,7 @@ class ColumnNameComposerTest {
     }
 
     @Test
-    void F10c_따옴표_안이_사전_표면형이면_동의어도_찾는다() {
+    void F10c_따옴표_안이_사전_표면형이면_별칭도_찾는다() {
         NameComposition c = composer.forward("「원자재」 '두께'");
 
         assertEquals(List.of("원자재", "두께"), surfaces(c));
@@ -231,10 +232,10 @@ class ColumnNameComposerTest {
 
     @Test
     void 영문_덩어리는_대문자로_비교한다() {
-        NameComposition c = composer.forward("코일id");
+        NameComposition c = composer.forward("coilid");
 
         assertEquals(TokenStatus.MATCHED, c.tokens().get(0).status());
-        assertEquals("코일id", c.tokens().get(0).surface());
+        assertEquals("coilid", c.tokens().get(0).surface());
         assertEquals("COIL", c.physName());
     }
 

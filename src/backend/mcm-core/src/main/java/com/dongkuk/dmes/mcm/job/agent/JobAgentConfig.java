@@ -1,6 +1,7 @@
 package com.dongkuk.dmes.mcm.job.agent;
 
 import com.dongkuk.dmes.cactus.job.JobRunDispatcher;
+import com.dongkuk.dmes.cactus.oasis.OasisServiceCatalog;
 import com.dongkuk.dmes.mcm.job.JobModule;
 import com.dongkuk.dmes.mcm.job.JobProperties;
 import java.time.Duration;
@@ -38,13 +39,18 @@ public class JobAgentConfig {
     }
 
     @Bean
-    public JobRunController jobRunController(JobRunAcceptor acceptor) {
-        return new JobRunController(acceptor);
+    public JobServiceLookup jobServiceLookup(JobAppInfo app, ObjectProvider<OasisServiceCatalog> catalog) {
+        return new JobServiceLookup(app.module(), catalog);
     }
 
     @Bean
-    public LocalJobRunGateway localJobRunGateway(JobRunAcceptor acceptor) {
-        return new LocalJobRunGateway(acceptor);
+    public JobRunController jobRunController(JobRunAcceptor acceptor, JobServiceLookup services) {
+        return new JobRunController(acceptor, services);
+    }
+
+    @Bean
+    public LocalJobRunGateway localJobRunGateway(JobRunAcceptor acceptor, JobServiceLookup services) {
+        return new LocalJobRunGateway(acceptor, services);
     }
 
     @Bean

@@ -229,44 +229,81 @@ describe("[추가] 찾기 결과", () => {
   });
 });
 
-describe("약어 변경 영향 확인 문구(결정 14)", () => {
-  it("합성어(옛 → 새 약어)와 컬럼(논리명·물리명)을 보이고 남은 건수를 센다", () => {
+describe("용어 변경 영향 확인 문구(결정 14·D-174)", () => {
+  it("합성어(옛 → 새 약어)와 함께 바뀌는 컬럼(옛 → 새 이름)을 보이고 남은 건수를 센다", () => {
     const text = impactConfirmMessage({
       compounds: [{ termId: 30, termName: "고객사", senseNo: 1, oldAbbr: "CUS_CMP", newAbbr: "CUST_CMP" }],
       columns: [
-        { columnId: 1, columnName: "고객사 코드", physName: "CUS_CMP_CD" },
-        { columnId: 2, columnName: "고객 번호", physName: "CUS_NO" },
+        { columnId: 1, columnName: "고객사 코드", physName: "CUS_CMP_CD", newColumnName: "고객사 코드", newPhysName: "CUST_CMP_CD" },
+        { columnId: 2, columnName: "고객 번호", physName: "CUS_NO", newColumnName: "고객 번호", newPhysName: "CUST_NO" },
       ],
       columnTotal: 5,
       columnLimit: 200,
     });
     expect(text.split("\n")).toEqual([
-      "저장하면 합성어 약어도 함께 바뀝니다. 이미 만든 컬럼의 물리명은 바뀌지 않습니다.",
+      "저장하면 이 용어를 쓰는 합성어 약어도 함께 바뀝니다.",
+      "저장하면 이 용어를 쓰는 사전 컬럼의 논리명·물리명도 함께 바뀝니다.",
       "",
       "함께 바뀌는 합성어 (1건)",
       "- 고객사: CUS_CMP → CUST_CMP",
       "",
-      "이 용어를 쓰는 컬럼 (5건)",
-      "- 고객사 코드 (CUS_CMP_CD)",
-      "- 고객 번호 (CUS_NO)",
+      "함께 바뀌는 컬럼 (5건)",
+      "- 고객사 코드 (CUS_CMP_CD) → 고객사 코드 (CUST_CMP_CD)",
+      "- 고객 번호 (CUS_NO) → 고객 번호 (CUST_NO)",
       "- 그 밖에 3건",
       "",
       "저장할까요?",
     ]);
   });
 
+  it("자동 변경 불가 컬럼과 까닭, 후속 조치(확정 전문·ERD)를 보인다", () => {
+    const text = impactConfirmMessage({
+      compounds: [],
+      columns: [{ columnId: 1, columnName: "지시일자", physName: "INST_DD", newColumnName: "지시날짜", newPhysName: "INST_DT" }],
+      columnTotal: 1,
+      autoFail: [{ columnId: 2, columnName: "지시 일자", physName: "INSTR_DD", reason: "물리명이 용어 약어로 다시 만든 값(INST_DD)과 다릅니다" }],
+      autoFailTotal: 1,
+      followUps: [
+        { kind: "LAYOUT", targetId: "7", targetName: "작업 지시 전문", vers: ["1.000", "2.000"], physNames: ["INST_DD"] },
+        { kind: "ERD", targetId: "M1", targetName: "MES 모델", vers: ["1.000"], physNames: ["INST_DD"] },
+      ],
+      followUpTotal: 2,
+    });
+    expect(text.split("\n")).toEqual([
+      "저장하면 이 용어를 쓰는 사전 컬럼의 논리명·물리명도 함께 바뀝니다.",
+      "",
+      "함께 바뀌는 컬럼 (1건)",
+      "- 지시일자 (INST_DD) → 지시날짜 (INST_DT)",
+      "",
+      "자동 변경 불가 — 이름을 바꾸지 않는 컬럼 (1건)",
+      "- 지시 일자 (INSTR_DD): 물리명이 용어 약어로 다시 만든 값(INST_DD)과 다릅니다",
+      "",
+      "후속 조치 — 옛 물리명을 쓰는 확정본 (2건). 새 버전·DDL 로 반영하세요.",
+      "- 전문 「작업 지시 전문」 v1.000, v2.000: INST_DD",
+      "- ERD 「MES 모델」 v1.000: INST_DD",
+      "",
+      "저장할까요?",
+    ]);
+  });
+
+  it("자동 변경 불가만 있으면 그 안내로 시작한다", () => {
+    const text = impactConfirmMessage({
+      compounds: [],
+      columns: [],
+      columnTotal: 0,
+      autoFail: [{ columnId: 2, columnName: "지시 일자", physName: "INSTR_DD", reason: "까닭" }],
+      autoFailTotal: 1,
+    });
+    expect(text.startsWith("이 용어를 쓰는 컬럼 가운데 이름을 자동으로 바꿀 수 없는 컬럼이 있습니다.")).toBe(true);
+    expect(text).not.toContain("함께 바뀌는 컬럼");
+  });
+
   it("컬럼이 많으면 앞 몇 건만 이름을 보인다", () => {
     const columns = Array.from({ length: 200 }, (_, i) => ({ columnId: i, columnName: `컬럼${i}`, physName: `C${i}` }));
     const text = impactConfirmMessage({ compounds: [], columns, columnTotal: 250 });
-    expect(text).toContain("이 용어를 쓰는 컬럼 (250건)");
+    expect(text).toContain("함께 바뀌는 컬럼 (250건)");
     expect(text).toContain(`- 그 밖에 ${250 - IMPACT_SHOWN_COLUMNS}건`);
     expect(text).not.toContain(`컬럼${IMPACT_SHOWN_COLUMNS} `);
   });
-
-  it("합성어 없이 컬럼만 있으면 물리명이 그대로라는 안내만", () => {
-    const text = impactConfirmMessage({ compounds: [], columns: [{ columnId: 1, columnName: "고객 번호", physName: "CUS_NO" }], columnTotal: 1 });
-    expect(text.startsWith("약어를 바꿔도 이미 만든 컬럼의 물리명은 바뀌지 않습니다.")).toBe(true);
-    expect(text).not.toContain("함께 바뀌는 합성어");
-    expect(text).not.toContain("그 밖에");
-  });
 });
+

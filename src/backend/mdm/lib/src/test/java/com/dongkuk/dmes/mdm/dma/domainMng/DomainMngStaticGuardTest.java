@@ -28,8 +28,14 @@ class DomainMngStaticGuardTest {
 
     private static final ArchRule NO_TX_CLASS = noClasses().that().resideInAnyPackage(PACKAGES)
             .should().beAnnotatedWith(Transactional.class)
-            .orShould().dependOnClassesThat().haveFullyQualifiedName("org.springframework.transaction.support.TransactionTemplate")
             .orShould().callMethod(javax.sql.DataSource.class, "getConnection");
+    /**
+     * 트랜잭션 경계를 스스로 열지 않는다. 예외: 도메인 삭제({@code DomainMngService.delete}, aae6405f9)는 컬럼·룰 변수를 JPA 로
+     * 고쳐야 해서 REQUIRED {@code TransactionTemplate} 로 OASIS action 트랜잭션에 합류한다(없으면 서비스 직접 호출 시험에서만 연다).
+     */
+    private static final ArchRule NO_TX_TEMPLATE = noClasses().that().resideInAnyPackage(PACKAGES)
+            .and().doNotHaveFullyQualifiedName("com.dongkuk.dmes.mdm.dma.domainMng.service.DomainMngService")
+            .should().dependOnClassesThat().haveFullyQualifiedName("org.springframework.transaction.support.TransactionTemplate");
     private static final ArchRule NO_TX_METHOD = noMethods().that().areDeclaredInClassesThat().resideInAnyPackage(PACKAGES)
             .should().beAnnotatedWith(Transactional.class);
 
@@ -40,6 +46,7 @@ class DomainMngStaticGuardTest {
                 .withImportOption(location -> !location.contains("/com/dongkuk/dmes/mdm/engine/"))
                 .importPackages("com.dongkuk.dmes.mdm");
         NO_TX_CLASS.check(classes);
+        NO_TX_TEMPLATE.check(classes);
         NO_TX_METHOD.check(classes);
     }
 

@@ -237,6 +237,19 @@ dmes:
     thinking-max-tokens: 8192                # 생각을 켠 호출의 최대 토큰(생각 글도 센다)
     image-input: ${AI_PANEL_IMAGE_INPUT:false} # 그림 붙여넣기 — 그림을 읽는 모델일 때만 켠다
     feedback-rate: ${AI_PANEL_FEEDBACK_RATE:0.2} # 일을 한 답에서 만족도를 물을 비율(0=안 물음, 1=늘, 한 대화 한 번까지). 「의견」 단추는 늘 있다
+  # ── AI 예약(설계 2026-12-23-ai-scheduled-tasks §6.3) ──
+  # 사용자가 등록한 시각에 서버가 맞춤 레포트를 조회해 보고서를 만든다. ai-panel 설정을 대신 쓰지 않는다 — 무인 실행의 자료가 외부 모델로 나가지 않게 한다.
+  ai-agent:
+    enabled: ${AI_AGENT_ENABLED:false}       # false 면 회차를 접수하지 않고 작업자도 돌지 않는다(지난 결과 조회는 된다)
+    base-url: ${AI_AGENT_BASE_URL:}          # 사내 OpenAI 호환 서버 주소
+    model: ${AI_AGENT_MODEL:}
+    api-key: ${AI_AGENT_API_KEY:}            # 키는 환경변수로만 넣는다
+    allowed-hosts: ${AI_AGENT_ALLOWED_HOSTS:} # 부를 수 있는 호스트(쉼표로 나눔, 정확 일치). base-url 의 호스트가 여기 없으면 AI 를 부르지 않고 숫자와 표만 만든다
+    max-tokens: 2048
+    timeout-sec: 60
+    worker-threads: 2
+    thinking-param: ${AI_AGENT_THINKING_PARAM:true}
+    thinking-style: ${AI_AGENT_THINKING_STYLE:chat-template}
   # ── 도움말(설계 2026-12-04-help-docs §5) ──
   help:
     dir: ${HELP_DIR:}                        # 비우면 war 안의 help/. 적으면 그 폴더에서 읽고 바뀐 파일을 다시 읽는다(로컬 개발용)

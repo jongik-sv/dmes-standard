@@ -21,6 +21,8 @@ import { compareName } from "./api";
 import { mutedText, panelScrollStyle, panelTitleStyle, rowStyle } from "./styles";
 import {
   PLACEHOLDER,
+  bareSurface,
+  bareText,
   composeLogicalName,
   composePhysName,
   contiguousRange,
@@ -34,6 +36,7 @@ import {
   splitTokenInInput,
   tokenWord,
   TOKEN_COLUMN_SIZES,
+  withTokenNumber,
   wordOptions,
   wordValue,
 } from "./tokens";
@@ -44,7 +47,7 @@ import { DomainRegPopModal, type RegDomainRow } from "../domainRegPop";
 
 const STATUS_TEXT: Record<NameToken["status"], string> = {
   MATCHED: "등록됨",
-  SYNONYM: "동의어",
+  SYNONYM: "별칭",
   AMBIGUOUS: "동음이의어",
   NO_ABBR: "약어 없음",
   UNKNOWN: "미등록",
@@ -187,7 +190,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
   const handleTermPicked = useCallback(
     (term: PickedTerm) => {
       if (!popToken) return;
-      const replaced = replaceToken(genTokens, popToken.seq, term);
+      const replaced = replaceToken(genTokens, popToken.seq, withTokenNumber(term, popToken));
       const logical = inputFromTokens(replaced);
       setPopToken(null);
       setGenInput(logical);
@@ -202,16 +205,13 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
     gen?.direction === "FORWARD" && tokenChecked.length === 1
       ? (genTokens.find((t) => t.seq === tokenChecked[0]) ?? null)
       : null;
-  const splitOptions = useMemo(
-    () =>
-      splitToken && splitToken.surface.length >= 2
-        ? Array.from({ length: splitToken.surface.length - 1 }, (_, k) => ({
-            value: String(k + 1),
-            label: `${splitToken.surface.slice(0, k + 1)}|${splitToken.surface.slice(k + 1)}`,
-          }))
-        : [],
-    [splitToken],
-  );
+  const splitOptions = useMemo(() => {
+    const word = splitToken ? bareSurface(splitToken) : "";
+    return Array.from({ length: Math.max(word.length - 1, 0) }, (_, k) => ({
+      value: String(k + 1),
+      label: `${word.slice(0, k + 1)}|${word.slice(k + 1)}`,
+    }));
+  }, [splitToken]);
   const splitValue = splitOptions.some((o) => o.value === splitAt) ? splitAt : (splitOptions[0]?.value ?? "");
 
   const rerunWith = useCallback(
@@ -237,6 +237,9 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
 
   /** 꼬리 용어 — 새 도메인 팝업의 처음 이름·표준명(D-168). */
   const tailToken = genTokens.length > 0 ? genTokens[genTokens.length - 1] : null;
+  /** 꼬리 용어의 이름·약어 — 뒤에 붙은 숫자는 뺀다(도메인은 용어로 만든다). */
+  const tailName = tailToken ? bareText(tailToken.termName ?? tailToken.surface, tailToken.number) : "";
+  const tailAbbr = tailToken?.abbr && !tailToken.abbr.includes("*") ? bareText(tailToken.abbr, tailToken.number) : "";
   const previewPhys = gen
     ? gen.direction === "FORWARD"
       ? composePhysName(genTokens)
@@ -313,7 +316,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
         header: "사용할 말",
         ...TOKEN_COLUMN_SIZES.WORD,
         tooltip: false,
-        // 고를 낱말이 둘 이상일 때만(대표 이름 + 동의어, 또는 동음이의어) 칸을 눌러 고른다(D-170).
+        // 고를 낱말이 둘 이상일 때만(대표 이름 + 별칭, 또는 동음이의어) 칸을 눌러 고른다(D-170).
         editable: (row) => {
           const t = genTokens.find((x) => x.seq === row.seq);
           return genDirection === "FORWARD" && !!t && wordOptions(t).length > 1;
@@ -401,6 +404,11 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       {direction === "FORWARD" ? (
         <p style={{ ...mutedText, margin: "var(--spacing-xs) 0 0" }} data-testid="gen-quote-hint">
           {'"…"로 묶으면 나누지 않고 한 토큰으로 분해합니다. 예: "근접" 조도'}
+        </p>
+      ) : null}
+      {direction === "FORWARD" ? (
+        <p style={{ ...mutedText, margin: "var(--spacing-xs) 0 0" }} data-testid="gen-number-hint">
+          {"숫자만 다른 컬럼은 용어 뒤에 {N}을 붙여 하나로 등록합니다. 예: 셀{N} 두께"}
         </p>
       ) : null}
 
@@ -510,7 +518,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
                   {gen.direction === "FORWARD" && gen.domains.length === 0 && canNewDomain && tailToken ? (
                     <div style={rowStyle}>
                       <Button size="mini" data-testid="gen-domain-new" disabled={busy} onClick={() => setDomainPop(true)}>
-                        + 새 도메인 「{tailToken.termName ?? tailToken.surface}」
+                        + 새 도메인 「{tailName}」
                       </Button>
                       <span style={mutedText}>이름·표준명은 꼬리 용어로 채웁니다. 만들면 추천 도메인에 바로 들어갑니다.</span>
                     </div>
@@ -588,15 +596,15 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
 
       <DomainRegPopModal
         open={domainPop}
-        initialName={tailToken?.termName ?? tailToken?.surface ?? ""}
-        initialStdName={tailToken?.abbr && !tailToken.abbr.includes("*") ? tailToken.abbr : ""}
+        initialName={tailName}
+        initialStdName={tailAbbr}
         columnLabel={gen?.logicalName ?? genInput}
         onSelect={handleDomainMade}
         onClose={closeDomainPop}
       />
       <TermRegPopModal
         open={popToken != null}
-        token={popToken?.surface ?? ""}
+        token={popToken ? bareSurface(popToken) : ""}
         onSelect={handleTermPicked}
         onClose={() => setPopToken(null)}
       />
@@ -627,7 +635,7 @@ export const NameGenPanel = memo(function NameGenPanel({ ref, canCompare, busy, 
       case "MATCHED":
         return titled("등록됨");
       case "SYNONYM":
-        return titled(`동의어 → ${t.termName ?? ""}`);
+        return titled(`별칭 → ${t.termName ?? ""}`);
       case "AMBIGUOUS": {
         // 용어가 둘 이상 걸린 말 — 「사용할 말」 칸에서 고른다(D-170). 여기는 지금 고른 용어만 보인다.
         const picked = t.candidates.find((c) => c.termId === t.termId);

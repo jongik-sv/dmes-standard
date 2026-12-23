@@ -55,7 +55,63 @@ class OnnxKureEmbeddingEncoderManualTest {
     @Test
     void modelId_는_실제_파일_sha256_에서_계산된다() {
         String id = encoder.modelId();
-        assertTrue(id.matches("^KURE-v1/int8-[0-9a-f]{8}/cls-l2/in2$"), "modelId=" + id);
+        assertTrue(id.matches("^(KURE-v1/int8-[0-9a-f]{8}/cls-l2/in2|KURE-v3/int8-[0-9a-f]{8}/mean-l2-1024/in2-query)$"), "modelId=" + id);
+    }
+
+    /**
+     * 파이썬(onnxruntime + tokenizers)으로 같은 파일을 돌린 점수와 맞는지 — 토크나이저·접두어·풀링·차원 자르기가 하나라도 다르면 어긋난다
+     * (2026-12-23, v1 {@code int8-1808718e}, v3 {@code int8-3e672325}).
+     */
+    @Test
+    void 파이썬으로_잰_점수와_같다() {
+        boolean v3 = encoder.modelId().startsWith("KURE-v3");
+        assertEquals(v3 ? 0.6593 : 0.7749, cosine("작업자 (Worker)", "근로자 (Employee)"), 0.002);
+        assertEquals(v3 ? 0.9412 : 0.8961, cosine("작업자", "작업자 (Worker)"), 0.002);
+        assertEquals(v3 ? 0.0881 : 0.5435, cosine("코일 (Coil)", "수량 (Quantity)"), 0.002);
+    }
+
+    /**
+     * 서버를 끄는 동안 다른 스레드가 인코딩 중이어도 JVM 이 죽지 않는다 — 계산 중에 세션을 닫으면 onnxruntime 이 이미 푼 메모리를 읽어
+     * SIGSEGV 로 끝난다(2026-12-22·23 mdm hs_err 3건, 참고 사전 준비 스레드 {@code lgc-ref-kure-warm}).
+     */
+    @Test
+    void 인코딩_중에_닫아도_죽지_않고_뒤의_인코딩은_거절한다() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            OnnxKureEmbeddingEncoder own = new OnnxKureEmbeddingEncoder(modelDir, 1);
+            java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<Throwable> stopped = new java.util.concurrent.atomic.AtomicReference<>();
+            Thread worker = new Thread(() -> {
+                try {
+                    while (true) {
+                        own.encode("참고 사전 준비 " + done.get() + " (Reference Dictionary Warm Up)");
+                        done.incrementAndGet();
+                    }
+                } catch (Throwable t) {
+                    stopped.set(t);
+                }
+            });
+            worker.start();
+            while (done.get() < 3) {
+                Thread.sleep(1);
+            }
+            Thread.sleep(3L * round);
+            own.close();
+            worker.join(10_000);
+            assertTrue(!worker.isAlive(), "닫은 뒤에도 인코딩이 이어진다");
+            assertTrue(stopped.get() instanceof IllegalStateException, "닫힌 뒤 예외=" + stopped.get());
+            own.close(); // 두 번 닫아도 된다
+        }
+    }
+
+    private static double cosine(String a, String b) {
+        float[] x = encoder.encode(a);
+        float[] y = encoder.encode(b);
+        double s = 0;
+        for (int i = 0; i < x.length; i++) {
+            s += (double) x[i] * y[i];
+        }
+        System.out.printf("[onnxEmbeddingManualTest] %s · %s = %.4f%n", a, b, s);
+        return s;
     }
 
     @Test

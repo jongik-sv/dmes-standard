@@ -232,8 +232,8 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     return col.render(undefined, (reco.data as Record<string, unknown>[])[index]!);
   }
 
-  // 2026-12-17 결정 8 — 새 용어 쓰는 중이면 [동의어로 등록]: 새 용어는 만들지 않고 입력한 표기를 후보 용어의 동의어로 저장한다.
-  it("새 용어의 추천 행 [동의어로 등록] 은 그 용어에 동의어만 저장하고, 목록을 다시 조회해 폼을 비우고 알린다", async () => {
+  // 2026-12-17 결정 8 — 새 용어 쓰는 중이면 [별칭으로 등록]: 새 용어는 만들지 않고 입력한 표기를 후보 용어의 별칭으로 저장한다.
+  it("새 용어의 추천 행 [별칭으로 등록] 은 그 용어에 별칭만 저장하고, 목록을 다시 조회해 폼을 비우고 알린다", async () => {
     stage2Enabled = true;
     candidates = [{ stage: "2", termId: 30, termName: "근로자", senseNo: 1, engName: "Worker", systems: [], score: 0.87 }];
     saveResult = { termId: 30, warnings: [], synonymWarnings: [] };
@@ -244,7 +244,7 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await waitRecommend();
 
     const button = rowButton();
-    expect(button.props.children).toBe("동의어로 등록");
+    expect(button.props.children).toBe("별칭으로 등록");
     expect(button.props["data-testid"]).toBe("reco-register-2-30");
     expect(button.props.aiPress).toBe("confirm"); // 저장이라 AI 도우미는 채팅 확인 뒤 누른다
     expect(button.props.disabled).toBe(false);
@@ -255,11 +255,11 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await flush();
 
     expect(saveBodies).toHaveLength(1);
-    expect(JSON.parse(saveBodies[0]!).params).toEqual({ synonymOf: 30, termName: "작업자" });
+    expect(JSON.parse(saveBodies[0]!).params).toEqual({ aliasOf: 30, termName: "작업자" });
     expect(searchCalls).toBe(searchesBefore + 1);
     expect(detailInput("표기").value).toBe("");
     expect(detailInput("표기").disabled).toBe(true);
-    expect(document.body.textContent).toContain("「작업자」을(를) 용어 「근로자」의 동의어로 추가했습니다");
+    expect(document.body.textContent).toContain("「작업자」을(를) 용어 「근로자」의 별칭으로 추가했습니다");
   });
 
   it("기존 용어를 고칠 때는 추천 행 단추가 종전 [동의어로 확정] 이다", async () => {
@@ -326,7 +326,7 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     saveResult = {
       termId: 40,
       warnings: ["SYNONYM_CLASH"],
-      synonymWarnings: ["동의어 「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."],
+      synonymWarnings: ["「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다. 같은 뜻이면 한쪽을 삭제하세요."],
     };
     await render();
     await pressHeader("조회");
@@ -339,7 +339,7 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await flush();
 
     expect(saveBodies).toHaveLength(1);
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("동의어 「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("「형태」은(는) 용어 「형태」(SHP)에도 등록되어 있습니다");
 
     // 고치는 저장은 1차 정확 일치 후보가 있어도 묻지 않는다.
     candidates = [{ stage: "1", termId: 8, termName: "강종", engName: null, systems: [], score: 1 }];
@@ -347,4 +347,59 @@ describe("TermMngPage 상세 폼 분리(R12)", () => {
     await pressHeader("저장");
     expect(saveBodies).toHaveLength(2);
   });
+
+  // 2026-12-21 — 추천 행은 2차(의미)를 먼저, 그 아래 1차(이름)를 둔다(단계마다 점수 높은 순). 구분 칸·흐림은 그대로다.
+  it("추천 그리드는 2차 행을 1차 행보다 위에 둔다", async () => {
+    stage2Enabled = true;
+    candidates = [
+      { stage: "1", termId: 21, termName: "조정", engName: null, systems: [], score: 0.5 },
+      { stage: "1", termId: 22, termName: "급여", engName: null, systems: [], score: 1 },
+      { stage: "2", termId: 23, termName: "회계", engName: null, systems: [], score: 0.69 },
+      { stage: "2", termId: 24, termName: "금액", engName: null, systems: [], score: 0.82 },
+    ];
+    await render();
+    await pressHeader("조회");
+    await openRow(7);
+    await waitRecommend();
+    const data = mocks.grids.recoKey!.data as Record<string, unknown>[];
+    expect(data.map((r) => `${String(r.stageText)}:${String(r.termName)}`)).toEqual([
+      "2차 의미:금액",
+      "2차 의미:회계",
+      "1차 이름:급여",
+      "1차 이름:조정",
+    ]);
+    expect(data.map((r) => r.weak)).toEqual([false, true, false, false]);
+  });
+
+  // 2026-12-21 배치 — 오른쪽은 카드 하나: 폼은 내용 높이(넘치면 폼만 스크롤), 추천 그리드는 남은 높이. 고정 높이 패널을 두지 않는다.
+  it("상세 폼과 추천 그리드는 한 카드 안에 있고, 폼 칸은 내용 높이·스크롤, 그리드는 남은 높이를 쓴다", async () => {
+    await render();
+    const form = container.querySelector<HTMLElement>('[data-testid="term-detail-form"]')!;
+    expect(form).toBeTruthy();
+    expect(form.style.flex).toBe("0 1 auto");
+    expect(form.style.overflowY).toBe("auto");
+    const card = form.closest(".content-panel")!;
+    expect(card).toBeTruthy();
+    // 추천 그리드는 같은 카드 안 — 카드 안에 다른 카드(고정 높이 ContentPanel)가 없다.
+    const reco = Array.from(card.querySelectorAll<HTMLElement>(".grid-panel")).find((el) =>
+      el.textContent?.includes("유사어 추천"),
+    );
+    expect(reco, "유사어 추천 GridPanel").toBeTruthy();
+    expect(card.querySelector(".content-panel")).toBeNull();
+    expect(reco!.style.height).toBe("");
+    expect(reco!.style.minHeight).toBe("220px");
+  });
+
+  it("추천 그리드 열의 최소 폭 합은 좁은 상세 칸(450)에 들고, 머리줄 개수 칸은 짧은 라벨이다", async () => {
+    await render();
+    await pressHeader("조회");
+    await openRow(7);
+    const cols = mocks.grids.recoKey!.columns as { key: string; minWidth?: number }[];
+    for (const c of cols) expect(c.minWidth, `열 ${c.key} minWidth`).toBeGreaterThan(0);
+    expect(cols.reduce((sum, c) => sum + (c.minWidth ?? 0), 0)).toBeLessThanOrEqual(430);
+    const stage1 = container.querySelector<HTMLInputElement>('[data-testid="reco-count-stage1"]')!;
+    expect(stage1.getAttribute("aria-label")).toBe("1차 이름 추천 개수");
+    expect(stage1.closest("label")!.textContent).toBe("1차");
+  });
 });
+

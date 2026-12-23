@@ -46,7 +46,7 @@ button {
    마루 데이터 룩업(입력+[찾기]+현재 데이터명)이 넓은 칸을 먹고, 키·이름·카테고리·닫힌 항목이 그 뒤를 따라가다
    6번째 칸(닫힌 항목)이 다음 줄로 내려갔다 — 칸 사이에 큰 빈틈이 보이면서 2줄로 접힌 형태.
    배치 표준(조회영역은 grid 열 정렬·`column-gap` 고정·여러 줄 접힘 허용)은 그대로 두고, 이 화면에서만
-   입력 폭과 칸 폭을 좁혀 5개 조건이 첫 줄에 붙게 한다. 라벨 `min-width: 76px` 정렬은 건드리지 않는다. */
+   입력 폭과 칸 폭을 좁혀 5개 조건이 첫 줄에 붙게 한다. 라벨 `min-width`(56px) 정렬은 건드리지 않는다. */
 .page-layout.data-item-mng {
   --search-input-width: 100px;
   --search-select-min-width: 90px;
@@ -127,7 +127,10 @@ button {
   /* ★2026-08-07 간격 보정 — 구 `minmax(240px, 1fr)` + gap 24px 는 넓은 화면에서 1fr 가 남은 폭을
      전부 흡수해 라벨~다음 조건 사이가 과도하게 벌어졌다(사용자 지적 "간격이 너무 넓다").
      열 정렬(N번째 조건이 같은 X축에서 시작)은 유지하되 트랙에 상한을 두고 남는 폭은 행 끝으로 보낸다. */
-  grid-template-columns: repeat(auto-fill, minmax(var(--search-col-min, 236px), var(--search-col-max, 300px)));
+  /* ★2026-12-18 칸 폭 축소 — 라벨 최소 폭을 56px 로 줄인 뒤 칸 폭(최대 300px)이 그대로라 입력 칸 뒤 빈 곳이 약 90px 였다
+     (사용자 지적 「적재위치·품목 사이가 너무 넓다」). 칸 = 라벨 56 + 간격 6 + 입력 150 = 212px 에 여유 24px 를 더한 236px.
+     내용이 더 넓은 칸(긴 라벨·넓은 입력)은 SearchArea 가 재서 2칸 이상 차지하게 한다(search-field-span.ts · data-search-span). */
+  grid-template-columns: repeat(auto-fill, minmax(var(--search-col-min, 212px), var(--search-col-max, 236px)));
   justify-content: start;
   column-gap: 12px;
   row-gap: 8px;
@@ -162,7 +165,21 @@ button {
   grid-column: span 2;
 }
 
-/* 페어 안 두 번째 필드("~")의 라벨은 폭 통일(76px) 대상이 아님 — 물결만 좁게. */
+/* 내용이 칸보다 넓은 칸 — SearchArea 가 재서 단다(search-field-span.ts). 격자가 아닌 곳(모달 flex)에서는 효과가 없다.
+   화면이 준 span-2·기간 짝보다 뒤에 두고 명시도를 맞춰 3칸 이상이 이기게 한다. */
+.search-area .search-area__conditions > [data-search-span="2"] {
+  grid-column: span 2;
+}
+
+.search-area .search-area__conditions > [data-search-span="3"] {
+  grid-column: span 3;
+}
+
+.search-area .search-area__conditions > [data-search-span="4"] {
+  grid-column: span 4;
+}
+
+/* 페어 안 두 번째 필드("~")의 라벨은 폭 통일(56px) 대상이 아님 — 물결만 좁게. */
 .page-layout .search-field-pair .search-field + .search-field .search-field__label {
   min-width: 0;
 }
@@ -172,7 +189,9 @@ button {
   color: var(--color-text-secondary);
   font-weight: 500;
   white-space: nowrap;
-  min-width: 76px; /* 라벨 폭 통일 → 셀 내 필드 시작 X축도 정렬 */
+  /* 라벨 폭 통일 → 셀 내 필드 시작 X축도 정렬. 76px 는 「제목」 같은 짧은 라벨 뒤가 너무 비어 56px(약 4자)로 줄였다
+     (2026-12-18 사용자 지적·결정). 더 긴 라벨은 글자 폭만큼 늘어난다. */
+  min-width: 56px;
 }
 
 /* ★조회 칸 폭(2026-11-28) — 폭은 바깥 틀 하나가 정하고, 안쪽 입력은 틀을 채운다.

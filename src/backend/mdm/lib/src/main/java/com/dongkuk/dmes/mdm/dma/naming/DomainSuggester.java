@@ -18,7 +18,14 @@ public final class DomainSuggester {
     private DomainSuggester() {
     }
 
+    /** 꼬리가 맞는 도메인. 맞는 것이 없고 끝에 숫자·{N} 이 붙었으면 숫자를 떼고 다시 찾는다(COIL_ID{N}·COIL_ID_1 → ID). */
     public static List<DomainMatch> suggest(String physName, List<DomainEntry> domains) {
+        List<DomainMatch> matches = suggestExact(physName, domains);
+        String number = matches.isEmpty() ? NamingRules.trailingNumber(physName) : null;
+        return number == null ? matches : suggestExact(physName.substring(0, physName.length() - number.length()), domains);
+    }
+
+    private static List<DomainMatch> suggestExact(String physName, List<DomainEntry> domains) {
         List<String> colTokens = NamingRules.physTokens(physName);
         List<DomainMatch> matches = new ArrayList<>();
         if (domains == null) {

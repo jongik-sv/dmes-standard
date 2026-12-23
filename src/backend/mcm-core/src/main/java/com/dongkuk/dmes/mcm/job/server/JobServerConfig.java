@@ -33,8 +33,9 @@ public class JobServerConfig {
 
     /** BPMN {@code jobDispatch} 의 {@code camunda:class="jobDispatchService"}. */
     @Bean
-    public JobDispatchService jobDispatchService(ObjectProvider<DataSource> dataSource, JobProperties props) {
-        return new JobDispatchService(dataSource.getObject(), props.getSchema());
+    public JobDispatchService jobDispatchService(ObjectProvider<DataSource> dataSource, JobProperties props, ObjectProvider<AgentRunQueue> agentQueue,
+                                                 @Value("${dmes.ai-agent.enabled:false}") boolean agentEnabled) {
+        return new JobDispatchService(dataSource.getObject(), props.getSchema(), agentEnabled ? agentQueue.getIfAvailable() : null);
     }
 
     @Bean
@@ -98,7 +99,8 @@ public class JobServerConfig {
     /** BPMN {@code jobSchedMng} 의 {@code camunda:class="jobSchedMngService"}. */
     @Bean
     public JobSchedMngService jobSchedMngService(ObjectProvider<DataSource> dataSource, JobProperties props, JobDispatchService dispatch, JobCallSink sink,
-                                                 JobCollectSql collectSql, SecurityIdentity identity) {
-        return new JobSchedMngService(new JobDefStore(dataSource.getObject(), props.getSchema()), dispatch, sink, collectSql, Duration.ofSeconds(8), identity);
+                                                 JobServiceProbe services, JobCollectSql collectSql, SecurityIdentity identity) {
+        return new JobSchedMngService(new JobDefStore(dataSource.getObject(), props.getSchema()), dispatch, sink, services, collectSql, Duration.ofSeconds(8),
+                identity);
     }
 }

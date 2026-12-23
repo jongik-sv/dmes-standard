@@ -17,7 +17,7 @@
  * 캔버스는 16 배수 크기·긴 변 1920 이하로 만들고, 2.5Mbps 로 녹화한다(큰 원본·16 배수 아닌 크기의 인코더 부담을 함께 피한다).
  * 캔버스 녹화를 못 하는 브라우저이거나 첫 장면이 늦으면 예전처럼 원본 스트림을 녹화한다.
  *
- * <p>멈추는 길은 둘이다. 「중지」 단추(stop)와 브라우저의 「공유 중지」 표시줄(트랙 ended).
+ * <p>멈추는 길은 셋이다. 「중지」 단추(stop), 브라우저의 「공유 중지」 표시줄(트랙 ended), 최대 길이(30초, 2026-12-18 사용자 지시).
  * 어느 쪽이든 녹화기의 stop 이벤트 한 곳에서 영상 Blob 을 만들어 done 을 푼다.
  *
  * <p>녹화하는 동안에는 화면에 붙이지 않은 video 요소가 같은 영상을 재생한다. 「캡처」 는 이 요소의
@@ -60,6 +60,9 @@ const FRAME_LOG_MS = 5000;
 /** 새 장면이 없어도 이 간격마다 한 번은 다시 그린다(영상 시간이 비지 않게). */
 const RELAY_KEEPALIVE_MS = 1000;
 
+/** 녹화 최대 길이 — 이 시간이 되면 스스로 멈추고 영상을 만든다(2026-12-18 사용자 지시: 최대 30초). */
+export const RECORD_MAX_MS = 30_000;
+
 /** 시작 시점 조절 — 시험에서 줄여 쓴다. */
 export type RecordTiming = {
   /** 첫 장면을 기다리는 최대 시간. 넘으면 원본 스트림을 그대로 녹화한다. */
@@ -70,9 +73,11 @@ export type RecordTiming = {
   settleMaxMs: number;
   /** 크기를 확인하는 간격. */
   settlePollMs: number;
+  /** 녹화 최대 길이. 되면 스스로 멈춘다. */
+  maxMs: number;
 };
 
-const DEFAULT_TIMING: RecordTiming = { firstFrameMs: 1000, settleStableMs: 300, settleMaxMs: 1500, settlePollMs: 50 };
+const DEFAULT_TIMING: RecordTiming = { firstFrameMs: 1000, settleStableMs: 300, settleMaxMs: 1500, settlePollMs: 50, maxMs: RECORD_MAX_MS };
 
 /** 고정 캔버스 크기. scale 은 원본 대비 배율(긴 변 상한으로 줄였으면 1 보다 작다). */
 export type VideoBox = { width: number; height: number; scale: number };
@@ -188,6 +193,10 @@ export type ScreenRecording = {
   readonly cropped: boolean;
   /** 녹화를 시작한 시각(Date.now). */
   readonly startedAt: number;
+  /** 최대 길이(ms). 이 시간이 되면 스스로 멈춘다. */
+  readonly maxMs: number;
+  /** 최대 길이가 되어 스스로 멈췄는지(done 이 풀린 뒤 확인한다). */
+  readonly endedByLimit: boolean;
   /** 녹화가 끝나면 영상 Blob 으로 풀린다(「중지」·브라우저 「공유 중지」 모두). 녹화기 오류면 거부된다. */
   readonly done: Promise<Blob>;
   /** 녹화를 멈추고 화면 공유를 끝낸다. 여러 번 불러도 된다. */
@@ -516,8 +525,19 @@ export async function startScreenRecording(
       // 이미 멈췄다.
     }
   };
-  const onTrackEnded = () => stopRecorder();
+  // 최대 길이 — 다른 길로 멈추면 바로 거둔다(멈춘 뒤 영상이 만들어지기 전에 울려 「길이 초과」 로 잘못 남지 않게).
+  let limitTimer: ReturnType<typeof setTimeout> | undefined;
+  let endedByLimit = false;
+  const clearLimit = () => {
+    if (limitTimer !== undefined) clearTimeout(limitTimer);
+    limitTimer = undefined;
+  };
+  const onTrackEnded = () => {
+    clearLimit();
+    stopRecorder();
+  };
   const release = () => {
+    clearLimit();
     track.removeEventListener("ended", onTrackEnded);
     releaseTracks();
     releaseFrames();
@@ -550,6 +570,14 @@ export async function startScreenRecording(
     release();
     throw err;
   }
+  limitTimer = setTimeout(() => {
+    limitTimer = undefined;
+    if (finished || recorder.state === "inactive") return;
+    endedByLimit = true;
+    console.info(`[PortalShell] 녹화 최대 길이 ${Math.round(timing.maxMs / 1000)}초가 되어 멈춥니다`);
+    stopRecorder();
+    releaseTracks();
+  }, timing.maxMs);
   // 녹화기가 첫 장면을 바로 받게 한 번 그린다(멈춘 화면이면 다음 장면이 늦게 온다).
   relay?.draw();
   console.info(
@@ -562,8 +590,13 @@ export async function startScreenRecording(
     mimeType: recorder.mimeType || requestedMime || "video/webm",
     cropped,
     startedAt: Date.now(),
+    maxMs: timing.maxMs,
+    get endedByLimit() {
+      return endedByLimit;
+    },
     done,
     stop() {
+      clearLimit();
       stopRecorder();
       // 직접 끈 트랙은 ended 를 내지 않는다. 공유 표시를 바로 거두려고 여기서 끈다(영상은 stop 이벤트가 만든다).
       releaseTracks();

@@ -218,6 +218,10 @@
       "types": "./dist/types/components/tour/index.d.ts",
       "import": "./dist/tour.js"
     },
+    "./guide-spotlight": {
+      "types": "./dist/types/components/guide-spotlight/index.d.ts",
+      "import": "./dist/guide-spotlight.js"
+    },
     "./floating-panel": {
       "types": "./dist/types/components/floating-panel/index.d.ts",
       "import": "./dist/floating-panel.js"

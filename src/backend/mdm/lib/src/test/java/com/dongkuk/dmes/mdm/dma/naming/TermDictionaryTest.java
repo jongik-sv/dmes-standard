@@ -48,13 +48,13 @@ class TermDictionaryTest {
     }
 
     @Test
-    void T4_별칭은_대문자로_정규화한_키로_찾는다() {
+    void T4_동의어는_대문자로_정규화한_키로_찾는다() {
         TermDictionary dict = NamingFixtures.defaultDictionary();
 
-        List<TermCandidate> hits = dict.candidates("코일id");
+        List<TermCandidate> hits = dict.candidates("coilid");
 
         assertEquals(1, hits.size());
-        assertEquals(MatchVia.ALIAS, hits.get(0).via());
+        assertEquals(MatchVia.SYNONYM, hits.get(0).via());
         assertEquals(3L, hits.get(0).term().termId());
     }
 
@@ -95,7 +95,7 @@ class TermDictionaryTest {
     @Test
     void 동의어_낱말은_끝의_시스템_괄호를_떼고_순서대로다() {
         // 화면 「사용할 말」 후보(D-170) — 별칭은 넣지 않는다.
-        assertEquals(List.of("배치", "배치넘버"), TermDictionary.synonymWords(NamingFixtures.COIL));
-        assertEquals(List.of(), TermDictionary.synonymWords(NamingFixtures.THICKNESS));
+        assertEquals(List.of("배치", "배치넘버"), TermDictionary.aliasWords(NamingFixtures.COIL));
+        assertEquals(List.of(), TermDictionary.aliasWords(NamingFixtures.THICKNESS));
     }
 }

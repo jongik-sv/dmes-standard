@@ -15,12 +15,39 @@ function isResolved(token: NameToken): boolean {
   );
 }
 
+// ── 용어 뒤 숫자·{N}(2026-12-21) ─────────────────────────────────────────
+// 서버는 숫자를 따로 토큰으로 두지 않고 앞 용어 토큰에 붙여 준다(셀{N} → CEL{N}, 끝에 띄어 쓴 순번 두께 1 → THK_1).
+// 용어 등록·새 도메인처럼 용어만 필요한 자리에서는 숫자를 뗀다 — {N} 은 용어 사전에 넣지 않는다.
+
+/** 이름·약어 끝에서 토큰의 숫자를 뗀 말. 숫자가 없으면 그대로. */
+export function bareText(text: string, number: string | null | undefined): string {
+  return number && text.endsWith(number) ? text.slice(0, -number.length).replace(/[\s_]+$/, "") : text;
+}
+
+/** 토큰의 숫자를 뗀 입력 글자. */
+export function bareSurface(t: Pick<NameToken, "surface" | "number">): string {
+  return bareText(t.surface, t.number);
+}
+
+/** 입력 글자에서 숫자 쪽 — 「셀1」 은 `1`, 순번 「두께 1」 은 ` 1`, 숫자가 없으면 빈 글자. */
+function numberTail(t: Pick<NameToken, "surface" | "number">): string {
+  return t.surface.slice(bareSurface(t).length);
+}
+
+/** 팝업에서 고른 용어(숫자 없음)에 그 토큰의 숫자를 다시 붙인다. */
+export function withTokenNumber(term: PickedTerm, t: Pick<NameToken, "surface" | "number">): PickedTerm {
+  const tail = numberTail(t);
+  if (!tail) return term;
+  const abbr = term.engAbbr?.trim();
+  return { ...term, termName: `${term.termName}${tail}`, engAbbr: abbr ? `${abbr}${tail.replace(/^\s+/, "_")}` : term.engAbbr };
+}
+
 export function composePhysName(tokens: NameToken[]): string {
   return tokens.map((t) => (isResolved(t) ? t.abbr : PLACEHOLDER)).join("_");
 }
 
 /**
- * 토큰이 논리명에 쓰는 낱말(D-170). 서버가 준 word 가 먼저다. 없으면 동의어·미등록은 입력한 말, 그 밖은 대표 용어 이름이다.
+ * 토큰이 논리명에 쓰는 낱말(D-170). 서버가 준 word 가 먼저다. 없으면 별칭(상태 SYNONYM)·미등록은 입력한 말, 그 밖은 대표 용어 이름이다.
  * 물리명은 어느 쪽이든 고른 용어의 약어다 — 같은 용어를 익숙한 말로 불러도 물리명은 하나다.
  */
 export function tokenWord(t: NameToken): string {
@@ -35,8 +62,8 @@ function compact(word: string): string {
 }
 
 /** 띄어 쓴 덩어리 여러 개를 합성어 하나로 찾은 토큰인가 — 입력 글자(surface)에 빈칸이 있다(D-172 결정 13). */
-export function isSpacedCompound(t: Pick<NameToken, "surface" | "termId">): boolean {
-  return t.termId != null && /\s/.test(t.surface.trim());
+export function isSpacedCompound(t: Pick<NameToken, "surface" | "termId" | "number">): boolean {
+  return t.termId != null && /\s/.test(bareSurface(t).trim());
 }
 
 /** 낱말이 고른 용어의 대표 이름과 같은가(빈칸 무시) — 「작업자 사번」 = 작업자사번. */
@@ -53,7 +80,7 @@ export function hasPlaceholder(tokens: NameToken[]): boolean {
 }
 
 /**
- * seq 자리를 용어로 바꾼다(새 배열). word 는 논리명에 쓸 낱말(대표 용어 이름 또는 그 동의어, 없으면 대표 용어 이름)이다.
+ * seq 자리를 용어로 바꾼다(새 배열). word 는 논리명에 쓸 낱말(대표 용어 이름 또는 그 별칭, 없으면 대표 용어 이름)이다.
  * 약어가 없는 용어면 NO_ABBR, 동음이의어 자리는 AMBIGUOUS 를 유지하고, 그 밖은 낱말이 대표 이름이면 MATCHED·아니면 SYNONYM 이다.
  */
 export function replaceToken(
@@ -69,7 +96,7 @@ export function replaceToken(
     const w = word ?? term.termName;
     return {
       ...t,
-      // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 동의어가 아니다(D-172).
+      // 띄어 쓴 합성어(「작업자 사번」)는 대표 이름과 빈칸만 달라 별칭이 아니다(D-172).
       status: !abbr ? "NO_ABBR" : t.status === "AMBIGUOUS" ? "AMBIGUOUS" : isMainWord(w, term.termName) ? "MATCHED" : "SYNONYM",
       word: w,
       termId: term.termId,
@@ -85,7 +112,8 @@ export function replaceToken(
 // 분해 규칙은 서버에 둔다. 화면은 입력 글자만 고쳐(따옴표로 묶거나 띄어 써서) 다시 [분해] 한다 — 사람이 고친 입력이 칸에 남아
 // 따옴표 쓰는 법도 함께 보인다. 따옴표("…"·'…'·「…」)로 묶은 구간은 서버가 나누지 않는다.
 
-const WORD = /[가-힣A-Za-z0-9]/;
+/** 중괄호는 숫자 자리 {N} 의 글자다. */
+const WORD = /[가-힣A-Za-z0-9{}]/;
 const QUOTE_OPEN = `"'「`;
 const QUOTE_CLOSE = `"'」`;
 const isWord = (c: string | undefined) => c !== undefined && WORD.test(c);
@@ -131,11 +159,13 @@ function splice(input: string, start: number, end: number, text: string): string
 
 /** 두 글자 이상이면 따옴표로 묶는다 — 다시 분해해도 사전이 나누거나 붙이지 못하게. */
 const pin = (s: string) => (s.length >= 2 ? `"${s}"` : s);
+/** 토큰을 묶고 숫자는 따옴표 밖에 둔다 — `"압연롤"{N}`. */
+const pinToken = (t: Pick<NameToken, "surface" | "number">) => `${pin(bareSurface(t))}${numberTail(t)}`;
 
 /** 입력 자리를 못 찾았을 때 — 토큰을 띄어 써서 입력을 다시 만든다(미등록 두 글자 이상은 묶어 그대로 남게). */
 function rebuild(tokens: readonly NameToken[], replace: (i: number) => string | null): string {
   return tokens
-    .map((t, i) => replace(i) ?? (t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
+    .map((t, i) => replace(i) ?? (t.status === "UNKNOWN" ? pinToken(t) : t.surface))
     .filter((s) => s !== "")
     .join(" ");
 }
@@ -147,7 +177,8 @@ function rebuild(tokens: readonly NameToken[], replace: (i: number) => string | 
 export function mergeTokensInInput(input: string, tokens: readonly NameToken[], from: number, to: number): string | null {
   if (from < 0 || to >= tokens.length || to <= from) return null;
   // 띄어 쓴 합성어 토큰(「작업자 사번」)도 다른 토큰처럼 빈칸 없이 붙인다.
-  const merged = `"${tokens.slice(from, to + 1).map((t) => compact(t.surface)).join("")}"`;
+  const last = tokens[to];
+  const merged = `"${tokens.slice(from, to).map((t) => compact(t.surface)).join("")}${compact(bareSurface(last))}"${numberTail(last)}`;
   const loc = locateTokens(input, tokens);
   if (!loc) return rebuild(tokens, (i) => (i === from ? merged : i > from && i <= to ? "" : null));
   const start = quotedRange(input, loc[from].start, loc[from].end).start;
@@ -161,9 +192,10 @@ export function mergeTokensInInput(input: string, tokens: readonly NameToken[], 
  */
 export function splitTokenInInput(input: string, tokens: readonly NameToken[], index: number, at: number): string | null {
   const t = tokens[index];
-  if (!t || at < 1 || at >= t.surface.length) return null;
+  const word = t ? bareSurface(t) : "";
+  if (!t || at < 1 || at >= word.length) return null;
   // 띄어 쓴 합성어 토큰(「작업자 사번」)을 빈칸 앞뒤에서 나누면 조각 끝의 빈칸은 뗀다.
-  const text = `${pin(t.surface.slice(0, at).trim())} ${pin(t.surface.slice(at).trim())}`;
+  const text = `${pin(word.slice(0, at).trim())} ${pin(word.slice(at).trim())}${numberTail(t)}`;
   const loc = locateTokens(input, tokens);
   if (!loc) return rebuild(tokens, (i) => (i === index ? text : null));
   const r = quotedRange(input, loc[index].start, loc[index].end);
@@ -176,7 +208,7 @@ export function splitTokenInInput(input: string, tokens: readonly NameToken[], i
  */
 export function inputFromTokens(tokens: readonly NameToken[]): string {
   return tokens
-    .map((t) => (t.termId != null && t.termName ? tokenWord(t) : t.status === "UNKNOWN" ? pin(t.surface) : t.surface))
+    .map((t) => (t.termId != null && t.termName ? tokenWord(t) : t.status === "UNKNOWN" ? pinToken(t) : t.surface))
     .join(" ");
 }
 
@@ -206,9 +238,9 @@ export function parseWordValue(value: string): { termId: number; word: string } 
 }
 
 /**
- * 토큰이 고를 수 있는 낱말 — 후보 용어마다 대표 이름과 그 동의어. 후보 용어가 둘 이상이면(동음이의어) 어느 용어인지
+ * 토큰이 고를 수 있는 낱말 — 후보 용어마다 대표 이름과 그 별칭. 후보 용어가 둘 이상이면(동음이의어) 어느 용어인지
  * 이름·약어를 붙인다. 같은 용어·같은 낱말은 한 번만.
- * 띄어 쓴 덩어리를 합성어로 찾은 토큰(「작업자 사번」, D-172 결정 13)은 입력한 말을 그 용어의 동의어처럼 대표 이름 다음에 둔다 —
+ * 띄어 쓴 덩어리를 합성어로 찾은 토큰(「작업자 사번」, D-172 결정 13)은 입력한 말을 그 용어의 별칭처럼 대표 이름 다음에 둔다 —
  * 서버가 입력한 말을 논리명 낱말로 주므로 선택 칸의 지금 값이 목록에 있어야 한다.
  */
 export function wordOptions(t: NameToken): WordOption[] {
@@ -240,7 +272,7 @@ export function repeatedTerms(tokens: readonly NameToken[]): string[] {
   for (const t of tokens) {
     if (t.termId == null || !t.termName || t.status === "UNKNOWN") continue;
     const cur = count.get(t.termId);
-    count.set(t.termId, { name: t.termName, n: (cur?.n ?? 0) + 1 });
+    count.set(t.termId, { name: bareText(t.termName, t.number), n: (cur?.n ?? 0) + 1 });
   }
   return [...count.values()].filter((x) => x.n > 1).map((x) => x.name);
 }

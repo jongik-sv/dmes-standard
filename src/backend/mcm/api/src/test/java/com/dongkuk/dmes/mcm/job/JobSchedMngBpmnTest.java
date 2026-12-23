@@ -16,6 +16,7 @@ import com.dongkuk.dmes.mcm.job.builtin.collect.JobCollectSql;
 import com.dongkuk.dmes.mcm.job.server.JobDefStore;
 import com.dongkuk.dmes.mcm.job.server.JobDispatchService;
 import com.dongkuk.dmes.mcm.job.server.JobSchedMngService;
+import com.dongkuk.dmes.mcm.job.server.JobServiceProbe;
 import com.dongkuk.dmes.mcm.testdb.McmOraTestDb;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Duration;
@@ -48,7 +49,8 @@ class JobSchedMngBpmnTest {
         ctx = new GenericApplicationContext();
         ctx.registerBean("txBiz", PlatformTransactionManager.class, () -> new DataSourceTransactionManager(ds));
         ctx.registerBean("jobSchedMngService", JobSchedMngService.class, () -> new JobSchedMngService(new JobDefStore(ds, "MCMAPUSER"),
-                new JobDispatchService(ds, "MCMAPUSER"), request -> { }, new JobCollectSql(ds), Duration.ofMillis(200), identity));
+                new JobDispatchService(ds, "MCMAPUSER"), request -> { }, (module, id) -> new JobServiceProbe.Found(JobServiceProbe.State.FOUND, List.of()),
+                new JobCollectSql(ds), Duration.ofMillis(200), identity));
         ctx.refresh();
         OasisProperties props = new OasisProperties();
         props.setTransactional(true);

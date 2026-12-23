@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Paper } from "@mantine/core";
 import { useTabPage } from "../portal-shell/tab-page-context";
 import type { ScreenSearchMenu } from "../screen-ops/types";
@@ -12,6 +12,7 @@ import {
 } from "./search-defaults/area";
 import { useSearchScreenOps } from "./use-search-screen-ops";
 import { SearchSettings } from "./search-defaults/SearchSettings";
+import { watchSearchSpans } from "./search-field-span";
 
 /** onSearch 를 부른 이유 — autoSearch 가 부르면 "auto", 사용자 조회(Enter)는 인자 없이 부른다. */
 export type SearchTrigger = "auto";
@@ -92,6 +93,12 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
   const menuRef = useRef<ScreenSearchMenu | null>(null);
   useSearchScreenOps({ api: defaultsApi, onSearch, rootRef, menuRef });
   const paired = pairRangeChildren(children);
+  // 내용이 칸보다 넓은 조회 칸은 2칸 이상 차지하게 한다(search-field-span.ts).
+  const conditionsRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const box = conditionsRef.current;
+    return box ? watchSearchSpans(box) : undefined;
+  }, []);
 
   if (onSearch) {
     const handleSubmit = (e: React.FormEvent) => {
@@ -103,7 +110,7 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
     return (
       <SearchDefaultsAreaContext.Provider value={defaultsApi}>
         <Paper ref={rootRef as React.RefObject<HTMLFormElement>} component="form" withBorder p="xs" className="search-area" onSubmit={handleSubmit} role="search">
-          <div className="search-area__conditions">{paired}</div>
+          <div ref={conditionsRef} className="search-area__conditions">{paired}</div>
           {/* 조회 기본값 설정 아이콘 — 조건 칸 뒤에 두어 칸 등록(자식 layout effect)이 먼저 끝나게 한다(설계 §8.1). */}
           <SearchSettings api={defaultsApi} enabled={defaults} menuRef={menuRef} />
           {/*
@@ -119,7 +126,7 @@ export function SearchArea({ children, onSearch, autoSearch = false, defaults = 
   return (
     <SearchDefaultsAreaContext.Provider value={defaultsApi}>
       <Paper ref={rootRef as React.RefObject<HTMLDivElement>} withBorder p="xs" className="search-area">
-        <div className="search-area__conditions">{paired}</div>
+        <div ref={conditionsRef} className="search-area__conditions">{paired}</div>
         <SearchSettings api={defaultsApi} enabled={defaults} menuRef={menuRef} />
       </Paper>
     </SearchDefaultsAreaContext.Provider>
