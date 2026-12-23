@@ -22,6 +22,7 @@ import { Tabs } from "@dk-oasis/shared/tabs";
 import { exportToExcel, today } from "@dk-oasis/shared/utils";
 import { ColumnPickModal } from "@/layout/ColumnPickModal";
 import type { ColumnInfo } from "@/layout/types";
+import { DEFAULT_SCORE_GUIDE, scoreGuideOf } from "@/score-guide";
 import { uiCols } from "@/ui-meta";
 
 import { mapCancelIds, mapDictSearch, mapSaveBatch, targetRemove, targetSearch, toMapPickRow, tokenSim, type MapPickRow } from "./MapApi";
@@ -140,6 +141,8 @@ export const MapTab = memo(function MapTab() {
   const [summary, setSummary] = useState<{ text: string; ok: boolean } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [simTokens, setSimTokens] = useState<Record<string, SimToken[]>>({});
+  /** 추천으로 받을 최소 유사도 — 서버가 지금 모델 기준으로 준다. */
+  const [sugMin, setSugMin] = useState(DEFAULT_SCORE_GUIDE.wordSame);
   const simAsked = useRef(new Set<string>());
   const encoderOff = useRef(false);
   const [physCache, setPhysCache] = useState<Record<string, DictRef | null>>({});
@@ -212,7 +215,7 @@ export const MapTab = memo(function MapTab() {
       const same = pick ? null : sameDictOf(row, draft, lookup);
       const dict = pick ?? same;
       const toks = simTokens[row.key];
-      const sug = gate.kind === "unk" && toks ? suggestionOf(logical, phys, toks) : null;
+      const sug = gate.kind === "unk" && toks ? suggestionOf(logical, phys, toks, sugMin) : null;
       const result = results[row.key];
       out.push({
         key: row.key,
@@ -234,7 +237,7 @@ export const MapTab = memo(function MapTab() {
       });
     }
     return out;
-  }, [drafts, gateFilter, lookup, results, rows, simTokens]);
+  }, [drafts, gateFilter, lookup, results, rows, simTokens, sugMin]);
 
   // ── 추천(tokenSim) — 지금 쪽의 미등록 행만, 한 번씩 ─────────────────
   // 다시 그릴 때마다 멈추지 않는다(응답이 와서 viewRows 가 바뀌어도 남은 행은 계속 부른다). 새 조회가 오면 아직 못 부른 행은
@@ -264,6 +267,7 @@ export const MapTab = memo(function MapTab() {
         return;
       }
       if (!mounted.current) return;
+      setSugMin(scoreGuideOf(res.scoreGuide).wordSame);
       setSimTokens((prev) => ({ ...prev, [r.key]: res.tokens }));
     });
   }, [canSim, viewRows]);

@@ -97,6 +97,7 @@ class LgcTokenSimilarityTest {
 
         assertEquals(true, out.get("encoderEnabled"));
         assertEquals("fake-kure", out.get("model"));
+        assertEquals(0.80, ((Map<?, ?>) out.get("scoreGuide")).get("wordSame"), "화면은 이 기준으로 진하게·추천을 정한다");
         assertEquals(List.of("코일", "편차"), encoded, "같은 낱말은 한 번, 숫자만인 낱말은 인코딩하지 않는다");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> tokens = (List<Map<String, Object>>) out.get("tokens");
@@ -133,6 +134,7 @@ class LgcTokenSimilarityTest {
 
         assertEquals(false, out.get("encoderEnabled"));
         assertNull(out.get("model"));
+        assertNull(out.get("scoreGuide"));
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> tokens = (List<Map<String, Object>>) out.get("tokens");
         assertNull(tokens.get(0).get("matchScore"));

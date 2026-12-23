@@ -10,6 +10,7 @@ import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode 
 
 import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } from "@dk-oasis/shared/layout";
 import { Badge, Button, Input, NoticeBox } from "@dk-oasis/shared/form";
+import { scoreGuideOf } from "@/score-guide";
 
 import { procStatBadge } from "./helpers";
 import { useDictByPhys } from "./LegacyDictHook";
@@ -104,7 +105,7 @@ export const LegacyDetail = memo(function LegacyDetail({
 
   // 등록 판정 재료 — 추천 이름(*** 를 1위 후보로)과, 그 이름·제안 이름이 사전에 있는지.
   const merged = useMemo(() => mergeSim(tokens, sim), [tokens, sim]);
-  const fill = useMemo(() => (sim && sim.encoderEnabled ? embeddingFill(view?.suggest, merged) : null), [merged, sim, view?.suggest]);
+  const fill = useMemo(() => (sim && sim.encoderEnabled ? embeddingFill(view?.suggest, merged, scoreGuideOf(sim.scoreGuide)) : null), [merged, sim, view?.suggest]);
   const fillDict = useDictByPhys(fill?.phys);
   const suggestDict = useDictByPhys(view?.suggest?.dictColId != null ? view.suggest.phys : null);
   const judge = useMemo(

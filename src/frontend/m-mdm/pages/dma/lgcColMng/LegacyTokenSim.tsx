@@ -3,12 +3,13 @@
 /**
  * 「선택한 컬럼」 의 「용어 분해 · 낱말별 유사도(KURE)」 칸(시안 1-B, B-011).
  * 칩은 분해 낱말과 점수를 보인다(등록 낱말 = 맞춘 용어 유사도, 미등록 낱말 = 「→ 1위 이름 점수」). 칩을 누르면 아래 표에 비슷한 용어 상위 10개가 나온다(5줄 높이, 나머지는 스크롤).
- * 0.80 이상은 진하게(「같은 뜻 후보」), 0.65 미만은 흐리게. 인코더가 꺼져 있으면 한 줄 안내만, `tokenSim` 이 실패해도 칩은 그대로 보인다.
+ * 진하게(「같은 뜻 후보」)·흐리게 기준은 모델마다 달라 응답의 `scoreGuide` 를 쓴다(KURE-v1 0.80·0.65). 인코더가 꺼져 있으면 한 줄 안내만, `tokenSim` 이 실패해도 칩은 그대로 보인다.
  * 미등록 낱말을 고르면 [용어 대상으로](candAdd)·[용어 대상 탭에서 보기] 단추가 나온다.
  */
 import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { Badge, Button } from "@dk-oasis/shared/form";
+import { scoreGuideOf } from "@/score-guide";
 
 import { candStatLabel, tokenChip } from "./helpers";
 import { ENCODER_OFF_MESSAGE, SIM_FAIL_MESSAGE, chipScoreText, isUnregistered, mergeSim, simHeadText, simRows, simTone, type SimTone } from "./LegacyJudge";
@@ -91,7 +92,8 @@ export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, si
 
   const cur = merged[sel] ?? merged[0];
   const encoderOff = sim != null && sim.encoderEnabled === false;
-  const rows = cur?.sim ? simRows(cur.sim) : [];
+  const guide = useMemo(() => scoreGuideOf(sim?.scoreGuide), [sim]);
+  const rows = cur?.sim ? simRows(cur.sim, guide) : [];
   const curUnknown = cur ? isUnregistered(cur) : false;
 
   return (
@@ -114,7 +116,7 @@ export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, si
             >
               <span>{t.surface}</span>
               {chip.abbr ? <span style={MONO}> {chip.abbr}</span> : null}
-              {score ? <span style={{ fontSize: "var(--font-size-xs, 11px)", ...(unknown ? {} : TONE_STYLE[simTone(t.sim?.matchScore)]) }}> {score}</span> : null}
+              {score ? <span style={{ fontSize: "var(--font-size-xs, 11px)", ...(unknown ? {} : TONE_STYLE[simTone(t.sim?.matchScore, guide)]) }}> {score}</span> : null}
               {cand ? <span style={{ fontSize: "var(--font-size-xs, 11px)" }}> · {cand}</span> : null}
             </button>
           );
@@ -163,7 +165,7 @@ export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, si
             <div style={MUTED}>비슷한 용어가 없습니다.</div>
           ) : null}
           {!encoderOff && rows.length > 0 ? (
-            <div style={MUTED}>0.80 이상 진하게 · 0.65 미만 흐리게. 점수는 용어 관리 「2차 의미」와 같은 계산{sim?.model ? ` · 모델 ${sim.model}` : ""}</div>
+            <div style={MUTED}>{`${guide.wordSame.toFixed(2)} 이상 진하게 · ${guide.wordNear.toFixed(2)} 미만 흐리게. `}점수는 용어 관리 「2차 의미」와 같은 계산{sim?.model ? ` · 모델 ${sim.model}` : ""}</div>
           ) : null}
           {curUnknown ? (
             <div style={ROW_GAP}>

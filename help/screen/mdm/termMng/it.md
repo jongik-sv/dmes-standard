@@ -69,9 +69,9 @@
 
 - 단계별로 점수 내림차순, 같은 점수는 TERM_ID 순으로 상위 N건입니다. 기본 5, 범위 1-100.
 - 1차는 표기가 2자 이상일 때만 계산합니다. 2차는 인코더가 켜져 있을 때만 계산합니다.
-- 임베딩 입력 = `{표기} ({영문명})`, 영문명이 없으면 `{표기}`(`TermWriter.buildEncodingInput` :95, D-171). 저장 벡터와 2차 질의가 같은 형식입니다. 모델 ID 끝은 `in2` 입니다.
-- 추천 캐시는 현재 모델 ID 의 벡터만 적재합니다. 옛 형식(`in1`) 벡터는 재인코딩 배치가 끝날 때까지 2차 추천에서 빠집니다.
-- 화면 기준(`similar.ts`): 2차 0.80 미만 행은 흐리게 표시합니다. 새 용어 저장 전에 추천을 다시 받아 1차 1.0(같은 표기·동의어·별칭·영문명) 또는 2차 0.85 이상이 있으면 한 번 확인합니다. 추천 호출이 실패하면 묻지 않고 저장합니다.
+- 임베딩 입력 = `{표기} ({영문명})`, 영문명이 없으면 `{표기}`(`TermWriter.buildEncodingInput` :95, D-171). 저장 벡터와 2차 질의가 같은 형식입니다. 모델 ID 끝은 KURE-v1 `in2`, KURE-v3 `in2-query` 입니다. KURE-v3 는 인코더가 입력 앞에 `query: ` 를 붙입니다.
+- 추천 캐시는 현재 모델 ID 의 벡터만 적재합니다. 다른 모델이나 옛 형식(`in1`)으로 만든 벡터는 재인코딩이 끝날 때까지 2차 추천에서 빠집니다.
+- 화면 기준(`similar.ts`): 응답 `scoreGuide` 를 사용합니다(`ScoreGuide.java`, 없으면 KURE-v1 기준). 2차가 `termNear`(KURE-v1 0.80, KURE-v3 0.55) 미만인 행은 흐리게 표시합니다. 새 용어 저장 전에 추천을 다시 받아 1차 1.0(같은 표기·동의어·별칭·영문명) 또는 2차가 `termSame`(KURE-v1 0.85, KURE-v3 0.65) 이상이면 한 번 확인합니다. 추천 호출이 실패하면 묻지 않고 저장합니다.
 
 ## 로직 상세
 
@@ -260,10 +260,12 @@
 | `mdm.embedding.encoder` | `none`(끔)·`onnx`·`fake`(시험용). 환경 변수 `MDM_EMBEDDING_ENCODER` | `none` |
 | `mdm.embedding.model-dir` | onnx 모델 폴더. 환경 변수 `MDM_EMBEDDING_MODEL_DIR` | 없음 |
 | `mdm.embedding.min-score` | 2차 최소 유사도(-1-1) | -1 |
+| `mdm.embedding.threads` | 인코딩 한 건이 사용하는 CPU 스레드 수 | 1 |
+| `mdm.embedding.reencode-on-start` | 기동 직후 다른 모델로 만든 용어 벡터를 다시 계산(`TermReencodeOnStart`). 같은 DB 를 사용하는 서버들이 서로 다른 모델이면 켜지 않음 | false |
 | `mdm.recommend.stage1-top-n` · `stage2-top-n` | 단계별 추천 건수(1-100) | 5 |
 
 - 범위를 벗어난 설정이 있으면 기동할 때 `IllegalStateException` 을 발생시켜 기동을 거절합니다(:127-155).
-- 로컬 맥 `be-run.sh` 는 환경 변수가 없고 모델 파일(`model.onnx`·`tokenizer.json`)이 기본 폴더에 있으면 mdm 에만 `onnx` 를 켭니다. 끄려면 `MDM_EMBEDDING_ENCODER=none` 을 지정합니다. 운영 기본값은 꺼짐입니다. 자세한 내용은 `docs/mdm/term-embedding.md` 를 참고하세요.
+- 로컬 맥 `be-run.sh` 는 환경 변수가 없고 모델 파일(`model.onnx`·`tokenizer.json`)이 기본 폴더에 있으면 mdm 에만 `onnx` 를 켭니다. 모델은 `BE_KURE=v1`(기본)·`v3`·`none`(끔)으로 선택합니다. 모델을 바꿔 켜면 용어 벡터를 뒤에서 다시 계산합니다. 운영 기본값은 꺼짐입니다. 자세한 내용은 `docs/mdm/term-embedding.md` 를 참고하세요.
 
 ## 장애 대응
 
@@ -298,7 +300,7 @@
 |---|---|---|
 | 화면 | `src/frontend/m-mdm/pages/dma/termMng/page.tsx` | 조회·저장·삭제·재인코딩 배치 |
 | 화면 | `…/termMng/TermDetailPane.tsx` | 상세 폼, 추천 그리드, 별칭으로 등록·동의어로 확정 |
-| 화면 | `…/termMng/similar.ts` | 흐림(0.80)·저장 전 확인(0.85) 기준, 저장 경고 문구 |
+| 화면 | `…/termMng/similar.ts` | 흐림(`termNear`)·저장 전 확인(`termSame`) 판정, 저장 경고 문구 |
 | 화면 | `…/termMng/api.ts` · `types.ts` | OASIS 호출, 폼 모델 |
 | 서비스 | `src/backend/mdm/api/src/main/resources/services/dma/termMng.bpmn` | action 분기 |
 | 서비스 | `…/mdm/dma/termMng/service/TermMngService.java` · `TermSearchPrefilter.java` | 조회·저장·추천·배치 |
@@ -306,7 +308,7 @@
 | 공용 | `…/mdm/dma/support/TermWriter.java` · `TermRecommendationCache.java` | 쓰기 일원화, 추천 캐시 |
 | 공용 | `…/mdm/dma/support/TermColumnCascade.java` · `…/dma/naming/ColumnRenamePlanner.java` | 용어 변경 때 컬럼 이름 함께 변경(D-174) |
 | 공용 | `…/mdm/common/dictionary/ColumnPhysUsers.java` · `…/dmb/layout/LayoutPhysUsers.java` · `…/dma/erdEdit/service/ErdPhysUsers.java` | 후속 조치(옛 물리명을 쓰는 확정 전문·ERD) |
-| 임베딩 | `…/mdm/common/embedding/` | 인코더(`Noop`·`OnnxKure`·`DeterministicHash`), 벡터 저장 |
+| 임베딩 | `…/mdm/common/embedding/` | 인코더(`Noop`·`OnnxKure`(KURE-v1·v3)·`DeterministicHash`), 점수 기준(`ScoreGuide`), 벡터 저장 |
 | 모델 | `…/mdm/entity/MdmTerm.java` · `repository/MdmTermRepository.java` | 테이블 매핑 |
 | 시험 | `src/backend/mdm/api/src/test/java/com/dongkuk/dmes/mdm/dma/termMng/TermMngServiceTest.java` · `src/frontend/m-mdm/tests/dma/termMng/` | 저장·추천 규칙, 화면 |
 | 시험 | `…/lib/src/test/…/dma/termMng/service/TermMngCompoundTest.java` · `…/dma/naming/ColumnRenamePlannerTest.java` · `…/dma/support/TermColumnCascadeTest.java` · `…/api/src/test/…/dma/termMng/TermMngCompoundOasisHttpTest.java` | 합성어·컬럼 이름 함께 변경 |

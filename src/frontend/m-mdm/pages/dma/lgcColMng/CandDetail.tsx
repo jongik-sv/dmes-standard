@@ -13,6 +13,7 @@ import { DETAIL_LABEL_CELL, DETAIL_TABLE_STYLE, DETAIL_VALUE_CELL, PanelFrame } 
 import { AgDataGrid, type GridColumn } from "@dk-oasis/shared/grid";
 import { Badge, Button, InfoTip, Input, LinkButton, NoticeBox, Select, Textarea } from "@dk-oasis/shared/form";
 import { openMdmPage } from "@/shell";
+import { scoreGuideOf } from "@/score-guide";
 import { HIGHLIGHT_MARK_STYLE, HighlightText, MutedText } from "@dk-oasis/shared/card";
 import { TokenChipInput } from "@dk-oasis/shared/token-chip-input";
 import { uiCols } from "@/ui-meta";
@@ -56,7 +57,6 @@ import {
   CAND_HINT_PLACEHOLDER,
   CAND_SURFACES_MAX,
   EVIDENCE_TABLES_SHOWN,
-  KURE_STRONG_SCORE,
   TERM_LOOKUP_DEBOUNCE_MS,
   TERM_LOOKUP_LIMIT,
   type CandDraft,
@@ -76,7 +76,7 @@ const EMPTY_TEXT = "—";
 /** 용어 관리 화면(componentPath) — KURE 용어명 링크가 연다. */
 const TERM_MNG_PAGE = "dma/termMng";
 
-/** D-102 KURE 후보. 점수 0.65 이상(의미 일치)은 진하게, 행마다 [별칭으로 등록](GB-101)·등록한 행은 [등록 취소](GB-102). */
+/** D-102 KURE 후보. `strong`(점수가 지금 모델 기준 이상, `isStrongKure`)인 행은 진하게, 행마다 [별칭으로 등록](GB-101)·등록한 행은 [등록 취소](GB-102). */
 export const KURE_COLUMNS: GridColumn[] = uiCols([
   {
     key: "termName",
@@ -85,7 +85,7 @@ export const KURE_COLUMNS: GridColumn[] = uiCols([
     minWidth: 100,
     render: (v, row) => {
       const text = String(v ?? "");
-      const name = isStrongKure(row, KURE_STRONG_SCORE) || row.sameBy ? <strong>{text}</strong> : text;
+      const name = row.strong || row.sameBy ? <strong>{text}</strong> : text;
       if (row.provisional || row.termId == null) return <span title={`확인함 대상 「${String(row.word ?? "")}」 — 등록 전`}>{name}</span>;
       // 등록 용어 — 누르면 용어 관리에서 이 용어를 조회한다(2026-12-22)
       return (
@@ -460,7 +460,11 @@ export const CandDetail = memo(function CandDetail({
   const aliasCandName =
     kureAction.aliasCandId != null ? (view?.fix?.repCandName ?? repTermText(repCandValue(kureAction.aliasCandId), kure)) : null;
   // 확인함 대상 행은 용어 ID 가 없다 — 행 열쇠는 대표 칸 값(용어 ID 또는 「cand:ID」)
-  const kureData = useMemo(() => kure.map((k) => ({ ...k, kureKey: kureRepValue(k) })) as unknown as Record<string, unknown>[], [kure]);
+  const kureNear = scoreGuideOf(view?.kureGuide).wordNear;
+  const kureData = useMemo(
+    () => kure.map((k) => ({ ...k, kureKey: kureRepValue(k), strong: isStrongKure(k, kureNear) })) as unknown as Record<string, unknown>[],
+    [kure, kureNear],
+  );
 
   const aiCell = (k: CandEditKey | "sysUse"): string => {
     if (k === "sysUse") return ai ? sysUse || EMPTY_TEXT : EMPTY_TEXT;
@@ -634,7 +638,7 @@ export const CandDetail = memo(function CandDetail({
                 testId="lgc-cand-kure-tip"
                 text={[
                   "점수가 높은 용어 10개(5개씩 보이고 스크롤)",
-                  "진하게 = 의미 점수 0.65 이상(기준 [0.65] 안)",
+                  `진하게 = 의미 점수 ${kureNear.toFixed(2)} 이상(기준은 임베딩 모델마다 다름)`,
                   "[별칭으로 등록]을 누르면 곧바로 그 용어의 별칭(ALIASES)에 저장",
                   "구분 「등록」 = 용어 관리에 있는 용어, 「등록 대상」 = 확인함 대상(등록 전, 별칭은 등록 때 함께 들어감)",
                   "낱말과 용어명·약어·별칭·동의어가 같은 등록 용어는 점수와 상관없이 맨 위(찾은 근거: 같은 용어명·같은 약어·별칭·동의어)",

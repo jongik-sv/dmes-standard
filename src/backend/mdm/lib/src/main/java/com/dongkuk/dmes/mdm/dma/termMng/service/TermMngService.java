@@ -8,6 +8,7 @@ import static com.dongkuk.dmes.mdm.common.support.MdmStrings.trimToNull;
 
 import com.dongkuk.dmes.cactus.common.BusinessException;
 import com.dongkuk.dmes.cactus.common.ErrorCode;
+import com.dongkuk.dmes.mdm.common.embedding.ScoreGuide;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingEncoder;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingRepository;
 import com.dongkuk.dmes.mdm.common.naming.NamingRules;
@@ -672,6 +673,7 @@ public class TermMngService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("candidates", combined);
         out.put("stage2Enabled", stage2Enabled);
+        out.put("scoreGuide", ScoreGuide.of(encoder));
         if (request != null && Boolean.TRUE.equals(request.getWithCompound())) {
             // D-172 — 구성 후보(결정 16)·자동 약어(결정 10)·같은 구성 합성어(결정 17)·문제(결정 12). 화면이 상세 칸 옆에 보인다.
             out.put("compound", compound.info(selfId, termName, trimToNull(request.getEngAbbr()),

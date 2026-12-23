@@ -2,6 +2,8 @@
  * 탭 ③ 등록 대상(시안 3-B) 요청·응답·화면 상태 타입. 서버 계약은 기능설계서 §6.4(`targetSearch`·`mapSaveBatch`·`targetRemove`)·§6.3(`mapCancel`).
  * 탭 ① 맵핑(types.ts)과 같은 모양이지만 이 탭 파일만으로 서도록 따로 둔다.
  */
+import type { ScoreGuide } from "@/score-guide";
+
 import type { LgcTokenStatus } from "./types";
 
 /** 맵핑 대상 사전 컬럼 — 있는 컬럼(colId) 또는 새로 만들 이름(logical·phys). */
@@ -117,6 +119,8 @@ export interface TokenSimResult {
   tokens: SimToken[];
   encoderEnabled: boolean;
   model?: string | null;
+  /** 지금 모델의 점수 기준. 없으면 KURE-v1 기준. */
+  scoreGuide?: Partial<ScoreGuide> | null;
 }
 
 /** `mapSaveBatch` 항목 하나. */

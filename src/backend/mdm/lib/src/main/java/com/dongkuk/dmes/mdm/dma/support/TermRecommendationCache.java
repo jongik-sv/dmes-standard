@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -57,7 +59,9 @@ public class TermRecommendationCache {
         this.encoder = encoder;
     }
 
+    /** 기동 직후 재인코딩({@code TermReencodeOnStart})보다 먼저 끝나야 한다 — 뒤에 돌면 새로 갱신한 행을 옛 묶음으로 덮는다. */
     @EventListener(ApplicationReadyEvent.class)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void onApplicationReady() {
         reloadAll();
     }

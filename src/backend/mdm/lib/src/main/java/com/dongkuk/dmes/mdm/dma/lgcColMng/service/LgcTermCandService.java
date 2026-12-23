@@ -412,6 +412,7 @@ public class LgcTermCandService {
         out.put("kure", kure.get("rows"));
         out.put("kureEnabled", kure.get("encoderEnabled"));
         out.put("kureModel", kure.get("model"));
+        out.put("kureGuide", kure.get("scoreGuide"));
         out.put("refKure", refKure.get("rows"));
         out.put("refKureReady", refKure.get("ready"));
         out.put("refKureTotal", refKure.get("total"));
@@ -1110,6 +1111,7 @@ public class LgcTermCandService {
         out.put("rows", rows);
         out.put("encoderEnabled", scored.get("encoderEnabled"));
         out.put("model", scored.get("model"));
+        out.put("scoreGuide", scored.get("scoreGuide"));
         return out;
     }
 

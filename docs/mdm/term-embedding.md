@@ -5,6 +5,8 @@
 > 개정: 2026-12-17 결정 7 — 인코딩 입력을 「용어명 (영문명)」으로 바꿨다(정의 뺌, 입력 형식 `in1` → `in2`, §2). 로컬은 모델 파일이 있으면 켠다(§2 「켜기」).
 > 원천 설계(`/Users/jji/project/mdm/docs/design/basic/`)의 행 번호를 `02:533` 처럼 인용한다. `02` 는 `02-term-domain-column.md` 다.
 
+> 개정: 2026-12-23 — KURE-v3 를 함께 지원한다. 모델은 폴더로 고르고 점수 기준은 모델마다 다르다(§8). §1-§7 의 「CLS」·「접두어 없다」·메모리 수치는 KURE-v1 이야기다.
+
 ## 1. 결정 요약
 
 용어 벡터는 원장 `TB_MDM_TERM` 의 칼럼 `EMBEDDING`(SQLite `BLOB`)에 L2 정규화한 float32 little-endian 1024개(4,096바이트)로 두고, 비교는 서버 메모리에서 전수 내적으로 한다(선택안 ①). 원천 02:533 이 정한 "`TB_MDM_TERM.embedding` 칼럼 하나"를 그대로 따르고, DB 벡터 기능에 기대지 않아 운영 DB(Oracle 또는 PostgreSQL, 방언은 아직 더하지 않음)가 어느 쪽이어도 같은 코드 경로를 쓴다. 모델은 KURE-v1 INT8 이고 풀링은 **CLS + L2** 다(INT8 변환본 README 가 적은 masked mean 이 아니다). 벡터를 만든 모델을 적는 `EMBEDDING_MODEL` 값은 `KURE-v1/int8-{model.onnx sha256 앞 8자}/cls-l2/in{입력 형식 버전}` 이고, PoC 파일 기준으로 `KURE-v1/int8-1808718e/cls-l2/in2` 이다(2026-12-17 입력에서 정의를 빼며 `in1` → `in2`, §2). 1만 건 기준 질의 p95 가 22 ms 로 500 ms 기준을 크게 밑돌아 ANN 인덱스나 DB 네이티브 벡터는 필요하지 않다. 현재 모델 벡터가 100,000 건에 이르거나 운영 추천 응답 p95 가 250 ms 에 이르면 방식을 다시 검토한다.
@@ -108,3 +110,51 @@ TSK-04-02 가 구현한다.
 | TSK-02-03 DB 설계 | ERD 의 `TB_MDM_TERM` 에 `EMBEDDING`·`EMBEDDING_MODEL` 칼럼(§5 DDL) |
 | TSK-04-01 02 계약 | Flyway 칼럼(SQLite `BLOB`), JDBC 왕복 실측과 naming-dialect-rules §3 #23 상태 갱신, 엔티티 미매핑 |
 | TSK-04-02 용어 관리 | ORT 1.30.0·DJL tokenizers 0.38.0 을 `mdm/lib` 에 둔다. 모델 경로 설정, §6 동작 규칙 1~6(캐시·재인코딩 배치·임계 감시), design D3 결과에 따른 모델 파일(원본 FP32 직접 변환이면 변환 스크립트와 sha256 기록), 메모리 산정(RSS 약 1.3 GB). §3 수치는 개발 PC(macOS·Apple M5)에서 잰 값이므로 운영 WildFly 서버의 OS·CPU 에서 단건 인코딩·질의 p95 를 다시 잰다. DJL tokenizers 0.38.0 jar 에 든 네이티브는 osx-aarch64·linux-x86_64·linux-aarch64 뿐이고 Windows 는 없다(`unzip -l` 확인) — 운영 서버가 Windows 면 토크나이저 네이티브 확보 방법을 먼저 정한다 |
+
+## 8. KURE-v1 · KURE-v3 바꿔 쓰기 (2026-12-23)
+
+KURE-v3 는 참고 사전 시험에서 v1 보다 맞는 용어를 더 찾지만 메모리와 계산 시간이 더 든다. 둘 다 지원하고 켤 때 고른다.
+
+### 8.1 고르는 법
+
+| 환경 | 방법 |
+|---|---|
+| 로컬(맥·리눅스 `be-run.sh`) | `BE_KURE=v1\|v3\|none`(기본 `v1`). `.run.env` 에 `export BE_KURE="${BE_KURE:-v3}"` 로 두면 계속 쓴다(`:-` 꼴이라야 명령줄 값이 이긴다). 한 번만 바꿀 때는 `BE_KURE=v1 ./be-run.sh --mdm --pdb=L_MAIN`(`--mdm` 을 직접 주면 `.run.env` 의 `BE_RUN_ARGS` 를 쓰지 않으므로 평소 쓰는 `--pdb` 도 함께 준다) |
+| 그 밖의 서버 | `MDM_EMBEDDING_ENCODER=onnx` 와 `MDM_EMBEDDING_MODEL_DIR=<모델 폴더>`. v3 는 `MDM_EMBEDDING_THREADS=4` 를 함께 준다 |
+
+- 어느 모델인지는 설정으로 받지 않는다. `OnnxKureEmbeddingEncoder.Kind.of` 가 `model.onnx` 의 출력을 보고 가린다. 모르는 모양이면 기동을 멈춘다.
+- 두 모델의 벡터는 서로 비교할 수 없다. **바꾸면 용어 벡터를 모두 다시 계산해야 한다.** 칼럼 크기(4,096바이트)는 같아 DDL 은 그대로다.
+- 로컬은 mdm 이 뜬 뒤 알아서 다시 계산한다(`mdm.embedding.reencode-on-start`, `TermReencodeOnStart`). 운영 기본은 꺼짐이라 용어 관리 [재인코딩 배치 실행] 을 한 번 누른다. 끝날 때까지 의미 추천에는 계산된 용어만 나온다.
+- 참고 사전·확인함 대상의 벡터는 서버 메모리에만 있어 재기동하면 새 모델로 다시 만든다.
+- 같은 DB 를 쓰는 서버가 서로 다른 모델이면 한쪽은 의미 추천이 비어 보인다. 한 DB 에는 한 모델만 쓴다.
+
+### 8.2 모델마다 다른 것
+
+| 항목 | KURE-v1 | KURE-v3 |
+|---|---|---|
+| 파일(로컬 폴더) | `~/.cache/kure-v1-onnx-int8` | `~/.cache/kure-v3-onnx-int8` |
+| 출처 | `thkmon/KURE-v1-onnx-int8` | `voyagar/KURE-v3-onnx-int8`(`model.int8.onnx` 를 `model.onnx` 로 둔다), 원본 `nlpai-lab/KURE-v3` Apache-2.0 |
+| `model.onnx` sha256 앞 8자 | `1808718e` | `3e672325` |
+| 그래프 출력 | `last_hidden_state [배치, 토큰, 1024]` | `sentence_embedding [배치, 2048]`(평균 풀링까지 됨) |
+| 벡터 만들기 | CLS → L2 | 앞 1,024차원 → 다시 L2 |
+| 입력 접두어 | 없음 | 저장·질의 모두 `query: `. 없으면 별칭 72개 중 1위 0개로 무너진다 |
+| `EMBEDDING_MODEL` | `KURE-v1/int8-1808718e/cls-l2/in2` | `KURE-v3/int8-3e672325/mean-l2-1024/in2-query` |
+| 별칭·동의어 72개 1위 / 5위 안 | 43 / 57 | 42 / 57 |
+| 참고 사전 175개 1위 / 5위 안 | 81 / 122 | 98 / 132 |
+| 모델 메모리(평소 / 최대) | 1.0 / 1.4 GB | 1.8 / 2.6 GB |
+| 낱말 하나 인코딩(스레드 1 / 4) | 11 / 7 ms | 51 / 20 ms |
+
+수치는 2026-12-23 개발 PC(맥)에서 로컬 용어 340개로 쟀다. 정답은 별칭·동의어와 「영문명이 같은 용어」다. 별칭 일부는 v1 추천을 보고 넣은 것이라 v1 에 유리할 수 있다.
+
+### 8.3 점수 기준
+
+v3 는 같은 뜻이어도 v1 보다 점수가 낮고 다른 뜻은 0 에 가깝다. v1 기준을 그대로 쓰면 맞는 후보까지 흐리게 보인다. 그래서 인코더가 기준(`ScoreGuide`)을 갖고 `tokenSim`·`candView`(`kureGuide`)·`recommend` 응답에 싣는다. 화면(`m-mdm/src/score-guide.ts`)은 응답 값을 쓰고, 없으면 v1 기준으로 본다.
+
+| 기준 | 쓰는 곳 | KURE-v1 | KURE-v3 | v3 값을 정한 근거 |
+|---|---|---|---|---|
+| `wordSame` | 기존 컬럼 관리 「같은 뜻 후보」·이름 추천 | 0.80 | 0.65 | 1위 41건 중 38건 정답(93%). v1 은 0.75 이상에서 95%, 0.80 이상은 3건뿐 |
+| `wordNear` | 기존 컬럼 관리 진하게·흐리게 | 0.65 | 0.45 | 1위 정답률 v1 77%, v3 80% |
+| `termNear` | 용어 관리 추천 흐리게 | 0.80 | 0.55 | 기준을 넘는 사전 용어쌍 v1 18쌍, v3 13쌍 |
+| `termSame` | 용어 관리 새 용어 저장 전 확인 | 0.85 | 0.65 | 기준을 넘는 사전 용어쌍 v1 5쌍, v3 5쌍 |
+
+용어 340개로 정한 값이라 사전이 커지면 다시 잰다.

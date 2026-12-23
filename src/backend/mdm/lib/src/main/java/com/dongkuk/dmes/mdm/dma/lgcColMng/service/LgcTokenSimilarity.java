@@ -1,5 +1,6 @@
 package com.dongkuk.dmes.mdm.dma.lgcColMng.service;
 
+import com.dongkuk.dmes.mdm.common.embedding.ScoreGuide;
 import com.dongkuk.dmes.mdm.common.embedding.TermEmbeddingEncoder;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache;
 import com.dongkuk.dmes.mdm.dma.support.TermRecommendationCache.CachedTerm;
@@ -131,6 +132,7 @@ public class LgcTokenSimilarity {
         result.put("tokens", out);
         result.put("encoderEnabled", enabled);
         result.put("model", enabled ? encoder.modelId() : null);
+        result.put("scoreGuide", ScoreGuide.of(encoder));
         return result;
     }
 

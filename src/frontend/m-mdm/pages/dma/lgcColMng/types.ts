@@ -10,6 +10,8 @@
  *   그 타입에는 `CONTRACT(map)` 를 적었다. 맵핑은 테이블 행 하나마다 따로 둔다 — 같은 COLUMN_NAME 이라도 테이블마다 다른 사전 컬럼에 이을 수 있다.
  */
 
+import type { ScoreGuide } from "@/score-guide";
+
 // ── 상태 코드 ───────────────────────────────────────────────────────────────
 
 /** 기존 컬럼 처리 상태(`TB_MDM_LGC_COL.PROC_STAT`, 기능설계서 §7.1). 진행 순서대로. */
@@ -552,6 +554,8 @@ export interface TokenSimResult {
   tokens: SimToken[];
   encoderEnabled: boolean;
   model: string | null;
+  /** 지금 모델의 점수 기준. 없으면 KURE-v1 기준. */
+  scoreGuide?: Partial<ScoreGuide> | null;
 }
 
 // ── 요청·응답 ──────────────────────────────────────────────────────────────

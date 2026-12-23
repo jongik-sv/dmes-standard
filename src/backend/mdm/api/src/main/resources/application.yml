@@ -62,13 +62,19 @@ server:
 # TSK-04-02 — 용어 임베딩 인코더(TermEmbeddingEncoder). 운영 기본은 반드시 none(no-op, I13) —
 # 모델 파일 없이 가짜 벡터가 EMBEDDING 에 박히는 사고를 막는다(D5, TRD.md:137). fake 는 테스트 클래스의
 # @TestPropertySource 로만 켜고 이 파일에는 두지 않는다.
-# onnx(KURE-v1 INT8, 2차 의미 추천)는 실행할 때 켜는 선택이다(2026-12-17): 환경 변수 MDM_EMBEDDING_ENCODER=onnx 와
-# MDM_EMBEDDING_MODEL_DIR(model.onnx·tokenizer.json 폴더). 로컬 be-run.sh 는 ~/.cache/kure-v1-onnx-int8 에 모델이 있으면
-# 둘을 넣어 켠다. 켜면 mdm RSS 가 약 1.3 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로 막히지 않음). 운영 기본은 계속 none 이다.
+# onnx(KURE INT8, 2차 의미 추천)는 실행할 때 켜는 선택이다(2026-12-17): 환경 변수 MDM_EMBEDDING_ENCODER=onnx 와
+# MDM_EMBEDDING_MODEL_DIR(model.onnx·tokenizer.json 폴더). 로컬 be-run.sh 는 모델이 있으면 둘을 넣어 켠다.
+# KURE-v1·KURE-v3 는 폴더로 고른다(2026-12-23). 어느 모델인지는 파일을 보고 스스로 가린다. 로컬은 BE_KURE=v1|v3 로 고른다.
+# 켜면 mdm RSS 가 v1 약 1.3 GB, v3 약 2-2.6 GB 늘어난다(힙 밖 ONNX 네이티브, -Xmx 로 막히지 않음). 운영 기본은 계속 none 이다.
 mdm:
   embedding:
     encoder: ${MDM_EMBEDDING_ENCODER:none}
     model-dir: ${MDM_EMBEDDING_MODEL_DIR:}
+    # 인코딩 한 건이 쓰는 CPU 스레드 수. v3 는 1개로 약 50 ms, 4개로 약 20 ms 다(맥 실측). be-run.sh 는 v3 일 때 4를 넣는다.
+    threads: ${MDM_EMBEDDING_THREADS:1}
+    # 모델을 바꿔 켰을 때 저장된 용어 벡터를 기동 직후 뒤에서 다시 계산한다(용어 관리 [재인코딩 배치 실행] 과 같은 일).
+    # 운영 기본은 끔 — 같은 DB 를 쓰는 서버들이 다른 모델로 켜면 서로 덮는다. 로컬 be-run.sh 만 켠다.
+    reencode-on-start: ${MDM_EMBEDDING_REENCODE_ON_START:false}
     # 2차(임베딩) 유사어 추천의 최소 코사인 유사도(-1~1). 이 값보다 낮은 후보는 보이지 않는다.
     # -1 은 거르지 않는다(상위 5건을 그대로 보인다). 환경 변수 MDM_EMBEDDING_MIN_SCORE 로 바꿀 수 있다.
     min-score: ${MDM_EMBEDDING_MIN_SCORE:-1}

@@ -9,6 +9,8 @@
  *   4. 미등록 낱말 — 물리명에 `***` 가 남았다. 새 컬럼을 만들 수 없어 일괄 등록에서 빠진다.
  *   5. 등록 가능 — 새 컬럼을 만들고 잇는다.
  */
+import { DEFAULT_SCORE_GUIDE } from "@/score-guide";
+
 import type {
   BatchPlan,
   Gate,
@@ -31,9 +33,6 @@ export const PLACEHOLDER_MARK = "***";
 
 /** 한 쪽 묶음 수 — 미등록 행마다 유사도를 부르므로 탭 ① 보다 작게 둔다. */
 export const TARGET_PAGE_SIZE = 100;
-
-/** 추천 후보로 받을 최소 유사도. 모든 모르는 낱말의 1위 후보가 이 값 이상일 때만 추천한다. */
-export const SUG_MIN_SCORE = 0.8;
 
 /** 유사도 동시 호출 수. */
 export const SIM_CONCURRENCY = 3;
@@ -166,11 +165,11 @@ function countMarks(text: string): number {
 }
 
 /**
- * 추천 이름 — 모르는 낱말마다 1위 후보(유사도 ≥ 0.80, 약어 있음)가 있을 때만 만든다.
+ * 추천 이름 — 모르는 낱말마다 1위 후보(유사도 ≥ minScore, 약어 있음)가 있을 때만 만든다. minScore 는 지금 모델의 같은 뜻 기준(wordSame)이다.
  * 물리명은 `***` 를 앞에서부터 후보 약어로, 논리명은 `***` 또는 그 낱말 글자를 앞에서부터 후보 용어명으로 바꾼다.
  * `***` 수와 모르는 낱말 수가 다르거나 논리명에서 낱말을 못 찾으면 추천하지 않는다(붙여 쓴 여러 낱말이 한 덩어리로 온 경우 등).
  */
-export function suggestionOf(logical: string, phys: string, tokens: readonly SimToken[], minScore = SUG_MIN_SCORE): MapSuggestion | null {
+export function suggestionOf(logical: string, phys: string, tokens: readonly SimToken[], minScore = DEFAULT_SCORE_GUIDE.wordSame): MapSuggestion | null {
   const ph = placeholderTokens(tokens);
   if (ph.length === 0 || countMarks(phys) !== ph.length) return null;
   const tops = ph.map((t) => t.candidates?.[0]);

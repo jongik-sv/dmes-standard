@@ -1,9 +1,9 @@
 // 결정 6(2026-12-17) — 유사어 추천 판정: 흐린 행(2차 0.80 미만)·새 용어 저장 전 확인(1차 정확 일치 또는 2차 0.85 이상)·저장 경고 문구.
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_SCORE_GUIDE, scoreGuideOf } from "@/score-guide";
+
 import {
-  ALERT_STAGE2_SCORE,
-  WEAK_STAGE2_SCORE,
   findSimilarAlert,
   isWeakCandidate,
   orderCandidates,
@@ -18,8 +18,8 @@ function cand(stage: "1" | "2", termName: string, score: number, termId = 1): Re
 
 describe("termMng 유사어 판정", () => {
   it("기준값은 0.80(흐림)·0.85(확인)이다", () => {
-    expect(WEAK_STAGE2_SCORE).toBe(0.8);
-    expect(ALERT_STAGE2_SCORE).toBe(0.85);
+    expect(DEFAULT_SCORE_GUIDE.termNear).toBe(0.8);
+    expect(DEFAULT_SCORE_GUIDE.termSame).toBe(0.85);
   });
 
   it("2차 후보만 0.80 미만이면 흐리게 보인다(1차 점수는 계산법이 달라 보지 않는다)", () => {
@@ -37,6 +37,14 @@ describe("termMng 유사어 판정", () => {
     expect(findSimilarAlert([cand("2", "구분", 0.86, 2), cand("2", "타입", 0.92, 3)])).toEqual({ termName: "타입", score: 0.92 });
     expect(findSimilarAlert([cand("2", "종류", 0.849, 2), cand("1", "유형코드", 0.85, 3)])).toBeNull();
     expect(findSimilarAlert([])).toBeNull();
+  });
+
+  it("모델이 바뀌면 응답의 기준으로 흐림·저장 전 확인을 정한다(KURE-v3)", () => {
+    const v3 = scoreGuideOf({ wordSame: 0.65, wordNear: 0.45, termNear: 0.55, termSame: 0.65 });
+    expect(isWeakCandidate(cand("2", "근로자", 0.6), v3)).toBe(false);
+    expect(isWeakCandidate(cand("2", "근로자", 0.54), v3)).toBe(true);
+    expect(findSimilarAlert([cand("2", "근로자", 0.66, 2)], v3)).toEqual({ termName: "근로자", score: 0.66 });
+    expect(findSimilarAlert([cand("2", "근로자", 0.64, 2)], v3)).toBeNull();
   });
 
   it("확인 문구는 용어와 점수 둘째 자리까지 보인다", () => {

@@ -477,7 +477,7 @@ export function repTermOptions(
   return opts;
 }
 
-/** KURE 행 진하게 — 점수 0.65 이상이고 근거가 「글자」 가 아닐 때(근거가 없으면 점수만 본다). */
+/** KURE 행 진하게 — 점수가 기준(지금 모델의 wordNear, KURE-v1 0.65) 이상이고 근거가 「글자」 가 아닐 때(근거가 없으면 점수만 본다). */
 export function isStrongKure(row: { score?: unknown; reason?: unknown }, threshold: number): boolean {
   if (typeof row.score !== "number" || row.score < threshold) return false;
   return typeof row.reason !== "string" || !row.reason.startsWith("글자");

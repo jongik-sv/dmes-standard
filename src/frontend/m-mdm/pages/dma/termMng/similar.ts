@@ -1,22 +1,20 @@
 /**
  * 유사어 추천 판정 — 흐리게 보일 행(결정 6)·새 용어 저장 전 확인(결정 6)·저장 경고 문구(I8·결정 4).
  *
- * 기준값 0.80·0.85 는 실제 사전(8,158건) 실측에서 정했다(docs/mdm/term-embedding.md §2): 「유형 (Type)」→ 타입 0.92·구분 0.86·종류 0.80,
+ * 기준값은 임베딩 모델마다 달라 추천 응답의 `scoreGuide` 를 쓴다(term-embedding.md §8). KURE-v1 기준값 0.80·0.85 는 실제 사전(8,158건) 실측에서 정했다(docs/mdm/term-embedding.md §2): 「유형 (Type)」→ 타입 0.92·구분 0.86·종류 0.80,
  * 「작업자 (Worker)」→ 근로자 0.87, 「책임자 (Person in Charge)」→ 담당자 0.86. 2차(의미) 점수에만 쓴다 — 1차(이름) 점수는 계산법이 다르다.
  */
+import { DEFAULT_SCORE_GUIDE, type ScoreGuide } from "@/score-guide";
+
 import { COLUMNS_RENAMED, COMPOUND_ABBR_CHANGED } from "./compound";
 import type { RecommendCandidate } from "./types";
 
-/** 2차(의미) 점수가 이 값보다 낮은 추천 행은 흐리게 보인다(표시만). */
-export const WEAK_STAGE2_SCORE = 0.8;
-/** 새 용어를 저장할 때 2차(의미) 점수가 이 값 이상인 후보가 있으면 한 번 묻는다. */
-export const ALERT_STAGE2_SCORE = 0.85;
 /** 1차(이름) 정확 일치 점수 — 표기·동의어(끝 괄호 뗌)·별칭·영문명 중 하나가 입력과 같다. */
 const EXACT_STAGE1_SCORE = 1;
 
-/** 2차(의미) 후보이면서 점수가 흐림 기준보다 낮은가. */
-export function isWeakCandidate(c: Pick<RecommendCandidate, "stage" | "score">): boolean {
-  return c.stage === "2" && c.score < WEAK_STAGE2_SCORE;
+/** 2차(의미) 후보이면서 점수가 흐림 기준(termNear)보다 낮은가(표시만). */
+export function isWeakCandidate(c: Pick<RecommendCandidate, "stage" | "score">, guide: ScoreGuide = DEFAULT_SCORE_GUIDE): boolean {
+  return c.stage === "2" && c.score < guide.termNear;
 }
 
 export interface SimilarAlert {
@@ -26,13 +24,13 @@ export interface SimilarAlert {
 
 /**
  * 새 용어 저장 전에 물을 후보. 1차 정확 일치(같은 표기, 또는 다른 용어의 동의어·별칭과 같음)를 먼저 고르고,
- * 없으면 2차 점수 0.85 이상 중 가장 높은 후보를 고른다. 없으면 null(묻지 않는다).
+ * 없으면 2차 점수가 기준(termSame, KURE-v1 0.85) 이상인 것 중 가장 높은 후보를 고른다. 없으면 null(묻지 않는다).
  */
-export function findSimilarAlert(candidates: readonly RecommendCandidate[]): SimilarAlert | null {
+export function findSimilarAlert(candidates: readonly RecommendCandidate[], guide: ScoreGuide = DEFAULT_SCORE_GUIDE): SimilarAlert | null {
   const exact = candidates.find((c) => c.stage === "1" && c.score >= EXACT_STAGE1_SCORE);
   if (exact) return { termName: exact.termName, score: exact.score };
   const close = candidates
-    .filter((c) => c.stage === "2" && c.score >= ALERT_STAGE2_SCORE)
+    .filter((c) => c.stage === "2" && c.score >= guide.termSame)
     .reduce<RecommendCandidate | null>((best, c) => (best == null || c.score > best.score ? c : best), null);
   return close ? { termName: close.termName, score: close.score } : null;
 }

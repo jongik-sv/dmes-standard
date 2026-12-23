@@ -3,6 +3,8 @@
  * 다듬은 설명 기본값, 용어 사전에 없는 낱말 표시, 목록 「맵핑」·「대상」 칸.
  * React 를 쓰지 않는다(tests/dma/lgcColMng/legacyJudge.test.ts).
  */
+import { DEFAULT_SCORE_GUIDE, type ScoreGuide } from "@/score-guide";
+
 import { PLACEHOLDER_MARK, groupMaps, isMappable, isMapLocked, mapNameText, unmappedCount, type BadgeSpec, type Tone } from "./helpers";
 import {
   MAP_STAT_LABEL,
@@ -18,20 +20,16 @@ import {
 
 // ── 유사도 ─────────────────────────────────────────────────────────────────
 
-/** 이 값 이상이면 「같은 뜻 후보」(진하게). 용어 관리 「2차 의미」와 같은 기준. */
-export const SIM_SAME = 0.8;
-/** 이 값 미만이면 흐리게. */
-export const SIM_DIM = 0.65;
-
 export const ENCODER_OFF_MESSAGE = "임베딩 모델이 꺼져 있어 유사도를 표시하지 않습니다";
 export const SIM_FAIL_MESSAGE = "낱말별 유사도를 불러오지 못했습니다";
 
 export type SimTone = "strong" | "normal" | "dim";
 
-export function simTone(score: number | null | undefined): SimTone {
+/** 점수 → 진하게(같은 뜻 후보)·보통·흐리게. 기준은 모델마다 다르다(`tokenSim` 응답의 scoreGuide). */
+export function simTone(score: number | null | undefined, guide: ScoreGuide = DEFAULT_SCORE_GUIDE): SimTone {
   if (score == null) return "normal";
-  if (score >= SIM_SAME) return "strong";
-  if (score < SIM_DIM) return "dim";
+  if (score >= guide.wordSame) return "strong";
+  if (score < guide.wordNear) return "dim";
   return "normal";
 }
 
@@ -84,19 +82,19 @@ export interface SimRow {
   abbr: string;
   score: string;
   tone: SimTone;
-  /** 0.80 이상이면 「같은 뜻 후보」. */
+  /** 같은 뜻 기준(wordSame) 이상이면 「같은 뜻 후보」. */
   tag: string;
 }
 
 /** 후보 표 행 — 서버가 준 상위 10개. */
-export function simRows(t: Pick<SimToken, "candidates">): SimRow[] {
+export function simRows(t: Pick<SimToken, "candidates">, guide: ScoreGuide = DEFAULT_SCORE_GUIDE): SimRow[] {
   return (t.candidates ?? []).map((c, i) => ({
     rank: i + 1,
     name: c.termName,
     abbr: c.abbr ?? "",
     score: fmtScore(c.score),
-    tone: simTone(c.score),
-    tag: c.score >= SIM_SAME ? "같은 뜻 후보" : "",
+    tone: simTone(c.score, guide),
+    tag: c.score >= guide.wordSame ? "같은 뜻 후보" : "",
   }));
 }
 
@@ -126,12 +124,13 @@ function replaceMarks(text: string, values: readonly string[]): string {
 }
 
 /**
- * 제안 이름의 `***` 를 미등록 낱말의 1위 후보로 바꾼 이름. 모든 미등록 낱말에 0.80 이상·약어 있는 1위 후보가 있고,
+ * 제안 이름의 `***` 를 미등록 낱말의 1위 후보로 바꾼 이름. 모든 미등록 낱말에 같은 뜻 기준(wordSame) 이상·약어 있는 1위 후보가 있고,
  * 물리명의 `***` 수가 미등록 낱말 수와 같을 때만 만든다. 논리명은 `***` 를 같은 차례로 바꾸고, `***` 가 없으면 낱말 글자를 바꾼다.
  */
 export function embeddingFill(
   base: Pick<MapSuggest, "logical" | "phys"> | null | undefined,
   tokens: ReadonlyArray<{ surface: string; status: string | null | undefined; numeric?: boolean | null; sim: Pick<SimToken, "candidates"> | null }>,
+  guide: ScoreGuide = DEFAULT_SCORE_GUIDE,
 ): EmbeddingFill | null {
   const logical = base?.logical ?? "";
   const phys = base?.phys ?? "";
@@ -140,7 +139,7 @@ export function embeddingFill(
   const pairs: FillPair[] = [];
   for (const t of unknown) {
     const top = t.sim?.candidates?.[0];
-    if (!top || top.score < SIM_SAME || !top.abbr) return null;
+    if (!top || top.score < guide.wordSame || !top.abbr) return null;
     pairs.push({ surface: t.surface, termName: top.termName, abbr: top.abbr, score: top.score });
   }
   let nextLogical: string;

@@ -9,7 +9,7 @@
  *
  * 추천 행 단추(2026-12-17 결정 8): 새 용어를 쓰는 중이면 [별칭으로 등록](입력한 표기를 그 후보 용어의 별칭으로 더하고 새 용어는 만들지 않음 —
  * 저장이라 루트가 처리), 기존 용어를 고치는 중이면 [동의어로 확정](후보를 이 용어의 동의어 칸에 넣기만 함, 종전 그대로)이다.
- * 2차(의미) 점수가 0.80 보다 낮은 행은 흐리게 보인다(결정 6, 표시만).
+ * 2차(의미) 점수가 기준(모델마다 다름, KURE-v1 0.80)보다 낮은 행은 흐리게 보인다(결정 6, 표시만).
  *
  * 합성어(D-172): 「구성 용어」 칩으로 구성 용어를 차례로 고른다. 구성 용어가 있으면 영문 약어는 구성 용어 약어를 `_` 로 이은 값으로 보이고
  * 고칠 수 없다(결정 10 — 서버가 저장 때 다시 만든다). 폼의 engAbbr 는 덮지 않는다 — 옛 약어로 구성 후보를 찾고(결정 16), 구성 용어를
@@ -28,6 +28,7 @@ import { AgDataGrid, GridPanel, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, Textarea } from "@dk-oasis/shared/form";
 import { MdmFieldLabel } from "@dk-oasis/shared/mdm-meta";
 import { useDebouncedEffect } from "@/hooks/use-debounced-effect";
+import { DEFAULT_SCORE_GUIDE, scoreGuideOf } from "@/score-guide";
 
 import { recommend } from "./api";
 import {
@@ -86,7 +87,7 @@ const FORM_AREA_STYLE: React.CSSProperties = { flex: "0 1 auto", minHeight: 0, o
 /** 추천 그리드 칸 — 남은 높이를 모두 쓰고(`.grid-panel` 의 flex 1 1 0), 폼이 길어도 이 높이는 남긴다. 위 폼과 줄로 나눈다. */
 const RECO_PANEL_STYLE: React.CSSProperties = { minHeight: 220, borderTop: "1px solid var(--color-border)" };
 
-/** 흐린 추천 행 클래스 — 2차 점수가 기준(0.80)보다 낮다. 글자색만 흐리게 하고 단추는 그대로 쓸 수 있다. */
+/** 흐린 추천 행 클래스 — 2차 점수가 기준(scoreGuide.termNear)보다 낮다. 글자색만 흐리게 하고 단추는 그대로 쓸 수 있다. */
 const WEAK_ROW_CLASS = "term-reco-weak";
 const RECO_STYLE_CSS = `
 .cm-data-grid .ag-row.${WEAK_ROW_CLASS} {
@@ -173,6 +174,8 @@ export const TermDetailPane = memo(function TermDetailPane({
   /** 합성어 확인 결과(compare 의 compound)와 그것을 받은 입력 키. 폼을 새로 채우면 비운다(다른 용어의 구성 후보를 쓰지 않게). */
   const [compound, setCompound] = useState<{ key: string; termId: number | null; info: CompoundInfo } | null>(null);
   const [stage2Enabled, setStage2Enabled] = useState(false);
+  /** 2차(의미) 행을 흐리게 볼 기준 — 서버가 지금 모델 기준으로 준다. */
+  const [guide, setGuide] = useState(DEFAULT_SCORE_GUIDE);
   // 추천 개수 입력 칸 글. 고른 행이 바뀌어도 그대로 둔다.
   const [stage1Count, setStage1Count] = useState(RECO_COUNT_DEFAULT);
   const [stage2Count, setStage2Count] = useState(RECO_COUNT_DEFAULT);
@@ -238,6 +241,7 @@ export const TermDetailPane = memo(function TermDetailPane({
         );
         setCandidates(payload.candidates ?? []);
         setStage2Enabled(!!payload.stage2Enabled);
+        setGuide(scoreGuideOf(payload.scoreGuide));
         setCompound(payload.compound ? { key: currentKey, termId: form.termId, info: payload.compound } : null);
       } catch (e) {
         if (e instanceof Error && e.name === "AbortError") return;
@@ -268,9 +272,9 @@ export const TermDetailPane = memo(function TermDetailPane({
         stageText: c.stage === "1" ? "1차 이름" : "2차 의미",
         systemsText: (c.systems ?? []).join(", "),
         scoreText: c.score.toFixed(2),
-        weak: isWeakCandidate(c),
+        weak: isWeakCandidate(c, guide),
       })),
-    [candidates, stage2Enabled],
+    [candidates, stage2Enabled, guide],
   );
   // 열 정의는 폼 값이 아니라 "폼이 있는지"·"새 용어인지"에만 의존한다 — 폼 객체에 의존하면 한 글자마다 추천 그리드 셀이 다시 그려진다(R12).
   const hasForm = form != null;

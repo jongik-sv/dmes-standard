@@ -9,6 +9,7 @@
 import { callOasisAt, type OasisCallOptions } from "@dk-oasis/shared/http";
 
 import { MDM_OASIS_BASE, mdmFieldLabel, plainError } from "@/oasis-screen";
+import type { ScoreGuide } from "@/score-guide";
 
 import { partsCsv } from "./compound";
 import type { CompoundInfo, RecommendCandidate, SaveImpact, TermForm, TermRow } from "./types";
@@ -38,6 +39,8 @@ export interface TermSavePayload {
 export interface RecommendPayload {
   candidates?: RecommendCandidate[];
   stage2Enabled?: boolean;
+  /** 지금 모델의 점수 기준. 없으면 KURE-v1 기준. */
+  scoreGuide?: Partial<ScoreGuide> | null;
   /** 합성어 확인 — 요청에 withCompound 를 실었을 때만 온다(D-172). */
   compound?: CompoundInfo;
 }

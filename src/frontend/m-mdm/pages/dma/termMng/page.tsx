@@ -7,7 +7,7 @@
  * (A-RECO, 리포에 선례가 없어 새로 만든다 — 순수 `setTimeout`+`AbortController`).
  *
  * 2026-12-17 결정 4·6·8:
- *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 0.85 이상 후보가 있으면 한 번 묻는다(공통 확인 창).
+ *   - 새 용어 저장 전에 추천을 한 번 더 받아, 같은 이름(1차 정확 일치)이나 2차 점수가 기준(모델마다 다름, KURE-v1 0.85) 이상인 후보가 있으면 한 번 묻는다(공통 확인 창).
  *   - 저장 응답의 동의어 겹침 경고(synonymWarnings)를 저장 뒤 보인다.
  *   - 추천 행 [별칭으로 등록] — 새 용어를 만들지 않고 입력한 표기를 그 후보 용어의 별칭으로 저장한다.
  *
@@ -37,6 +37,7 @@ import { AgDataGrid, GridLimitNotice, GridPanel, type GridColumn } from "@dk-oas
 import { ProgressBar } from "@dk-oasis/shared/form";
 import { useCarryRefetch, useCarryRestored, useCarryState } from "@dk-oasis/shared/portal-shell";
 import { FIRST_SEARCH_LIMIT } from "@/oasis-screen";
+import { scoreGuideOf } from "@/score-guide";
 import { MdmPageLayout, useMdmPageParams } from "@/shell";
 
 import { addAliasTo, deleteTerm, recommend, reencodeBatch, saveTerm, searchTerms } from "./api";
@@ -72,7 +73,7 @@ const SCREEN_ID = "termMng";
 async function similarBeforeSave(form: TermForm): Promise<SimilarAlert | null> {
   try {
     const payload = await recommend(null, form.termName, form.engName);
-    return findSimilarAlert(payload.candidates ?? []);
+    return findSimilarAlert(payload.candidates ?? [], scoreGuideOf(payload.scoreGuide));
   } catch {
     return null;
   }

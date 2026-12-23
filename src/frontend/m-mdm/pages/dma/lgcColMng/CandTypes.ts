@@ -3,6 +3,7 @@
  * 서버 응답 모양은 조정자가 준 계약(candSearch·candView·inferStatus 등)을 따른다. 없을 수 있는 칸은 모두 선택 칸으로 두고 화면에서 `??` 로 채운다.
  */
 import type { BadgeTone, BadgeVariant } from "@dk-oasis/shared/form";
+import type { ScoreGuide } from "@/score-guide";
 
 /** 상태 탭 순서(시안). `ALL` 은 전체. */
 export const CAND_TAB_KEYS = ["ALL", "NEW", "INFERRED", "CONFIRMED", "REGISTERED", "HOLD", "REJECTED", "SPLIT"] as const;
@@ -360,6 +361,8 @@ export interface CandView {
   sources?: CandSource[] | null;
   descCount?: number | null;
   kure?: KureRow[] | null;
+  /** KURE 점수 기준(지금 모델). 없으면 KURE-v1 기준. */
+  kureGuide?: Partial<ScoreGuide> | null;
   /** 참고 사전 단어 중 뜻이 가까운 것(KURE, 참고만). */
   refKure?: RefKureRow[] | null;
   /** 참고 사전 단어 중 비교 준비된 수·전체 수 — 처음에는 서버가 뒤에서 채운다. */
@@ -638,9 +641,6 @@ export type CandDraft = Record<CandTextKey, string> & Record<CandListKey, string
 
 /** 별칭·동의어 상한 — 서버(LgcCandRules)와 같다. */
 export const CAND_SURFACES_MAX = 10;
-
-/** KURE 점수 기준. 이 값 이상이면 진하게 보인다(근거가 「글자」 면 진하게 하지 않는다). */
-export const KURE_STRONG_SCORE = 0.65;
 
 /** 참고 사전 기본 출처 이름(시안). */
 export const DEFAULT_REF_SRC = "제미나이";

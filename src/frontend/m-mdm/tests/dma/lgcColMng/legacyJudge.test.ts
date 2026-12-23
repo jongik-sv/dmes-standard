@@ -2,6 +2,8 @@
 // 용어 사전에 없는 낱말 표시, 목록 「맵핑」·「대상」 칸.
 import { describe, expect, it } from "vitest";
 
+import { scoreGuideOf } from "@/score-guide";
+
 import {
   ENCODER_OFF_MESSAGE,
   chipScoreText,
@@ -84,6 +86,17 @@ describe("낱말별 유사도 표시", () => {
     expect(chipScoreText(ABS_SIM.tokens[1])).toBe("→ 약제 0.81");
     expect(chipScoreText(simTok(1, "x", "UNKNOWN", []))).toBe("");
     expect(chipScoreText(simTok(1, "x", "MATCHED", [], null))).toBe("");
+  });
+
+  it("모델이 바뀌면 응답의 기준으로 본다(KURE-v3)", () => {
+    const v3 = scoreGuideOf({ wordSame: 0.65, wordNear: 0.45, termNear: 0.55, termSame: 0.65 });
+    expect([0.65, 0.64, 0.45, 0.44].map((s) => simTone(s, v3))).toEqual(["strong", "normal", "normal", "dim"]);
+    const t = simTok(1, "약품", "UNKNOWN", [cand("약제", "AGNT", 0.7)]);
+    expect(simRows(t, v3)[0].tag).toBe("같은 뜻 후보");
+    expect(simRows(t)[0].tag).toBe("");
+    const base = { logical: "***", phys: "***" };
+    expect(embeddingFill(base, mergeSim([t], { encoderEnabled: true, model: null, tokens: [t] }), v3)?.phys).toBe("AGNT");
+    expect(embeddingFill(base, mergeSim([t], { encoderEnabled: true, model: null, tokens: [t] }))).toBeNull();
   });
 
   it("후보 표 — 서버가 준 후보 전부, 0.80 이상만 「같은 뜻 후보」", () => {
