@@ -158,7 +158,7 @@ const PORTAL_MODULE_CONFIG: PortalModuleConfigEntry[] = [
     loadPage: createStrictModuleLoader("mdm", sharedPortalPageLoader),
   },
   {
-    // 2026-12-23 — mqc(품질) 모듈 포털 등재. 1호 화면 qca/defectImgMng(불량 이미지 관리 샘플, mock data).
+    // 2026-12-23 — mqc(품질) 모듈 포털 등재. 1호 화면 qca/photoMng(사진 관리, 저장은 미디어 관리 서버 MMS).
     //   화면 코드는 m-mqc 패키지의 pages/{group}/{leaf}/page.tsx 에 있고, codegen 이 등재한다.
     moduleId: "mqc",
     packageName: "@dk-oasis/m-mqc",

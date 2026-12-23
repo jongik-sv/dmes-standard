@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=0257bd581a83ba441cc24b4b9598a39c93481ddb595b0dc34fcf0e0ec9823dcf -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=142d2336723f131f5829d243864fe3533559c0df7f25d4dfa084c7e281ec9501 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -206,10 +206,10 @@
 
 ## 품질
 
-- [불량 이미지 관리(샘플) — IT 담당자 안내](screen/mqc/defectImgMng/it.md)
-  서버 호출 없이 표본 이미지를 보여 주는 샘플 화면의 동작과 소스 위치입니다
-  찾는 말: 샘플 화면, mock data, defect-img-mock, image-gallery, ImageFileInput
-- [불량 이미지 관리(샘플) — 소스·서비스·권한](screen/mqc/defectImgMng/it.gen.md)
+- [사진 관리 — IT 담당자 안내](screen/mqc/photoMng/it.md)
+  미디어 관리 서버(MMS)와의 연결, 권한, 저장 규칙, 장애 대응입니다
+  찾는 말: MMS, 미디어 관리 서버, MMS_WAS_URL, MMS_CLIENT_KEY, 사진 업로드, 413, 용도 등록, 불량 유형 태그, image-gallery, ImageGroupList
+- [사진 관리 — 소스·서비스·권한](screen/mqc/photoMng/it.gen.md)
 
 ## analog
 

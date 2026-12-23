@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=4878d06281269a48be8cc5f02f8c3df52dbb416dd9ee8fa6fb3e845fcb6fe348 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=713054b9e8a3e96e7ec8f99b72119b3ef189e6f7c835ff2928ab7dc97943fed8 -->
 # 사용자 도움말 목록
 
 ## 공통관리
@@ -153,9 +153,9 @@
 
 ## 품질
 
-- [불량 이미지 관리(샘플)](screen/mqc/defectImgMng/user.md)
-  불량 이미지를 올리고 모아 보는 화면을 샘플 자료로 미리 확인합니다
-  찾는 말: 불량 사진, 결함 사진, 불량 이미지 등록, 사진 올리기, 이미지 업로드, 긁힘, 찍힘, 얼룩, 미도금, 이물, 표면 불량, 코일 사진
+- [사진 관리](screen/mqc/photoMng/user.md)
+  부적합·샘플 사진과 동영상을 올리고, 코일이나 샘플마다 모아 봅니다
+  찾는 말: 불량 사진, 결함 사진, 부적합 사진, 샘플 사진, 동영상, 사진 등록, 사진 올리기, 이미지 업로드, 원본 크기, 크게 보기, 스크래치, 찍힘, 불량 유형, 태그, 휴지통, 되돌리기, 코일 사진
 
 ## analog
 

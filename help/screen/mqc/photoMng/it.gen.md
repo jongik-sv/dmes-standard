@@ -1,11 +1,11 @@
 <!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. -->
-# 불량 이미지 관리(샘플) 소스·서비스·권한 (mqc:qca/defectImgMng)
+# 사진 관리 소스·서비스·권한 (mqc:qca/photoMng)
 
 자동으로 찾은 것입니다. 빠진 것이 있을 수 있습니다.
 
 ## 화면 소스
 
-- `src/frontend/m-mqc/pages/qca/defectImgMng`
+- `src/frontend/m-mqc/pages/qca/photoMng`
 
 ## OASIS 서비스
 

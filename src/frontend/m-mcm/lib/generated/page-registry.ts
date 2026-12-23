@@ -65,7 +65,7 @@ export const PAGE_REGISTRY: Record<string, () => Promise<{ default: unknown }>> 
   "lsi/subMatPoWhs": () => import("@dk-oasis/m-mls/pages/lsi/subMatPoWhs/page"),
   "lsi/subMatStockGrpInq": () => import("@dk-oasis/m-mls/pages/lsi/subMatStockGrpInq/page"),
   "operations-queue": () => import("@/page-components/operations-queue/page"),
-  "qca/defectImgMng": () => import("@dk-oasis/m-mqc/pages/qca/defectImgMng/page"),
+  "qca/photoMng": () => import("@dk-oasis/m-mqc/pages/qca/photoMng/page"),
 };
 
 /** PAGE_REGISTRY 키 목록 — admin OBJECT 콤보 source. */
