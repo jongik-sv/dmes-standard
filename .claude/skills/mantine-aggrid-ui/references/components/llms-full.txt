@@ -95,6 +95,10 @@
 
 - [Tour](tour.md): 처음 쓰는 사람에게 화면을 단계별 말풍선으로 안내할 때 쓴다. 단계마다 화면의 한 요소를 밝게 강조하고 그 옆에 말풍선(제목·설명·[이전]·[다음]·[건너뛰기]·「다시 보지 않기」 칸)을 띄운다. 비모달이라 뒤 화면을 그대로 조작할 수 있다. 업무 도메인과 무관한 범용 부품이다.
 
+## 따라 하기 강조 층 — 여러 요소 강조 (`@dk-oasis/shared/guide-spotlight`)
+
+- [GuideSpotlight](guide-spotlight.md): 화면 전체를 어둡게 하고 지정한 요소 여러 개만 밝게 뚫어 테두리를 그린다. 말풍선은 없다. 도움말 따라 하기처럼 「지금 이 칸과 이 단추를 쓰세요」를 보여 줄 때 쓴다. 비모달이라 어두운 곳을 포함해 화면을 그대로 조작할 수 있다. 업무 도메인과 무관한 범용 부품이다.
+
 ## React Flow 캔버스 (`@dk-oasis/shared/react-flow`)
 
 - [React Flow 캔버스 부품](react-flow.md): 노드·선을 그리는 캔버스 화면(React Flow)에서 업무와 무관한 부품을 함께 쓸 때 쓴다. `@xyflow/react` 전부와 선 경로 계산·끌기 스냅·화면 길잡이·우클릭 메뉴·단축키 판정·찾기 위젯·자동 배치(dagre)를 한 서브패스로 준다.
@@ -521,6 +525,7 @@ SearchFieldProps
 - 사용자 기본값을 처리하는 코드는 화면에 두지 않는다. 선언(`defaultKey`·`autoSearch`·`dependsOn` 등)으로만 끝낸다.
 - 조건을 비우는 칸은 `dependsOn` 으로 선언한다. 기준 칸이 바뀐다고 화면이 직접 비우지 않는다.
 - 필수·선택 표시는 조회조건에 붙이지 않는다(상세 폼에만 " *").
+- 격자 칸 폭은 236px 이다(라벨 최소 56 + 간격 6 + 입력 150 + 여유). 내용(긴 라벨·넓힌 입력)이 칸보다 넓으면 SearchArea 가 재서 2칸 이상 차지하게 한다(`data-search-span`, 2026-12-18). 긴 라벨 때문에 `span-2` 를 직접 주지 않는다.
 - 조회 칸 폭은 입력을 감싼 바깥 틀(Mantine 입력 뿌리·`ComboBox`·룩업·최근 입력값 wrapper) 하나가 정한다. 기본은 `--search-input-width`(150px)이고, 안쪽 input 은 틀을 채운다. 넓히려면 틀에 `style`(`flex: 1`·`width`)을 준다. 안쪽 input 에 폭을 주지 않는다(틀 오른쪽에 빈 상자가 남는다).
 
 ## 흔한 실수
@@ -2906,7 +2911,7 @@ export function InspList({ rows, selectedId, isBusy, onSelect }: {
 
 ### 셀·행 상태 색
 
-셀은 `cellClassRules` 에 shared grid.css 의 클래스 `cell-light-pink`(오류) · `cell-warning` · `cell-edited` · `cell-emphasis` 를 건다. 행은 `getRowClassExtra` 로 `ag-row-error`(NG·오류 행)를 준다. 두 곳 모두 화면 CSS 에 색을 두지 않는다. 편집으로 행 클래스가 바뀔 수 있으면 `rowClassRefreshToken` 에 판정 집합(예: NG 행 키를 이은 문자열)을 넘긴다. 값이 바뀔 때 행을 다시 그린다.
+셀은 `cellClassRules` 에 shared grid.css 의 클래스 `cell-light-pink`(오류) · `cell-warning` · `cell-edited` · `cell-emphasis` 를 건다. 입력 칸 색 `cell-input`(`--color-input-cell`)은 `editable` 칸에 그리드가 저절로 단다(행별 함수면 그 행만, 추가·수정·삭제 행은 행 색이 이김). 화면이 달지 않는다. 끄려면 `cellClassRules: { "cell-input": () => false }`. 행은 `getRowClassExtra` 로 `ag-row-error`(NG·오류 행)를 준다. 두 곳 모두 화면 CSS 에 색을 두지 않는다. 편집으로 행 클래스가 바뀔 수 있으면 `rowClassRefreshToken` 에 판정 집합(예: NG 행 키를 이은 문자열)을 넘긴다. 값이 바뀔 때 행을 다시 그린다.
 
 ```tsx
 { key: "qty", header: "수량", width: 100, cellClassRules: { "cell-light-pink": (r) => Number(r.qty) <= 0 } }
@@ -5417,6 +5422,7 @@ export function Helper({ onClose }: { onClose: () => void }) {
 | `onUndo` | `(id) => void` | — | 바꾼 값 되돌리기. 끝나면 그 항목에 `undone: true`(와 `note`)를 준다 |
 | `onRetry` | `() => void` | — | 마지막 항목이 오류일 때 [다시] |
 | `images` | `ChatPanelImages` = `{ max; items; onAdd(files); onRemove(id); error? }` | — | 질문에 붙일 그림(제어형). `items` 는 `ChatPanelImage` = `{ id; url; name }`. `max` 는 안내용이다. 넘는 파일도 `onAdd` 로 온다 |
+| `screenTasks` | `ChatPanelScreenTasks` = `{ label; title?; disabled?; onClick() }` | — | 입력 칸 아래 맨 왼쪽(「생각」 앞) 단추. 진행 중에는 늘 막힌다. 무엇을 보낼지는 호출부가 정한다(AI 도우미는 「이 화면 할 일」) |
 | `thinking` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 입력 칸 아래 왼쪽 「생각」 단추 |
 | `autoRun` | `ChatPanelThinking` = `{ value; onChange(v) }` | — | 「생각」 옆 「자동」 단추. 켜면 호출부가 확인 카드 없이 처리한다 |
 | `onSuggest` | `(text) => void` | — | 추천 질문을 눌렀을 때. 호출부가 바로 보낸다. 없으면 추천 질문을 그리지 않는다 |
@@ -6466,6 +6472,62 @@ export function Guide({ seen, onNeverShow }: { seen: boolean; onNeverShow(): voi
 | 뒤 화면을 막으려고 사용 | 비모달이다. 막아야 하면 [Modal](modal.md) |
 | 대상을 `.css-hash` 클래스로 지정 | 안정된 `data-testid` 또는 `id` 선택자를 쓴다 |
 | 「다시 보지 않기」 값을 컴포넌트가 저장한다고 가정 | `onClose` 의 `neverShow` 를 화면이 저장한다 |
+
+
+<!-- ===== guide-spotlight.md ===== -->
+
+# GuideSpotlight
+
+화면 전체를 어둡게 하고 지정한 요소 여러 개만 밝게 뚫어 테두리를 그린다. 말풍선은 없다. 도움말 따라 하기처럼 「지금 이 칸과 이 단추를 쓰세요」를 보여 줄 때 쓴다. 비모달이라 어두운 곳을 포함해 화면을 그대로 조작할 수 있다. 업무 도메인과 무관한 범용 부품이다.
+
+- import: `import { GuideSpotlight } from "@dk-oasis/shared/guide-spotlight";` (CSS import 없음 — SVG 마스크 한 장을 그린다. 테두리 색은 `--color-primary`)
+- 소스: `src/frontend/shared/src/components/guide-spotlight/` (`GuideSpotlight.tsx`, 순수 함수 `spotlight-model.ts`, `index.ts`)
+- 내부 구현: `createPortal`(body) + SVG `mask`. 대상은 함수로 받아 0.3초마다·스크롤·창 크기 변경 때 다시 찾는다
+- 진입점: `@dk-oasis/shared/guide-spotlight` (2026-12-18 도움말 따라 하기에서 등록)
+
+## 언제 쓰나
+
+- 쓴다: 한 단계에서 여러 요소(입력 칸 + 단추)를 함께 강조할 때, 옆 칸(AI 도우미 등)은 밝게 두고 업무 화면만 어둡게 할 때.
+- 쓰지 않는다: 단계별 말풍선 설명이 필요한 처음 둘러보기 → [Tour](tour.md). 답을 받아야 하는 창 → [Modal](modal.md).
+- 대상 요소를 어떻게 찾을지(라벨·단추 이름 등)는 호출부가 정한다. 이 부품은 받은 요소만 그린다.
+
+## 표준 사용
+
+```tsx
+import { useCallback } from "react";
+import { GuideSpotlight } from "@dk-oasis/shared/guide-spotlight";
+
+export function StepHighlight({ active, onExit }: { active: boolean; onExit: () => void }) {
+  const getTargets = useCallback(
+    () => [document.querySelector('[data-testid="search-keyword"]'), document.querySelector('[data-testid="btn-search"]')],
+    [],
+  );
+  const getKeep = useCallback(() => [document.querySelector('[data-testid="portal-side-panel"]')], []);
+  return <GuideSpotlight open={active} getTargets={getTargets} getKeep={getKeep} bar={{ text: "「새 용어 등록」 따라 하기 · 1 / 8단계", onExit }} />;
+}
+```
+
+## Props
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `open` | `boolean` | 필수 | false 면 어둡게 하는 층을 그리지 않는다(진행 막대 `bar` 는 그대로 보인다) |
+| `getTargets` | `() => readonly (Element \| null \| undefined)[]` | 필수 | 강조할 요소. 찾은 것이 하나도 없으면 어둡게 하지 않는다 |
+| `getKeep` | `() => readonly (Element \| null \| undefined)[]` | — | 어둡게 하지 않을 요소(테두리 없음) |
+| `padding` | `number` | `4` | 요소 둘레 여백(px) |
+| `zIndex` | `number` | `9050` (`GUIDE_SPOTLIGHT_Z_INDEX`) | 화면 머리·사이드바 위, Tour(9100)·공용 Modal(9999) 아래 |
+| `testId` | `string` | `"guide-spotlight"` | 층 뿌리. 테두리 묶음은 `data-spot="ring"`, 진행 막대 `-bar`, 끝내기 단추 `-exit` |
+| `bar` | `{ text; exitLabel?; onExit }` (`GuideSpotlightBar`) | — | 화면 아래 가운데 진행 막대와 끝내기 단추(기본 「그만하기」). 주면 `open` 이 false 거나 대상이 없어도 늘 보여 언제든 끝낼 수 있다 |
+
+순수 함수: `spotlightHoles(rects, padding, viewport)` — 요소 자리(`SpotlightRect`)를 여백만큼 넓히고 화면(`SpotlightViewport`) 밖을 자른 구멍 자리. `mergeStacked(holes, tolerance=2)` — 위아래로 붙은 같은 폭의 구멍(표의 이웃 줄)을 테두리 하나로 합친다. `sameHoles(a, b)` — 두 목록이 같은가(같으면 다시 그리지 않는다).
+
+## 흔한 실수
+
+| 실수 | 바로잡기 |
+|---|---|
+| 대상 요소의 z-index 를 올려 어두운 층 위로 띄움 | 쌓임 맥락(ag-grid·Mantine·transform 패널) 때문에 실제 화면에서 깨진다. 이 부품은 층에 구멍을 낸다 |
+| `box-shadow: 0 0 0 9999px` 로 여러 구멍을 냄 | 그림자끼리 서로의 구멍을 덮는다. 이 부품의 SVG 마스크를 쓴다 |
+| `getTargets` 를 렌더마다 새 함수로 넘김 | 동작은 하지만 타이머를 다시 건다. `useCallback` 으로 고정한다 |
 
 
 <!-- ===== react-flow.md ===== -->

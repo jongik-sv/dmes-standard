@@ -6,13 +6,23 @@
  */
 import type { MouseEvent, ReactNode } from "react";
 
+import { requestHelpGuide } from "@/lib/help-guide/guide-bus";
+import { parseGuideHref } from "@/lib/help-guide/guide-steps";
 import type { HelpDocument } from "./help-doc";
 import { headingKey, headingOf, parseHelpHref, type HelpLinkTarget } from "./help-links";
 
-export function HelpLinkArea({ onOpen, children }: { onOpen: (target: HelpLinkTarget) => void; children: ReactNode }) {
+/** onGuide — [AI와 따라 하기] 링크로 따라 하기를 시작한 뒤(모달을 닫을 때 쓴다). */
+export function HelpLinkArea({ onOpen, onGuide, children }: { onOpen: (target: HelpLinkTarget) => void; onGuide?: () => void; children: ReactNode }) {
   const onClick = (e: MouseEvent) => {
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-    const target = a ? parseHelpHref(a.getAttribute("href") ?? "", window.location.origin) : null;
+    const href = a?.getAttribute("href") ?? "";
+    const guide = a ? parseGuideHref(href, window.location.origin) : null;
+    if (guide) {
+      e.preventDefault();
+      if (requestHelpGuide(guide.ref, guide.task)) onGuide?.();
+      return;
+    }
+    const target = a ? parseHelpHref(href, window.location.origin) : null;
     if (!target) return;
     e.preventDefault();
     onOpen(target);

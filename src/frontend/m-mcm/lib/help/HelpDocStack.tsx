@@ -19,9 +19,11 @@ export interface HelpDocStackProps {
   ariaLabel: string;
   /** 지금 보이는 문서 이름이 정해지면 부른다(모달 제목). */
   onName?: (name: string) => void;
+  /** [AI와 따라 하기] 로 따라 하기를 시작한 뒤. */
+  onGuide?: () => void;
 }
 
-export function HelpDocStack({ refId, audience, testId, ariaLabel, onName }: HelpDocStackProps) {
+export function HelpDocStack({ refId, audience, testId, ariaLabel, onName, onGuide }: HelpDocStackProps) {
   const [stack, setStack] = useState<(HelpLinkTarget & { no: number })[]>(() => [{ ...splitHelpRef(refId), audience, no: 0 }]);
   const now = stack[stack.length - 1];
   const deep = stack.length > 1;
@@ -53,6 +55,7 @@ export function HelpDocStack({ refId, audience, testId, ariaLabel, onName }: Hel
           ariaLabel={ariaLabel}
           onOpenLink={openLink}
           onLoaded={(doc) => onName?.(doc.name)}
+          onGuide={onGuide}
         />
       </div>
     </>

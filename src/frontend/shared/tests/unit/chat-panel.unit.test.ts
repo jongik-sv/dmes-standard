@@ -320,6 +320,23 @@ describe("ChatPanel 생각·추천 질문·근거", () => {
     expect(tid("chat-thinking")!.getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("화면 할 일 단추 — 없으면 그리지 않고, 누르면 onClick, 진행 중이거나 disabled 면 막힌다", () => {
+    show(props());
+    expect(tid("chat-screen-tasks")).toBeNull();
+    const onClick = vi.fn();
+    show(props({ screenTasks: { label: "이 화면 할 일", title: "지금 화면에서 할 수 있는 일을 고릅니다", onClick } }));
+    const b = tid("chat-screen-tasks") as HTMLButtonElement;
+    expect([b.textContent, b.title, b.disabled]).toEqual(["이 화면 할 일", "지금 화면에서 할 수 있는 일을 고릅니다", false]);
+    click(b);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    show(props({ screenTasks: { label: "이 화면 할 일", onClick }, busyText: "답을 기다리는 중" }));
+    expect((tid("chat-screen-tasks") as HTMLButtonElement).disabled).toBe(true);
+    show(props({ screenTasks: { label: "이 화면 할 일", disabled: true, onClick } }));
+    expect((tid("chat-screen-tasks") as HTMLButtonElement).disabled).toBe(true);
+    click(tid("chat-screen-tasks"));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it("자동 처리 단추 — 없으면 그리지 않고, 켜면 눌림 표시·경고 모양, 진행 중에도 바꿀 수 있다", () => {
     show(props());
     expect(tid("chat-auto-run")).toBeNull();

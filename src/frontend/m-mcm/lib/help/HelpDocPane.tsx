@@ -24,9 +24,11 @@ export interface HelpDocPaneProps {
   ariaLabel: string;
   onOpenLink: (target: HelpLinkTarget) => void;
   onLoaded?: (doc: HelpDocument) => void;
+  /** [AI와 따라 하기] 로 따라 하기를 시작한 뒤(창을 닫을 때 쓴다). */
+  onGuide?: () => void;
 }
 
-export function HelpDocPane({ refId, audience, slug = null, jumpNo = 0, testId, ariaLabel, onOpenLink, onLoaded }: HelpDocPaneProps) {
+export function HelpDocPane({ refId, audience, slug = null, jumpNo = 0, testId, ariaLabel, onOpenLink, onLoaded, onGuide }: HelpDocPaneProps) {
   const key = { ref: refId, audience };
   const state = useHelpDocs([key], true).stateOf(key);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -48,7 +50,7 @@ export function HelpDocPane({ refId, audience, slug = null, jumpNo = 0, testId, 
   }
   return (
     <div ref={rootRef} style={{ height: "100%" }}>
-      <HelpLinkArea onOpen={onOpenLink}>
+      <HelpLinkArea onOpen={onOpenLink} onGuide={onGuide}>
         <MarkdownDocViewer key={state.doc.ref} markdown={withoutTitle(state.markdown)} testId={testId} ariaLabel={ariaLabel} />
       </HelpLinkArea>
     </div>

@@ -6,6 +6,9 @@ import { columnCaption, MdmGridTooltip, MDM_INVALID_CELL_CLASS, type MdmGridTool
 import type { GridColumn } from "./grid-types";
 import { GRID_RANGE_CELL_CLASS } from "./grid-range-clipboard";
 
+/** 입력 칸 클래스 — editable 칸에 저절로 붙는다. 색은 grid.css(--color-input-cell). */
+export const GRID_INPUT_CELL_CLASS = "cell-input";
+
 const DEFAULT_FIXED_COLUMN_WIDTH = 120;
 
 function toColumnWidth(width: number | string | undefined): number | undefined {
@@ -245,14 +248,29 @@ function leafColDef(col: GridColumn, opts: BuildColumnDefsOptions): ColDef {
           )
       : (col.cellClass as string | string[] | undefined);
   // cellClassRules — { 클래스명: (row) => boolean } 형태를 ag-grid 시그니처 (params) => boolean 로 래핑.
-  const cellClassRulesProp: ColDef["cellClassRules"] | undefined = col.cellClassRules
-    ? Object.fromEntries(
-        Object.entries(col.cellClassRules).map(([cls, fn]) => [
-          cls,
-          (params: { data?: unknown }) => fn((params.data ?? {}) as Record<string, unknown>),
-        ])
-      )
+  // 입력 칸 색(2026-12-18 사용자 지시) — editable 칸에 GRID_INPUT_CELL_CLASS 를 저절로 단다(행별 함수면 그 행만).
+  // 화면이 cellClassRules 에 같은 클래스를 주면 화면 규칙이 이긴다(끄려면 () => false).
+  const editableFn = col.editable;
+  const inputRule: NonNullable<ColDef["cellClassRules"]> | undefined = editableFn
+    ? {
+        [GRID_INPUT_CELL_CLASS]:
+          typeof editableFn === "function"
+            ? (params: { data?: unknown }) => editableFn((params.data ?? {}) as Record<string, unknown>)
+            : () => true,
+      }
     : undefined;
+  const cellClassRulesProp: ColDef["cellClassRules"] | undefined =
+    inputRule || col.cellClassRules
+      ? {
+          ...inputRule,
+          ...Object.fromEntries(
+            Object.entries(col.cellClassRules ?? {}).map(([cls, fn]) => [
+              cls,
+              (params: { data?: unknown }) => fn((params.data ?? {}) as Record<string, unknown>),
+            ])
+          ),
+        }
+      : undefined;
   // 칸 검증 표시 — cellIssue 가 있을 때만 규칙·툴팁을 더한다(없으면 예전 열 정의 그대로).
   const cellIssue = opts.cellIssue;
   const issueOf = cellIssue
