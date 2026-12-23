@@ -130,6 +130,7 @@
 - [TokenChipInput](token-chip-input.md): 쉼표로 이은 짧은 코드 목록(`alpha,beta,gamma`)을 칩으로 보이고 고치는 제어형 입력이다(`TokenChipInput`). 쪼개기·잇기·규칙 거르기 순수 함수도 함께 낸다.
 - [ToggleChipGroup](toggle-chip-group.md): 정해진 옵션 목록에서 여러 개를 켜고 끄는 칩 묶음이다(`ToggleChipGroup`). 칩은 `aria-pressed` 단추다. 기준과 비교한 추가·제거 모양과 일괄 선택 단추도 낸다.
 - [SortToggle](sort-toggle.md): 목록의 정렬 기준(ID·이름 등)과 방향(오름·내림)을 바꾸는 작은 단추 묶음이다(`SortToggle`). 기준 단추는 누르면 다음 기준으로, 방향 단추는 누르면 오름·내림을 뒤집는다.
+- [ImageGallery · ImagePreview · ImageFileInput](image-gallery.md): 이미지 여러 장을 축소 그림 격자로 보여 주고 하나를 고르거나(`ImageGallery`), 고른 그림을 크게 보거나(`ImagePreview`), 올릴 이미지 파일을 고를 때(`ImageFileInput`) 쓴다.
 - [차트 (DonutChart · PieChart · HBarChart · LineChart · StackedBarChart · StackedColumnChart)](charts.md): 현황 대시보드에서 비율(도넛·파이), 항목별 크기(가로 막대), 추이(선), 구성 비율(누적 막대), 기간별 누적 실적과 계획선(세로 누적 막대)을 간단한 SVG 차트로 보일 때 쓴다.
 - [exportToExcel](export-to-excel.md): 화면의 목록 데이터를 엑셀(.xlsx) 파일로 내려받게 할 때 쓴다. ag-grid 의 Excel Export 는 Enterprise 기능이라 쓰지 않는다.
 - [printElementAsPage](print-element-as-page.md): 화면의 한 영역(요소 하나)을 그 크기의 한 장짜리 페이지로 인쇄할 때 쓴다. 인쇄 창에서 「PDF로 저장」을 고르면 잘림 없는 PDF 한 장이 된다. 다른 출처 iframe(외부 웹 주소, sandbox srcdoc)도 찍힌다.
@@ -9092,6 +9093,99 @@ export function PeopleList({ rows }: { rows: { id: string; name: string }[] }) {
 | 정렬 상태를 화면 루트에 둠(단추를 누를 때마다 다른 칸·그리드까지 다시 그림) | 목록을 그리는 칸 컴포넌트 안 `useState` 로 둔다 |
 | 렌더마다 `options` 를 새로 만듦 | 모듈 수준 상수로 둔다 |
 | 고른 항목을 정렬과 상관없이 맨 위로 올림 | 정렬 결과 자리에 둔다. 찾기로 거를 때 고른 항목을 남기더라도 자리는 정렬 순서를 따른다 |
+
+
+<!-- ===== image-gallery.md ===== -->
+
+# ImageGallery · ImagePreview · ImageFileInput
+
+이미지 여러 장을 축소 그림 격자로 보여 주고 하나를 고르거나(`ImageGallery`), 고른 그림을 크게 보거나(`ImagePreview`), 올릴 이미지 파일을 고를 때(`ImageFileInput`) 쓴다.
+
+- import: `import { ImageGallery, ImagePreview, ImageFileInput, type ImageGalleryItem, type ImageGalleryProps, type ImagePreviewProps, type ImageFileInputProps, type ImageFileRule, type ImageReject, type ImageRejectReason, DEFAULT_IMAGE_RULE, addImageFiles, formatFileSize, imageTypeLabel, rejectMessage } from "@dk-oasis/shared/image-gallery";` (CSS import 없음 — 컴포넌트가 자기 `<style>` 을 넣고, 색·간격은 의미 토큰)
+- 소스: `src/frontend/shared/src/components/image-gallery/ImageGallery.tsx`, `ImageFileInput.tsx`, `image-files.ts`
+- Part B 허용 목록(§1): `image-gallery` SHOULD (Part B §18 로 등록).
+
+## 언제 쓰나
+
+- 쓴다: 그림을 보고 골라야 하는 목록(불량 이미지, 현장 사진), 이미지를 한 장 이상 첨부하는 등록 창.
+- 쓰지 않는다:
+  - 글자·숫자로 찾는 목록 → `AgDataGrid`.
+  - 이미지가 아닌 파일 → 이 부품은 이미지 형식만 받는다.
+- 세 부품 모두 서버를 부르지 않는다. 목록 조회와 업로드는 화면이 한다.
+- `ImageGallery` 의 높이는 내용만큼이다. 스크롤은 `PanelFrame` 이나 `ContentPanel scrollY` 가 맡는다.
+- `ImageFileInput` 은 규칙(형식·크기·개수·중복)에 맞지 않는 파일을 목록에 넣지 않고 칸 아래에 까닭을 보인다.
+- 형식 검사는 브라우저가 준 값으로 한다. 위조할 수 있으므로 저장하는 서버가 파일 내용으로 다시 확인해야 한다.
+
+## 표준 사용
+
+```tsx
+import { useState } from "react";
+import { PanelFrame } from "@dk-oasis/shared/layout";
+import { ImageFileInput, ImageGallery, ImagePreview, type ImageGalleryItem } from "@dk-oasis/shared/image-gallery";
+
+export function PhotoPanel({ items }: { items: ImageGalleryItem[] }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const selected = items.find((i) => i.id === selectedId);
+  return (
+    <PanelFrame title="사진" count={items.length}>
+      <ImageGallery aria-label="사진" items={items} selectedId={selectedId} onSelect={setSelectedId} />
+      <ImagePreview src={selected?.src} alt={selected?.title} />
+      <ImageFileInput aria-label="사진 파일" value={files} onChange={setFiles} rule={{ maxFiles: 5 }} />
+    </PanelFrame>
+  );
+}
+```
+
+## Props
+
+### ImageGallery
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `items` | `ImageGalleryItem[]` = `{ id; src; title; caption?; badge? }` | — | 그림 목록(이 순서로 그린다). `title` 은 그림 설명(alt)으로도 쓴다. `badge` 는 그림 왼쪽 위에 겹친다 |
+| `selectedId` | `string \| null` | `null` | 고른 항목(제어형). 고른 칸은 `aria-pressed="true"` |
+| `onSelect` | `(id: string) => void` | — | 칸을 누르면 부른다 |
+| `minItemWidth` | `number` | `160` | 한 칸의 최소 폭(px). 칸 수는 놓인 폭으로 정해진다 |
+| `emptyMessage` | `string` | `"이미지가 없습니다."` | 0건일 때 글 |
+| `aria-label` / `testId` | `string` | `testId="image-gallery"` | 목록 `{p}`, 칸 `{p}-item-{id}`, 0건 `{p}-empty` |
+
+### ImagePreview
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `src` | `string \| null` | — | 그림 주소. 비면 `emptyMessage` |
+| `alt` | `string` | `""` | 그림 설명 |
+| `height` | `number` | `320` | 상자 높이(px). 그림은 비율을 지키며 안에 맞춘다 |
+| `emptyMessage` / `testId` | `string` | `"이미지를 선택하세요."` / `"image-preview"` | |
+
+### ImageFileInput
+
+| prop | 타입 | 기본 | 설명 |
+|---|---|---|---|
+| `value` | `readonly File[]` | — | 고른 파일(제어형) |
+| `onChange` | `(next: File[]) => void` | — | 추가하거나 뺀 뒤의 전체 목록 |
+| `rule` | `Partial<ImageFileRule>` = `{ accept?; maxBytes?; maxFiles? }` | png·jpg·gif·webp, 10MB, 10개 | 바꿀 것만 준다 |
+| `disabled` | `boolean` | `false` | 고르기·끌어 놓기·빼기를 잠근다 |
+| `aria-label` / `testId` | `string` | `"이미지 파일"` / `"image-file-input"` | 뿌리 `{p}`, 파일 칸 `{p}-file`, 목록 `{p}-list`, 거절 안내 `{p}-reject` |
+
+## 순수 함수
+
+| 함수 | 하는 일 |
+|---|---|
+| `addImageFiles(current, picked, rule?)` | 맞는 파일을 뒤에 붙인 `files` 와 뺀 파일 `rejected`(`type`·`size`·`count`·`duplicate`) |
+| `rejectMessage(reject, rule?)` | 뺀 파일 한 건의 안내 글 |
+| `formatFileSize(bytes)` | `512B`·`2KB`·`1.5MB` |
+| `imageTypeLabel(mime)` | `image/jpeg` → `jpg` |
+
+## 흔한 실수
+
+| 실수 | 바로잡기 |
+|---|---|
+| `accept` 에 `image/*` 를 줌 | SVG 도 들어온다. 형식을 하나씩 적는다 |
+| 화면이 만든 `URL.createObjectURL` 주소를 해제하지 않음 | 화면이 닫힐 때 `URL.revokeObjectURL` 을 부른다. `ImageFileInput` 안의 미리 보기는 부품이 해제한다 |
+| `File` 이나 `blob:` 주소를 `useCarryState` 에 넣음 | 새 창에서는 쓸 수 없다. `useState` 로 둔다 |
+| 목록에 원본 주소를 줌 | 느려진다. `items[].src` 에는 축소 이미지 주소를 준다 |
 
 
 <!-- ===== charts.md ===== -->
