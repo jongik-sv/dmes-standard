@@ -4,14 +4,14 @@
  * 「선택한 컬럼」 의 「용어 분해 · 낱말별 유사도(KURE)」 칸(시안 1-B, B-011).
  * 칩은 분해 낱말과 점수를 보인다(등록 낱말 = 맞춘 용어 유사도, 미등록 낱말 = 「→ 1위 이름 점수」). 칩을 누르면 아래 표에 비슷한 용어 상위 5개가 나온다.
  * 0.80 이상은 진하게(「같은 뜻 후보」), 0.65 미만은 흐리게. 인코더가 꺼져 있으면 한 줄 안내만, `tokenSim` 이 실패해도 칩은 그대로 보인다.
- * 미등록 낱말을 고르면 [용어 대상으로](candAdd)·[용어 대상 탭에서 보기] 단추가 나온다.
+ * 미등록 낱말을 고르면 [용어 대상으로](candAdd, 이미 용어 대상이면 없음)·[용어 대상 탭에서 보기] 단추가 나온다.
  */
 import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { Badge, Button } from "@dk-oasis/shared/form";
 
 import { candStatLabel, tokenChip } from "./helpers";
-import { ENCODER_OFF_MESSAGE, SIM_FAIL_MESSAGE, chipScoreText, isUnregistered, mergeSim, simHeadText, simRows, simTone, type SimTone } from "./LegacyJudge";
+import { ENCODER_OFF_MESSAGE, SIM_FAIL_MESSAGE, chipScoreText, isConfirmedCand, isOpenCand, isUnregistered, mergeSim, simHeadText, simRows, simTone, type SimTone } from "./LegacyJudge";
 import { UNKNOWN_WORD_COLOR, UNKNOWN_WORD_LINE } from "./LegacyMarks";
 import type { SplitToken, TokenSimResult } from "./types";
 
@@ -22,6 +22,8 @@ export interface LegacyTokenSimProps {
   /** 낱말별 유사도 — 받기 전·실패면 null. */
   sim: TokenSimResult | null;
   simFailed: boolean;
+  /** 낱말(대문자) → 용어 대상 상태. */
+  candStats: ReadonlyMap<string, string>;
   canCandAdd: boolean;
   busy: boolean;
   onCandAdd: (words: string[]) => void;
@@ -68,7 +70,7 @@ function chipStyle(status: string, unknown: boolean, selected: boolean): CSSProp
   return { ...base, background: "var(--color-primary-soft)", color: "var(--color-primary)", border: "1px solid transparent" };
 }
 
-export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, sim, simFailed, canCandAdd, busy, onCandAdd, onOpenCand }: LegacyTokenSimProps) {
+export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, sim, simFailed, candStats, canCandAdd, busy, onCandAdd, onOpenCand }: LegacyTokenSimProps) {
   const merged = useMemo(() => mergeSim(tokens, sim), [tokens, sim]);
   const firstUnknown = merged.findIndex((t) => isUnregistered(t));
   const [sel, setSel] = useState(Math.max(0, firstUnknown));
@@ -112,7 +114,7 @@ export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, si
       {cur ? (
         <div style={BOX} data-testid="lgc-detail-sim">
           <div style={MUTED}>
-            낱말 <strong style={{ color: "var(--color-text)" }}>「{cur.surface}」</strong> — {simHeadText({ status: cur.status, matchScore: cur.sim?.matchScore ?? null, termName: cur.termName })}
+            낱말 <strong style={{ color: "var(--color-text)" }}>「{cur.surface}」</strong> — {simHeadText({ status: cur.status, matchScore: cur.sim?.matchScore ?? null, termName: cur.termName }, isConfirmedCand(candStats, cur.surface))}
           </div>
           {encoderOff ? (
             <div style={MUTED} data-testid="lgc-detail-sim-off">
@@ -151,9 +153,11 @@ export const LegacyTokenSim = memo(function LegacyTokenSim({ tokens, reverse, si
           ) : null}
           {curUnknown ? (
             <div style={ROW_GAP}>
-              <Button size="sm" onClick={() => onCandAdd([cur.surface])} disabled={!canCandAdd || busy} aiPress="never">
-                용어 대상으로
-              </Button>
+              {isOpenCand(candStats, cur.surface) ? null : (
+                <Button size="sm" onClick={() => onCandAdd([cur.surface])} disabled={!canCandAdd || busy} aiPress="never">
+                  용어 대상으로
+                </Button>
+              )}
               <Button size="sm" onClick={() => onOpenCand(cur.surface)}>
                 용어 대상 탭에서 보기
               </Button>

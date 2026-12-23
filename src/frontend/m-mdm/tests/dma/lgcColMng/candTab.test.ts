@@ -31,6 +31,9 @@ vi.mock("@dk-oasis/shared/grid", async (importOriginal) => {
   };
 });
 
+const shell = vi.hoisted(() => ({ openMdmPage: vi.fn() }));
+vi.mock("@/shell", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/shell")>()), openMdmPage: shell.openMdmPage }));
+
 import { CandTab } from "../../../pages/dma/lgcColMng/CandTab";
 
 import { clearToasts } from "../../helpers/toasts";
@@ -79,6 +82,9 @@ const VIEW_1 = {
 
 /** 시험마다 바꾸는 응답. */
 let searchRows: Record<string, unknown>[] = ROWS;
+/** 검색어가 있을 때 싣는 등록 판정·상태별 수. */
+let keywordInfo: Record<string, unknown> | null = null;
+let searchCounts: Record<string, number> = COUNTS;
 let view: Record<string, unknown> = VIEW_1;
 let status: Record<string, unknown> = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
 let collectReplies: Record<string, unknown>[] = [];
@@ -136,6 +142,8 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     mocks.grids = {};
     calls.length = 0;
     searchRows = ROWS;
+    keywordInfo = null;
+    searchCounts = COUNTS;
     view = VIEW_1;
     status = { enabled: true, model: "qwen3", running: false, jobId: null, done: 0, left: 0, failed: 0, current: null };
     collectReplies = [];
@@ -151,7 +159,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
         switch (m[1]) {
           case "candSearch": {
             const rows = params.stat ? searchRows.filter((r) => r.stat === params.stat) : params.keyword ? searchRows.filter((r) => r.word === params.keyword) : searchRows;
-            return jsonResponse(ok({ rows, totalCount: rows.length, counts: COUNTS, progress: { unknownLeft: 2, colsBlocked: 340 } }));
+            return jsonResponse(ok({ rows, totalCount: rows.length, counts: searchCounts, progress: { unknownLeft: 2, colsBlocked: 340 }, keywordInfo: params.keyword ? keywordInfo : null }));
           }
           case "candView":
             return jsonResponse(ok(view));
@@ -849,6 +857,37 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await click("용어 대상에 넣기");
     expect(last("candAdd")).toEqual({ words: ["수요가"] });
     expect(last("candView")).toEqual({ candId: 9 });
+  });
+
+  it("낱말 찾기 — 이미 등록된 용어면 목록 위와 빈 목록에 알리고 용어 관리를 연다", async () => {
+    await render();
+    expect(container.querySelector('[data-testid="lgc-cand-keyword"]')).toBeNull();
+    keywordInfo = { word: "시험", verdict: "TERM", terms: [{ termId: 8516, termName: "시험", abbr: "TST", sameBy: "NAME", systems: ["MES 1차"] }] };
+    searchCounts = { ALL: 0 };
+    await typeInto(container.querySelector('[aria-label="낱말 찾기"]') as HTMLInputElement, "시험");
+    await click("조회", container);
+    const box = container.querySelector('[data-testid="lgc-cand-keyword"]')!;
+    expect(box.textContent).toContain("이미 등록된 용어입니다. 새로 등록하지 않아도 됩니다.");
+    expect(box.textContent).toContain("사용 시스템: MES 1차.");
+    expect(box.textContent).not.toContain("용어 대상에 넣기");
+    expect(mocks.grids.candList.emptyMessage).toBe("「시험」 은(는) 이미 등록된 용어라 용어 대상에 없습니다.");
+    await click("용어 관리에서 보기", box);
+    expect(shell.openMdmPage).toHaveBeenCalledWith("dma/termMng", { keyword: "시험", termId: "8516" });
+  });
+
+  it("낱말 찾기 — 어디에도 없는 낱말은 등록이 필요하다고 알리고 [용어 대상에 넣기] 로 넣는다", async () => {
+    await render();
+    keywordInfo = { word: "곡률", verdict: "NEW", parts: [{ part: "곡률", kind: "NEW" }] };
+    searchCounts = { ALL: 0 };
+    await typeInto(container.querySelector('[aria-label="낱말 찾기"]') as HTMLInputElement, "곡률");
+    await click("조회", container);
+    expect(container.querySelector('[data-testid="lgc-cand-keyword"]')?.textContent).toContain("등록되지 않은 낱말입니다.");
+    searchRows = [...ROWS, { candId: 9, word: "곡률", stat: "NEW" }];
+    keywordInfo = { word: "곡률", verdict: "CAND", candId: 9, candStat: "NEW" };
+    await click("용어 대상에 넣기");
+    expect(last("candAdd")).toEqual({ words: ["곡률"] });
+    expect(last("candView")).toEqual({ candId: 9 });
+    expect(container.querySelector('[data-testid="lgc-cand-keyword"]')).toBeNull();
   });
 
   it("모르는 낱말 모으기 — done 까지 candCollect(첫 호출만 restart)", async () => {

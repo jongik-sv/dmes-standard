@@ -8,6 +8,7 @@
  * - 유추는 `inferStart` 로 작업만 넣고, 도는 동안 `inferStatus` 를 2초마다 본다(설계 §9.2). 끝나면 목록·상세를 다시 읽는다.
  *   탭을 다시 열면(page.tsx 가 탭을 내렸다 올림) 첫 `inferStatus` 로 도는 작업을 이어 본다.
  * - [다시 분해(전체)] 는 탭 ① 과 같은 `split` 반복, [모르는 낱말 모으기] 는 `candCollect` 반복이다.
+ * - 낱말로 찾으면 그 낱말을 새로 등록해야 하는지(이미 용어·용어 대상·등록된 용어로 만들 수 있음·없음)를 목록 위와 빈 목록 안에 알린다(`keywordInfo`).
  * - `focusWord` 가 오면(탭 ① [용어 대상 탭에서 보기]) 그 낱말로 찾아 같은 낱말 행을 연다. 대상이 아니면 [용어 대상에 넣기](`candAdd`)를 보인다.
  * 시안 아래쪽 설계 메모(분해 순서·참고 사전 대조·LLM 입력·출력·상태 설명)는 화면에 두지 않는다.
  */
@@ -20,6 +21,7 @@ import { CardFrame, CardGroup, MutedText } from "@dk-oasis/shared/card";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { Tabs } from "@dk-oasis/shared/tabs";
 import { importExcel } from "@dk-oasis/shared/utils";
+import { openMdmPage } from "@/shell";
 import { uiCols } from "@/ui-meta";
 
 import { splitBatch } from "./api";
@@ -65,6 +67,7 @@ import {
   goalText,
   inferDoneText,
   inferProgressText,
+  keywordNotice,
   modelOptions,
   pickModelId,
   isStatKey,
@@ -107,10 +110,13 @@ import {
   type CandView,
   type CompoundSuggest,
   type InferStatus,
+  type KeywordInfo,
   type WordCutResult,
 } from "./CandTypes";
 
 const SCREEN_ID = "lgcColMng";
+/** 용어 관리 화면(componentPath). */
+const TERM_MNG_PAGE = "dma/termMng";
 
 const TONE_COLOR: Record<string, { bg?: string; color?: string }> = {
   neutral: {},
@@ -256,6 +262,8 @@ export const CandTab = memo(
     const viewSeq = useRef(0);
     /** 탭 ① 에서 넘어왔는데 아직 용어 대상이 아닌 낱말. */
     const [missingWord, setMissingWord] = useState<string | null>(null);
+    /** 찾은 낱말의 등록 판정 — 검색어가 없으면 null. */
+    const [keywordInfo, setKeywordInfo] = useState<KeywordInfo | null>(null);
 
     // ── 유추 작업·반복 작업 ──────────────────────────────────────────────
     const [infer, setInfer] = useState<InferStatus | null>(null);
@@ -308,6 +316,7 @@ export const CandTab = memo(
           setTotalCount(res.totalCount);
           setCounts(res.counts);
           setGoal(res.progress);
+          setKeywordInfo(res.keywordInfo);
           setPage(p);
           pageRef.current = p;
           setChecked([]);
@@ -900,16 +909,15 @@ export const CandTab = memo(
       [can.chunkSplit, can.del, can.hint, can.hold, can.infer, can.reject, can.release, can.rename, can.save, llmOn, running],
     );
 
-    // ── 탭 ① 에서 넘어온 낱말을 대상에 넣기 ─────────────────────────────
-    const addMissing = useCallback(
-      () =>
+    // ── 찾은 낱말(탭 ① 에서 넘어온 낱말 포함)을 대상에 넣기 ─────────────
+    const addWord = useCallback(
+      (w: string) =>
         run("add", async () => {
-          const w = missingWord;
-          if (!w) return;
           try {
             await candAdd([w]);
             if (!aliveRef.current) return;
             setMissingWord(null);
+            setStat("ALL");
             const got = await doSearch(0, { stat: "ALL", keyword: w });
             const hit = got.find((r) => r.word === w);
             if (hit) await loadView(hit.candId);
@@ -918,7 +926,7 @@ export const CandTab = memo(
             fail(e);
           }
         }),
-      [doSearch, fail, loadView, missingWord, run, showMessage],
+      [doSearch, fail, loadView, run, showMessage],
     );
 
     // ── 추천 합성어(B-107) ──────────────────────────────────────────────
@@ -1003,6 +1011,7 @@ export const CandTab = memo(
     const compoundRows = useMemo(() => compounds.map(toCompoundRow), [compounds]);
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const inferOff = !llmOn || !can.infer || busy || running;
+    const notice = useMemo(() => keywordNotice(keywordInfo, rows.length > 0, counts.ALL ?? 0, missingWord != null), [counts.ALL, keywordInfo, missingWord, rows.length]);
 
     const onStatChange = useCallback(
       (k: string) => {
@@ -1128,11 +1137,28 @@ export const CandTab = memo(
               <ProgressBar status="running" value={percent(infer.done, infer.done + infer.left)} label={inferProgressText(infer)} />
             </div>
           ) : null}
-          {missingWord ? (
+          {notice && keywordInfo ? (
+            <NoticeBox tone={notice.tone} testId="lgc-cand-keyword">
+              <span style={ROW}>
+                <strong>{notice.head}</strong>
+                <span>{notice.body}</span>
+                {notice.term ? (
+                  <Button size="sm" aiPress="direct" onClick={() => openMdmPage(TERM_MNG_PAGE, { keyword: notice.term!.termName, termId: String(notice.term!.termId) })}>
+                    용어 관리에서 보기
+                  </Button>
+                ) : null}
+                {notice.canAdd ? (
+                  <Button size="sm" disabled={busy || !can.add} onClick={() => void addWord(keywordInfo.word)}>
+                    용어 대상에 넣기
+                  </Button>
+                ) : null}
+              </span>
+            </NoticeBox>
+          ) : missingWord ? (
             <NoticeBox tone="warning" testId="lgc-cand-missing">
               <span style={ROW}>
                 「{missingWord}」 은(는) 아직 용어 대상이 아닙니다.
-                <Button size="sm" disabled={busy || !can.add} onClick={() => void addMissing()}>
+                <Button size="sm" disabled={busy || !can.add} onClick={() => void addWord(missingWord)}>
                   용어 대상에 넣기
                 </Button>
               </span>
@@ -1169,6 +1195,7 @@ export const CandTab = memo(
                       highlightedRowKey={selectedId}
                       onRowClick={(r) => void loadView(Number(r.candId))}
                       loading={listLoading}
+                      emptyMessage={notice?.empty}
                       personalize={{ sort: false }}
                     />
                   </GridPanel>

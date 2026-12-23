@@ -362,6 +362,13 @@ export interface RefEntry {
   synonyms: string | null;
 }
 
+/** 분해 낱말 중 용어 대상이 있는 낱말(`view.candWords` 한 개). */
+export interface CandWord {
+  word: string;
+  candId: number;
+  candStat: CandStat | string | null;
+}
+
 /** `view` 응답(A-DETAIL). 없는 COLUMN_NAME 이면 found=false 이고 descs·refs 만 빈 배열로 온다. */
 export interface ViewResult {
   columnName: string;
@@ -375,6 +382,8 @@ export interface ViewResult {
   rep?: DescGroup;
   descs: DescGroup[];
   refs: RefEntry[];
+  /** 분해 낱말의 용어 대상 상태 — 등록 판정이 확인함 낱말과 모르는 낱말을 나누는 데 쓴다. */
+  candWords?: CandWord[];
   /** 다음 할 일 한 줄(D-006). */
   nextAction?: string;
   dictStat?: DictStat | null;

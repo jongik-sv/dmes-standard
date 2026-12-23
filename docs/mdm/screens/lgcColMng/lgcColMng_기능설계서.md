@@ -243,7 +243,7 @@ moduleGroup: dma
 | `hold` · `exclude` · `release` | ID 목록, 사유 | 바뀐 수 | OASIS |
 | `candCollect` | `chunkSize`(기본 1,000, 최대 5,000), `restart` | `processed`·`linked`·`newCands`·`remaining`·`stuck`·`orphansRemoved`·`done` — §6.6 | OASIS(묶음마다) |
 | `candAdd` | `words[]`, `lgcColIds[]`(없어도 됨) | `added`(새 대상 수)·`linked`(새 연결 수)·`candIds[]`(`words` 순) | OASIS |
-| `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200, 최대 2,000 — 넘으면 `MDM021`. 화면은 「페이지당」 100·200·500·1,000·2,000 에서 고르고, 바꾸면 지금 조건으로 1쪽부터 다시 조회) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress` — §6.6 | OASIS(읽기) |
+| `candSearch` | `stat`, `keyword`, `page`, `pageSize`(기본 200, 최대 2,000 — 넘으면 `MDM021`. 화면은 「페이지당」 100·200·500·1,000·2,000 에서 고르고, 바꾸면 지금 조건으로 1쪽부터 다시 조회) | `rows[]`·`totalCount`·`counts`(`ALL`·상태별)·`progress`·`keywordInfo`(검색어가 있을 때 등록 판정) — §6.6 | OASIS(읽기) |
 | `candView` | `candId` | `cand`·`ai`·`fix`·`sources[]`(최대 20)·`sourceGroups[]`(`columnName`·`comment`·`srcSys[]`·`tables[{owner, tableName}]`·`rowCnt`·`wordAt`·`hintAt[]`·`hintKind`, 행 많은 순 50묶음)·`abbrHints[]`(`abbr`·`rows`·`samples[]`·`kind`)·`wordContext`·`srcRowCnt`·`srcColCnt`·`srcDescCnt`·`kure[]`·`kureEnabled`·`refs[]`·`checks[]` — §6.6 | OASIS(읽기) |
 | `candSave` | `candId`, `fix` 또는 `accept`=true | `candId`·`stat`(`CONFIRMED`)·`fix`·`checks[]` | OASIS — 역할 검사 없음(담당자도) |
 | `candHint` | `candIds[]` 또는 `candId`, `hint`(비면 지움, 1,000자까지) | `changed`·`skipped`(등록 끝·반려라 뺀 수)·`hint`(다듬은 값) | OASIS — 역할 검사 없음(담당자도) |
@@ -336,6 +336,10 @@ moduleGroup: dma
   - 빈 대상 정리: `candCollect` 의 `done` 호출·`split` 마지막 묶음·나눔 되돌리기 뒤, 걸린 행이 없고 손대지 않은 유추 전 대상(`MANUAL_YN = 'N'`, 유추 값·확정 값·힌트·메모·유추 실패 없음)을 지운다(`orphansRemoved`).
   - `candCollect` 는 이미 분해한 행에 대해 같은 일을 한다. 대상 = 모르는 낱말이 있고 걸린 대상이 없는 행. `restart` 는 열린 대상의 연결을 지우고 다시 잇는다. 한 묶음에서 하나도 잇지 못하면 `stuck` 에 남은 수를 싣고 `done` = true 로 멈춘다.
 - 목록 행(`candSearch`): `candId`·`word`·`stat`·`srcColCnt`·`srcRowCnt`·`srcDescCnt`·`aiTermName`·`aiAbbr`·`aiAction`·`aiConfidence`·`fixAction`·`fixTermName`·`fixAbbr`·`termId`·`inferErr`·`memo`·`hint`·`hasHint`·`checkCodes`(걸린 검사 코드, 등록 전 대상만)·`abbrHint`·`abbrHintRows`·`abbrHintKind`·`wordContext`(옛 약어·주변 말, 아래 「단서」). 걸린 행 많은 순.
+- 컬럼 등록 판정(탭 ① 상세, 화면 계산, 2026-12-22): 등록되지 않은 낱말을 `view.candWords` 의 상태로 나눈다. 모두 `CONFIRMED` 이면 「용어 사전 등록만 남음」(안내 색, [용어 대상으로]·임베딩 추천 없음), 하나라도 아니면 「컬럼 등록 불가 — 미등록 낱말 n개」(확인함 낱말은 따로 한 줄). [용어 대상으로]는 열린 대상(`NEW`·`INFERRED`·`CONFIRMED`·`HOLD`)이 아닌 낱말만 올린다. 새 사전 컬럼은 용어 사전에 등록한 뒤에만 만든다(XV-201 그대로).
+- 등록 판정(`candSearch.keywordInfo`, 2026-12-22): 용어 대상은 사전에 없는 낱말만 모으므로 등록된 낱말(「시험」)을 찾으면 목록이 비어, 등록해야 하는지 알 수 없었다. 검색어가 없으면 null.
+  - `word`, `verdict` = `TERM`(같은 용어명·약어·별칭·동의어가 사전에 있음, `terms[{termId, termName, abbr, sameBy, systems[]}]` 최대 5) → `CAND`(용어 대상에 있음, 상태 조건과 상관없음, `candId`·`candStat`) → `COVERED`(등록된 용어로 모두 잘림, `parts[]`) → `NEW`(등록해야 함, `parts[]`) 순으로 판정한다. 영문자만인 낱말은 쪼개지 않는다.
+  - 화면은 목록 위 안내(`lgc-cand-keyword`)와 빈 목록 글로 보인다. `TERM` 은 [용어 관리에서 보기], `COVERED`·`NEW` 는 [용어 대상에 넣기](`candAdd`). 찾은 낱말이나 비슷한 대상이 목록에 있으면 `CAND`·`NEW` 안내는 보이지 않는다.
 - 진행(`progress`): `unknownLeft`(걸린 행이 있는 열린 대상 중 한글 낱말 수)·`openCands`(열린 대상 수)·`colsBlocked`(용어 대기 행 수)·`descsBlocked`(용어 대기 설명 종류 수).
 - 상세(`candView`):
   - `sources[]` = `lgcColId`·`srcSys`·`owner`·`tableName`·`columnName`·`comments`·`cleanCmt`·`seq`.

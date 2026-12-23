@@ -173,7 +173,7 @@ public class LgcTermCandService {
      * 용어 대상 목록 한 쪽(기본 200, 걸린 행 많은 순) — 상태·검색어 조건, 상태별 수, 진행(남은 한글 낱말·용어 대기 행). 행마다 유추 값·확정
      * 값의 요약과 막는 검사 코드({@code checkCodes})를 싣는다. 옛 약어 단서 첫째({@code abbrHint}·{@code abbrHintRows}·종류
      * {@code abbrHintKind} = ALIGNED·MATCHES_TERM·LEFTOVER)와 주변 말({@code wordContext})도 싣는다({@link LgcCandClues}, 이 쪽 대상만
-     * 한 번에 읽음).
+     * 한 번에 읽음). 검색어가 있으면 그 낱말을 새로 등록해야 하는지의 판정({@code keywordInfo}, {@link #keywordInfo})을 함께 싣는다.
      */
     public Map<String, Object> candSearch(LgcCandSearchRequest request) {
         LgcCandSearchRequest req = request == null ? new LgcCandSearchRequest() : request;
@@ -254,6 +254,45 @@ public class LgcTermCandService {
         out.put("pageSize", pageSize);
         out.put("counts", counts);
         out.put("progress", store.progress());
+        out.put("keywordInfo", keyword == null ? null : keywordInfo(keyword, dict));
+        return out;
+    }
+
+    /**
+     * 찾은 낱말의 등록 판정(2026-12-22) — 용어 대상은 사전에 없는 낱말만 모으므로, 이미 등록된 낱말(「시험」)을 찾으면 목록이 비어 등록해야
+     * 하는지 알 수 없었다. {@code verdict}:
+     * <ul>
+     *   <li>{@code TERM} — 같은 용어명·약어·별칭·동의어가 용어 사전에 있다. {@code terms[{termId, termName, abbr, sameBy, systems[]}]}</li>
+     *   <li>{@code CAND} — 사전에는 없고 같은 낱말이 용어 대상에 있다(상태 조건과 상관없음). {@code candId}·{@code candStat}</li>
+     *   <li>{@code COVERED} — 둘 다 없지만 등록된 용어로 모두 잘린다(시험결과 = 시험 + 결과). {@code parts}</li>
+     *   <li>{@code NEW} — 새로 등록해야 한다. {@code parts} 에 사전에 있는 조각과 없는 조각</li>
+     * </ul>
+     */
+    private Map<String, Object> keywordInfo(String keyword, TermDictionary loaded) {
+        String word = LgcCandRules.wordOf(keyword);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("word", word);
+        List<Map<String, Object>> terms = store.sameTerms(word, KEYWORD_TERMS);
+        if (!terms.isEmpty()) {
+            terms.forEach(t -> t.put("systems", parseJson((String) t.get("systems")) instanceof List<?> l ? l : List.of()));
+            out.put("verdict", "TERM");
+            out.put("terms", terms);
+            return out;
+        }
+        java.util.Optional<LgcTermCandStore.Cand> cand = store.findByWord(word);
+        if (cand.isPresent()) {
+            out.put("verdict", "CAND");
+            out.put("candId", cand.get().candId());
+            out.put("candStat", cand.get().stat());
+            return out;
+        }
+        TermDictionary dict = loaded == null ? TermDictionaryLoader.load(termRepository) : loaded;
+        List<String> pieces = java.util.Arrays.stream(word.split("\\s+")).flatMap(w -> suggestParts(w, dict).stream()).toList();
+        List<Map<String, Object>> parts = partPreview(pieces, dict);
+        boolean covered = parts.stream().anyMatch(p -> "TERM".equals(p.get("kind")))
+                && parts.stream().allMatch(p -> "TERM".equals(p.get("kind")) || "NUMBER".equals(p.get("kind")));
+        out.put("verdict", covered ? "COVERED" : "NEW");
+        out.put("parts", parts);
         return out;
     }
 
@@ -988,6 +1027,8 @@ public class LgcTermCandService {
 
     /** KURE 비슷한 용어 수. */
     static final int KURE_TOP = 5;
+    /** 낱말 찾기 판정에 싣는 같은 말 용어 최대 수. */
+    static final int KEYWORD_TERMS = 5;
 
     private Map<String, Object> kure(String word) {
         Map<String, Object> token = new LinkedHashMap<>();

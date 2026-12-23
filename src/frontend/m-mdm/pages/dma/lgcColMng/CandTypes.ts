@@ -187,11 +187,37 @@ export interface CandProgress {
   descTotal?: number | null;
 }
 
+/** 찾은 낱말과 같은 말인 등록 용어(`candSearch.keywordInfo.terms`). */
+export interface KeywordTerm {
+  termId: number;
+  termName: string;
+  abbr?: string | null;
+  /** 무엇이 같은가 — 용어명·약어·별칭·동의어. */
+  sameBy?: "NAME" | "ABBR" | "ALIAS" | "SYNONYM" | string | null;
+  /** 사용 시스템(예: MES 1차). */
+  systems?: string[] | null;
+}
+
+/**
+ * 찾은 낱말의 등록 판정(`candSearch.keywordInfo`, 2026-12-22). 용어 대상은 사전에 없는 낱말만 모으므로 목록이 비어도 까닭이 다르다.
+ * TERM 용어 사전에 있음 · CAND 용어 대상에 있음 · COVERED 등록된 용어로 모두 잘림 · NEW 등록해야 함.
+ */
+export interface KeywordInfo {
+  word: string;
+  verdict: "TERM" | "CAND" | "COVERED" | "NEW";
+  terms?: KeywordTerm[];
+  parts?: SplitPartPreview[];
+  candId?: number | null;
+  candStat?: string | null;
+}
+
 export interface CandSearchResult {
   rows: CandRow[];
   totalCount: number;
   counts: CandCounts;
   progress: CandProgress;
+  /** 검색어가 없거나 옛 서버면 null. */
+  keywordInfo: KeywordInfo | null;
 }
 
 /** 걸린 기존 컬럼 한 행(`candView.sources`). 칸 이름은 계약에 없어 넉넉히 받는다. */

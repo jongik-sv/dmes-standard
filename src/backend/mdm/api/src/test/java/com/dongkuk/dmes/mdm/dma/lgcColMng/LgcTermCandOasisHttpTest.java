@@ -249,6 +249,48 @@ class LgcTermCandOasisHttpTest extends AbstractMdmSharedDbTest {
         assertEquals(0, result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "WHS"))).path("rows").size());
     }
 
+    @Test
+    void C2e_낱말을_찾으면_새로_등록해야_하는지_판정을_함께_준다() throws Exception {
+        insertTerm("시험", "TST");
+        jdbc.update("UPDATE TB_MDM_TERM SET SYSTEMS = '[\"MES 1차\"]', ALIASES = '[\"테스트\"]' WHERE TERM_NAME = '시험'");
+        load(row("A", "TB_A", "COIL_DEV", "코일 편차"));
+
+        // 이미 등록된 용어 — 목록은 비고 용어를 알려 준다
+        JsonNode term = result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "시험")));
+        assertEquals(0, term.path("rows").size());
+        JsonNode info = term.path("keywordInfo");
+        assertEquals("TERM", info.path("verdict").asText(), info.toString());
+        assertEquals("시험", info.path("terms").path(0).path("termName").asText());
+        assertEquals("TST", info.path("terms").path(0).path("abbr").asText());
+        assertEquals("NAME", info.path("terms").path(0).path("sameBy").asText());
+        assertEquals("MES 1차", info.path("terms").path(0).path("systems").path(0).asText());
+        // 별칭·약어로 찾아도 그 용어
+        assertEquals("ALIAS", keywordInfo("테스트").path("terms").path(0).path("sameBy").asText());
+        assertEquals("ABBR", keywordInfo("tst").path("terms").path(0).path("sameBy").asText());
+
+        // 등록된 용어로 모두 잘리는 말
+        JsonNode covered = keywordInfo("시험수량");
+        assertEquals("COVERED", covered.path("verdict").asText(), covered.toString());
+        assertEquals("TST", covered.path("parts").path(0).path("engAbbr").asText());
+        assertEquals("QTY", covered.path("parts").path(1).path("engAbbr").asText());
+
+        // 용어 대상에 있는 말 — 상태 조건에 안 맞아 목록이 비어도 대상을 알려 준다
+        JsonNode cand = result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", "편차").put("stat", "HOLD"))).path("keywordInfo");
+        assertEquals("CAND", cand.path("verdict").asText(), cand.toString());
+        assertEquals("NEW", cand.path("candStat").asText());
+
+        // 어디에도 없는 말 — 영문 낱말은 쪼개 맞추지 않는다
+        assertEquals("NEW", keywordInfo("곡률").path("verdict").asText());
+        assertEquals("NEW", keywordInfo("COILTHK").path("verdict").asText());
+
+        // 검색어가 없으면 판정도 없다
+        assertTrue(result(post("candSearch", STEWARD, json.createObjectNode())).path("keywordInfo").isNull());
+    }
+
+    private JsonNode keywordInfo(String keyword) throws Exception {
+        return result(post("candSearch", STEWARD, json.createObjectNode().put("keyword", keyword))).path("keywordInfo");
+    }
+
     private static JsonNode rowOf(JsonNode list, String word) {
         for (JsonNode r : list.path("rows")) {
             if (word.equals(r.path("word").asText())) {

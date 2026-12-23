@@ -682,7 +682,7 @@ public class LgcTermCandStore {
 
     /**
      * 낱말과 같은 말인 사전 용어(2026-12-22) — 용어명·약어가 같거나 별칭·동의어 배열에 그 말이 그대로 있다(대소문자 무시). 같은 용어명 → 약어 →
-     * 별칭 → 동의어 순, 최대 {@code limit}건. {@code sameBy} = NAME·ABBR·ALIAS·SYNONYM.
+     * 별칭 → 동의어 순, 최대 {@code limit}건. {@code sameBy} = NAME·ABBR·ALIAS·SYNONYM. {@code systems} 는 사용 시스템 JSON 배열 글 그대로다.
      */
     public List<Map<String, Object>> sameTerms(String word, int limit) {
         if (word == null || word.isBlank()) {
@@ -693,7 +693,7 @@ public class LgcTermCandStore {
         MapSqlParameterSource p = new MapSqlParameterSource("eq", eq).addValue("q", q).addValue("lim", limit);
         return jdbc.query("""
                 SELECT * FROM (
-                  SELECT A.TERM_ID, A.TERM_NAME, A.ENG_ABBR
+                  SELECT A.TERM_ID, A.TERM_NAME, A.ENG_ABBR, A.SYSTEMS
                        , CASE WHEN UPPER(A.TERM_NAME) = :eq THEN 'NAME' WHEN UPPER(A.ENG_ABBR) = :eq THEN 'ABBR'
                               WHEN UPPER(A.ALIASES) LIKE :q ESCAPE '\\' THEN 'ALIAS' ELSE 'SYNONYM' END SAME_BY
                   FROM   TB_MDM_TERM A
@@ -705,6 +705,7 @@ public class LgcTermCandStore {
             m.put("termId", rs.getLong("TERM_ID"));
             m.put("termName", rs.getString("TERM_NAME"));
             m.put("abbr", rs.getString("ENG_ABBR"));
+            m.put("systems", rs.getString("SYSTEMS"));
             m.put("sameBy", rs.getString("SAME_BY"));
             return m;
         });

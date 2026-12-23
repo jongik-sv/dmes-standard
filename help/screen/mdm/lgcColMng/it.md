@@ -250,14 +250,14 @@ flowchart TD
 | 규칙 | 내용 | 소스 |
 |---|---|---|
 | 상세 열기 | `tables`·`view`·`tokenSim` 을 `Promise.allSettled` 로 함께 호출. `tokenSim` 실패는 오류 창 없이 「낱말별 유사도를 불러오지 못했습니다」 한 줄 | `LegacyTab.tsx` `openDetail` :427 |
-| 등록 판정 | 확정 맵핑 → 분해 없음 → 미등록 낱말 → 사전 대응 막힘 → 사전에 있음 → 새로 만듦 순. 설명 묶음이 갈리면 묶음 수, 지금 맵핑 요약을 덧붙임 | `LegacyJudge.ts` `registerJudgement` :240 |
-| 임베딩 추천 | 모든 미등록 낱말의 1위 후보가 0.80 이상이고 약어가 있고, 물리명 `***` 수가 미등록 낱말 수와 같을 때만 새 이름을 채움 | `LegacyJudge.ts` `embeddingFill` :132 |
-| 유사도 표시 | 0.80 이상 진하게·「같은 뜻 후보」, 0.65 미만 흐리게, 상위 5개 | `LegacyJudge.ts` `SIM_SAME` :22 · `simRows` :92 |
-| 모르는 낱말 표시 | `search` 행 `tokens` 중 `UNKNOWN`·`CANDIDATE`(숫자 빼고). `tokens` 가 없으면 `unknownWords` 를 글에서 찾아 표시(긴 낱말 먼저). 색 `#a63c06`, 점선 `#e8590c` — 「등록 대상」 탭과 같음 | `LegacyJudge.ts` `listDescParts` :413 · `LegacyMarks.tsx` |
+| 등록 판정 | 확정 맵핑 → 분해 없음 → 모르는 낱말이 모두 확인함(`view.candWords`, 용어 사전 등록만 남음) → 미등록 낱말 → 사전 대응 막힘 → 사전에 있음 → 새로 만듦 순. 설명 묶음이 갈리면 묶음 수, 지금 맵핑 요약을 덧붙임 | `LegacyJudge.ts` `registerJudgement` :261 |
+| 임베딩 추천 | 모든 미등록 낱말의 1위 후보가 0.80 이상이고 약어가 있고, 물리명 `***` 수가 미등록 낱말 수와 같을 때만 새 이름을 채움 | `LegacyJudge.ts` `embeddingFill` :151 |
+| 유사도 표시 | 0.80 이상 진하게·「같은 뜻 후보」, 0.65 미만 흐리게, 상위 5개 | `LegacyJudge.ts` `SIM_SAME` :23 · `simRows` :111 |
+| 모르는 낱말 표시 | `search` 행 `tokens` 중 `UNKNOWN`·`CANDIDATE`(숫자 빼고). `tokens` 가 없으면 `unknownWords` 를 글에서 찾아 표시(긴 낱말 먼저). 색 `#a63c06`, 점선 `#e8590c` — 「등록 대상」 탭과 같음 | `LegacyJudge.ts` `listDescParts` :456 · `LegacyMarks.tsx` |
 | 맵핑 대상 행 | 체크한 행 또는 컬럼명 전체에서 보류·제외 행을 뺌. 대상이 모두 확정 맵핑이면 [맵핑 등록] 비활성 | `helpers.ts` `mapTargetRows` :482 · `isMapLocked` :477 |
 | 새 이름 담기 | [새 이름으로 등록]은 사전 컬럼을 만들지 않고 `mapSave {logical, phys}` 로 이름과 함께 담음(응답 `colId` null·`staged`). 이름이 사전 컬럼과 같으면 [맵핑 등록]으로 바로 맵핑. 이름이 없거나 `***` 면 `targetAdd` 로 이름 없이 담음 | `LegacyMapPart.tsx` `linkNow`·`stage` |
 | 강제 맵핑 | 담은 응답 `warnings` 에 `MDM019` 가 있으면 강제 맵핑을 묻고 `force: true` 로 다시 호출(바로 맵핑). 거부 코드 `MDM019` 도 같게 처리 | `LegacyTab.tsx` `handleMapSave` · `helpers.ts` `isPhysConflict` |
-| 다듬은 설명 처음 값 | 사람 수정이면 저장 값, 아니면 분해 낱말을 한 칸씩 띄운 글, 분해 전이면 다듬은 설명. 처음 값 그대로도 저장 가능 | `LegacyJudge.ts` `cleanDefault` :337 |
+| 다듬은 설명 처음 값 | 사람 수정이면 저장 값, 아니면 분해 낱말을 한 칸씩 띄운 글, 분해 전이면 다듬은 설명. 처음 값 그대로도 저장 가능 | `LegacyJudge.ts` `cleanDefault` :380 |
 | 등록 대상 | 목록 체크(컬럼명)로 `targetAdd`·`targetRemove {columnNames}`, 맵핑 칸은 체크 행이면 `{lgcColIds}` | `LegacyTab.tsx` `handleTarget` :868 |
 | 용어 대상 | 낱말과 고른 컬럼의 모든 설명 묶음 `lgcColIds` 로 `candAdd` | `LegacyTab.tsx` `handleCandAdd` :883 |
 
@@ -433,6 +433,7 @@ flowchart TD
 ### 낱말 찾기
 
 - `candSearch {keyword}`(`LgcTermCandStore.where`, 2026-12-22): `WORD`, `AI_JSON`·`FIX_JSON` 의 `termName`·`engAbbr`·`engName`, `OLD_ABBR` 를 대문자 LIKE.
+- 등록 판정(`candSearch.keywordInfo`, `LgcTermCandService.keywordInfo`, 2026-12-22): 찾은 낱말을 새로 등록해야 하는지 함께 반환합니다. `TERM`(`LgcTermCandStore.sameTerms`: 용어명·약어·별칭·동의어가 같음) → `CAND`(`findByWord`) → `COVERED`(사전 최장 일치로 모두 잘림) → `NEW` 순서입니다. 검색어가 없으면 null 입니다.
 - 찾기 글이 `[A-Z0-9]{1,30}`(대소문자 무시)이면 목록 「옛 약어」 계산 값도 찾습니다. `store.hintCands` 가 걸린 기존 컬럼명에 그 조각이 있는 대상을 모으고, `LgcTermCandService.hintMatched` 가 옛 약어 첫째를 계산해 그 조각이 든 대상만 남깁니다. 조각 전체가 같아야 합니다(`WH` 는 `WHS` 에 안 맞음). 사람 옛 약어가 있으면 그 값만 비교합니다.
 
 ### KURE 같은 말·구분·링크

@@ -28,13 +28,96 @@ import {
   type CompoundSuggest,
   type InferModel,
   type InferStatus,
+  type KeywordInfo,
+  type KeywordTerm,
   type KureRow,
+  type SplitPartPreview,
   type TermLookupRow,
   type WordCutResult,
 } from "./CandTypes";
 
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v.toLocaleString() : "—");
 const has = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== "";
+
+// ── 낱말 찾기 판정 ──────────────────────────────────────────────────────────
+
+const SAME_BY_TEXT: Record<string, string> = { ABBR: "약어", ALIAS: "별칭", SYNONYM: "동의어" };
+
+/** 「시험 (TST)」. */
+const withAbbr = (name: string | null | undefined, abbr: string | null | undefined) => (has(abbr) ? `${name ?? ""} (${abbr})` : (name ?? ""));
+
+/** 찾은 낱말 안내 — 목록이 비었을 때 새로 등록해야 하는지 알린다(2026-12-22 사용자 지적). */
+export interface KeywordNotice {
+  tone: "success" | "primary" | "warning";
+  /** 굵게 보일 판정. */
+  head: string;
+  /** 까닭. */
+  body: string;
+  /** 빈 목록 안에 보일 짧은 글. */
+  empty: string;
+  /** 용어 관리에서 열 용어. */
+  term: KeywordTerm | null;
+  /** [용어 대상에 넣기] 를 보이는가. */
+  canAdd: boolean;
+}
+
+function keywordPartsText(parts: readonly SplitPartPreview[]): string {
+  return parts.map((p) => (p.kind === "TERM" ? withAbbr(p.termName ?? p.part, p.engAbbr) : p.part)).join(" + ");
+}
+
+/**
+ * 판정 → 안내. `listed` = 지금 목록에 행이 있는가, `total` = 모든 상태에서 찾은 수, `asked` = 탭 ① 에서 넘어온 낱말인가.
+ * 목록만 보고 알 수 있으면(대상이 보임, 비슷한 대상이 있음) null.
+ */
+export function keywordNotice(info: KeywordInfo | null, listed: boolean, total: number, asked = false): KeywordNotice | null {
+  if (!info) return null;
+  const w = info.word;
+  if (info.verdict === "TERM") {
+    const t = info.terms?.[0];
+    if (!t) return null;
+    const by = SAME_BY_TEXT[t.sameBy ?? ""];
+    const more = (info.terms?.length ?? 0) - 1;
+    const systems = (t.systems ?? []).join(", ");
+    return {
+      tone: "success",
+      head: "이미 등록된 용어입니다. 새로 등록하지 않아도 됩니다.",
+      body: `${by ? `「${w}」 은(는) 용어 「${withAbbr(t.termName, t.abbr)}」 의 ${by}입니다.` : `「${withAbbr(t.termName, t.abbr)}」`}${systems ? ` 사용 시스템: ${systems}.` : ""}${more > 0 ? ` 같은 말 용어 ${more.toLocaleString()}개 더 있음.` : ""}`,
+      empty: `「${w}」 은(는) 이미 등록된 용어라 용어 대상에 없습니다.`,
+      term: t,
+      canAdd: false,
+    };
+  }
+  if (info.verdict === "CAND") {
+    if (listed) return null;
+    const stat = isStatKey(info.candStat) ? CAND_TAB_LABEL[info.candStat] : (info.candStat ?? "");
+    return { tone: "primary", head: "용어 대상에 있는 낱말입니다.", body: `「${w}」 의 상태는 「${stat}」 입니다. 그 상태 탭이나 「전체」 탭에서 확인하세요.`, empty: `「${w}」 은(는) 「${stat}」 탭에 있습니다.`, term: null, canAdd: false };
+  }
+  const parts = info.parts ?? [];
+  if (info.verdict === "COVERED") {
+    return {
+      tone: "success",
+      head: "등록된 용어로 만들 수 있는 말입니다. 새로 등록하지 않아도 됩니다.",
+      body: `「${w}」 = ${keywordPartsText(parts)}. 뜻이 다르면 용어 대상에 넣으세요.`,
+      empty: `「${w}」 은(는) 등록된 용어로 만들 수 있어 용어 대상에 없습니다.`,
+      term: null,
+      canAdd: true,
+    };
+  }
+  // 비슷한 대상이 목록에 있으면 안내하지 않는다 — 치는 중인 낱말 조각일 수 있다. 탭 ① 에서 넘어온 낱말은 늘 알린다.
+  if (total > 0 && !asked) {
+    return listed ? null : { tone: "primary", head: "이 상태에는 없습니다.", body: `「${w}」 이(가) 든 용어 대상 ${total.toLocaleString()}건이 다른 상태에 있습니다. 「전체」 탭에서 확인하세요.`, empty: "이 상태에는 없습니다.", term: null, canAdd: false };
+  }
+  const known = parts.filter((p) => p.kind === "TERM");
+  const unknown = parts.filter((p) => p.kind === "CAND" || p.kind === "NEW").map((p) => `「${p.part}」${p.kind === "CAND" ? "(용어 대상)" : ""}`);
+  return {
+    tone: "warning",
+    head: "등록되지 않은 낱말입니다. 필요하면 용어 대상에 넣어 등록하세요.",
+    body: `「${w}」 은(는) 용어 사전에도 용어 대상에도 없습니다.${known.length > 0 ? ` 사전에 있는 조각: ${known.map((p) => withAbbr(p.termName ?? p.part, p.engAbbr)).join(", ")} · 없는 조각: ${unknown.join(", ")}.` : ""}`,
+    empty: `「${w}」 은(는) 용어 사전에도 용어 대상에도 없습니다.`,
+    term: null,
+    canAdd: true,
+  };
+}
 
 // ── 머리·상태 탭 ────────────────────────────────────────────────────────────
 
