@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=e50560bb353c698838b1b8971f0e68feac4852c1f5d4da21cacfcdfac1da0fbd -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fb173b600e1e0635e5912701dae68d86f407efcd1ae9abf5b547ce578aad7e42 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
@@ -211,6 +211,13 @@
   백엔드 없이 표본 자료를 필터링하는 샘플 화면의 동작과 소스 위치를 설명합니다
   찾는 말: 샘플 화면, mock data, m30-mock-data, M303001010, 표본 자료, SampleNotice
 - [재고현황(그룹별) 조회(샘플) — 소스·서비스·권한](screen/mls/subMatStockGrpInq/it.gen.md)
+
+## 품질
+
+- [불량 이미지 관리(샘플) — IT 담당자 안내](screen/mqc/defectImgMng/it.md)
+  서버 호출 없이 표본 이미지를 보여 주는 샘플 화면의 동작과 소스 위치입니다
+  찾는 말: 샘플 화면, mock data, defect-img-mock, image-gallery, ImageFileInput
+- [불량 이미지 관리(샘플) — 소스·서비스·권한](screen/mqc/defectImgMng/it.gen.md)
 
 ## analog
 

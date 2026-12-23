@@ -202,6 +202,10 @@
       "types": "./dist/types/components/sort-toggle/index.d.ts",
       "import": "./dist/sort-toggle.js"
     },
+    "./image-gallery": {
+      "types": "./dist/types/components/image-gallery/index.d.ts",
+      "import": "./dist/image-gallery.js"
+    },
     "./dashboard": {
       "types": "./dist/types/components/dashboard/index.d.ts",
       "import": "./dist/dashboard.js"

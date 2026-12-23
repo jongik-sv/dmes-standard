@@ -5,8 +5,8 @@ import path from 'node:path';
 import { parseFrontMatter } from './front-matter.mjs';
 import { normalizeEol, parseSections, splitFrontMatter } from './sections.mjs';
 
-export const MODULE_NAMES = { mcm: '공통관리', mdm: '마루 MDM', mls: '물류' };
-const MODULE_ORDER = ['mcm', 'mdm', 'mls'];
+export const MODULE_NAMES = { mcm: '공통관리', mdm: '마루 MDM', mls: '물류', mqc: '품질' };
+const MODULE_ORDER = ['mcm', 'mdm', 'mls', 'mqc'];
 export const GEN_RE = /\.gen\.md$/;
 export const ROOT_GEN = ['index.md', 'index-it.md'];
 /** 폴더 밖의 원문 — 담당자 목록(lib/contacts.mjs). */
