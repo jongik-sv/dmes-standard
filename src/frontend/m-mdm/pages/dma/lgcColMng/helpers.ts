@@ -2,14 +2,18 @@
  * lgcColMng 순수 도우미 — 묶음 나누기, 올리기 머리 검사(XV-001)·결과 글, 조회조건 → params, 상태 배지, 반복 호출.
  * React 를 쓰지 않으므로 시험이 화면 없이 부른다(tests/dma/lgcColMng/helpers.test.ts).
  */
+import type { SearchFoldCondition } from "@dk-oasis/shared/layout";
 import { missingExcelHeaders } from "@dk-oasis/shared/utils";
 
 import {
   CAND_STAT_LABEL,
   DICT_STAT_LABEL,
+  MAP_FILTER_OPTIONS,
   MAP_PHYS_CONFLICT_CODE,
   MAP_STAT_LABEL,
   PROC_STAT_LABEL,
+  REG_TARGET_OPTIONS,
+  SPLIT_FILTER_OPTIONS,
   type BatchResult,
   type DictStat,
   type LegacyFilter,
@@ -128,6 +132,20 @@ export function resultCountText(rowAll: number | null | undefined, groupAll: num
 }
 
 // ── 조회조건 → params ──────────────────────────────────────────────────────
+
+/** 접힌 조회조건 요약 — 값이 있는 조회 칸만 칸 순서대로. 상태는 상태 탭에 늘 보이므로 넣지 않는다. */
+export function filledConditions(f: LegacyFilter): SearchFoldCondition[] {
+  const labelOf = (options: readonly { value: string; label: string }[], v: string) => options.find((o) => o.value === v)?.label ?? v;
+  return [
+    { label: "원천 시스템", value: f.srcSys },
+    { label: "테이블 묶음", value: f.tblGrp },
+    { label: "테이블명", value: f.tableName.trim() },
+    { label: "컬럼명·설명", value: f.keyword.trim() },
+    { label: "분해 결과", value: f.splitFilter && labelOf(SPLIT_FILTER_OPTIONS, f.splitFilter) },
+    { label: "등록 대상", value: f.regTarget && labelOf(REG_TARGET_OPTIONS, f.regTarget) },
+    { label: "맵핑", value: f.mapStat && labelOf(MAP_FILTER_OPTIONS, f.mapStat) },
+  ].filter((c) => c.value !== "");
+}
 
 /** A-FILTER → `search` params. 빈 조건은 빼고 글은 앞뒤 공백을 뺀다. 화면 쪽 번호(0부터)를 서버 쪽 번호(1부터)로 바꾼다. */
 export function toSearchParams(f: LegacyFilter, uiPage: number, pageSize: number = PAGE_SIZE): SearchParams {

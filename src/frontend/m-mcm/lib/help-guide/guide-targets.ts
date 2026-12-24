@@ -84,10 +84,16 @@ export function findNamed(name: string, entry: ScreenEntry | null, roots: readon
   return null;
 }
 
-/** 단계에서 강조할 요소(겹침 없음). */
+/** 접힌 영역(inert) 안의 요소면 그 영역을 펴는 단추(aria-controls), 아니면 그대로. 보이지 않는 칸을 강조하지 않게 한다. */
+function openerOf(el: HTMLElement): HTMLElement {
+  const id = el.closest("[inert][id]")?.id;
+  return (id && [...document.querySelectorAll<HTMLElement>("[aria-controls]")].find((b) => b.getAttribute("aria-controls") === id)) || el;
+}
+
+/** 단계에서 강조할 요소(겹침 없음). 접힌 조회조건 안의 칸은 펼치기 단추를 대신 강조한다. */
 export function stepTargets(step: GuideStep, entry: ScreenEntry | null, roots: readonly Element[]): HTMLElement[] {
   const found = [...step.names.map((n) => findNamed(n, entry, roots)), ...step.buttons.map((b) => findButton(b, entry, roots))];
-  return [...new Set(found.filter((x): x is HTMLElement => !!x))];
+  return [...new Set(found.filter((x): x is HTMLElement => !!x).map(openerOf))];
 }
 
 /** 누른 곳이 단계의 꼭 누를 단추면 그 이름. */

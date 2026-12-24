@@ -50,7 +50,7 @@ const DATA_OVERRIDE = process.env.UI_DOCS_DATA ? JSON.parse(fs.readFileSync(proc
 
 // 색인 묶음: [제목, 문서 파일명 목록]. 새 문서를 추가하면 여기에 넣는다(정본은 여기 하나다).
 export const GROUPS = DATA_OVERRIDE?.groups ?? [
-  ['화면 골격 (`@dk-oasis/shared/layout`)', ['page-layout', 'search-area', 'search-settings-menu', 'content-body', 'panel-frame', 'detail-form']],
+  ['화면 골격 (`@dk-oasis/shared/layout`)', ['page-layout', 'search-area', 'search-fold', 'search-settings-menu', 'content-body', 'panel-frame', 'detail-form']],
   ['입력 (`@dk-oasis/shared/form`)', [
     'button', 'icon-button', 'link-button', 'input', 'select', 'combo-box', 'multi-select-combo-box', 'date-picker', 'date-range-picker', 'date-time-picker',
     'checkbox', 'radio', 'segmented-control', 'textarea', 'form-group', 'loading', 'badge', 'info-tip', 'notice-box', 'select-or-input',
@@ -75,7 +75,7 @@ export const GROUPS = DATA_OVERRIDE?.groups ?? [
   ['탭·트리·룩업·기타', [
     'tabs', 'closable-tabs', 'tree', 'lookup', 'lookup-multi-modal', 'markdown-editor', 'doc-help-modal', 'html-editor',
     'notice-body-view', 'code-editor', 'detail-popover', 'grid-resize-box', 'json-view', 'cron-input', 'variable-table', 'card', 'highlight-text', 'transfer-list', 'matrix-table',
-    'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle', 'image-gallery',
+    'resizable-columns', 'token-chip-input', 'toggle-chip-group', 'sort-toggle', 'image-gallery', 'report-doc',
     'charts', 'export-to-excel', 'import-excel', 'print-element-as-page', 'icons',
   ]],
 ];
@@ -169,6 +169,7 @@ export const EXPORT_FILES = DATA_OVERRIDE?.exportFiles ?? [
   'components/toggle-chip-group/index.ts',
   'components/sort-toggle/index.ts',
   'components/image-gallery/index.ts',
+  'components/report-doc/index.ts',
   'components/dashboard/index.ts',
   'widget/index.ts',
   'widget-dock/index.ts',

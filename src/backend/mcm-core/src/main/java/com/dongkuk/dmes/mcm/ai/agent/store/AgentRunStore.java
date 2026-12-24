@@ -34,8 +34,18 @@ public class AgentRunStore implements AgentRunQueue {
                       long ver) {}
 
     /** 저장할 결과. */
-    public record Result(String title, String queryId, String colsJson, String rowsJson, String factsJson, String reportJson, int rowCnt, String modelNm) {}
+    public record Result(String title, String queryId, String colsJson, String rowsJson, String factsJson, String reportJson, int rowCnt, String modelNm, Doc doc) {
+        /** 고정 양식의 결과 — 구성이 없다. */
+        public Result(String title, String queryId, String colsJson, String rowsJson, String factsJson, String reportJson, int rowCnt, String modelNm) {
+            this(title, queryId, colsJson, rowsJson, factsJson, reportJson, rowCnt, modelNm, null);
+        }
+    }
 
+    /** 저장된 보고서 구성과 그것을 만든 요청·프롬프트. */
+    public record Doc(String planJson, String request, String prompt, String extra, String ownerNm, LocalDateTime now) {}
+
+    /** 보고서 구성 호출의 사용량 REF_ID(실행이 아니라 등록할 때 쓴다). */
+    public static final String REF_DRAFT = "DRAFT";
     public static final String DONE = "DONE";
     public static final String DONE_NOAI = "DONE_NOAI";
     public static final String NO_DATA = "NO_DATA";
@@ -137,6 +147,25 @@ public class AgentRunStore implements AgentRunQueue {
                 rs.getInt("ABORT_CNT"), ver), runId);
     }
 
+    /** AI 가 구성한 보고서의 구성·담당자 이름과 지금 시각. 예약이 지워졌으면 비어 있다. */
+    public Optional<Doc> doc(String jobId) {
+        return jdbc.query("""
+                SELECT A.PLAN_JSON, A.REQ_TXT, A.PROMPT_TXT, A.ADD_PROMPT_TXT, NVL(B.USER_NM, A.OWNER_USR_ID) OWNER_NM, %2$s NOW_AT
+                FROM   %1$sTB_MCM_AGENT_JOB A
+                     , %1$sTB_MCM_SEC_USER B
+                WHERE  A.JOB_ID = ?
+                AND    B.USER_ID(+) = A.OWNER_USR_ID
+                """.formatted(s, NOW), (rs, i) -> new Doc(rs.getString("PLAN_JSON"), rs.getString("REQ_TXT"), rs.getString("PROMPT_TXT"),
+                        rs.getString("ADD_PROMPT_TXT"), rs.getString("OWNER_NM"), rs.getTimestamp("NOW_AT").toLocalDateTime()), jobId)
+                .stream().findFirst();
+    }
+
+    /** 오늘 이 사용자가 보고서 구성에 쓴 AI 호출 수. */
+    public int draftCallsToday(String userId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + s + "TB_MCM_AI_USAGE WHERE USER_ID = ? AND REF_ID = '" + REF_DRAFT + "' AND USED_AT >= TRUNC(" + NOW + ")",
+                Integer.class, userId);
+    }
+
     /** 화면에 보일 진행 단계. 선점의 표(VER)는 바꾸지 않는다. */
     public void step(Run run, String stepCd) {
         tx.executeWithoutResult(st -> jdbc.update("UPDATE " + s + "TB_MCM_AGENT_RUN SET STEP_CD = ? WHERE RUN_ID = ? AND VER = ? AND STATUS = 'RUN'",
@@ -167,7 +196,7 @@ public class AgentRunStore implements AgentRunQueue {
                 """.formatted(s, NOW, counter), delayMin, cut(msg), run.runId(), run.ver()) == 1));
     }
 
-    /** 결과 없이 끝낸다. 등록자의 결과함에 안내로 보인다. {@code stopJob} 이면 예약도 중지한다(권한이 빠진 경우). */
+    /** 결과 없이 끝낸다. 담당자의 결과함에 안내로 보인다. {@code stopJob} 이면 예약도 중지한다(권한이 빠진 경우). */
     public boolean finish(Run run, String status, String msg, boolean stopJob) {
         return Boolean.TRUE.equals(tx.execute(st -> {
             if (!close(run, status, msg)) return false;
@@ -184,14 +213,18 @@ public class AgentRunStore implements AgentRunQueue {
     public boolean complete(Run run, String status, String msg, Result r) {
         return Boolean.TRUE.equals(tx.execute(st -> {
             if (!close(run, status, msg)) return false;
+            Doc d = r.doc();
             jdbc.update("""
                     INSERT INTO %1$sTB_MCM_AGENT_RESULT
-                           (RUN_ID, TITLE, QUERY_ID, COLS_JSON, ROWS_JSON, FACTS_JSON, REPORT_JSON, ROW_CNT, MODEL_NM, VER,
+                           (RUN_ID, TITLE, QUERY_ID, COLS_JSON, ROWS_JSON, FACTS_JSON, REPORT_JSON, ROW_CNT, MODEL_NM,
+                            REQ_TXT, PROMPT_TXT, ADD_PROMPT_TXT, PLAN_JSON, VER,
                             C_USR_ID, C_AT, C_SVC_ID, C_PGM_ID, U_USR_ID, U_AT, U_SVC_ID, U_PGM_ID)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'SCHEDULER', %2$s, 'aiAgentRun', '%3$s', 'SCHEDULER', %2$s, 'aiAgentRun', '%3$s')
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'SCHEDULER', %2$s, 'aiAgentRun', '%3$s', 'SCHEDULER', %2$s, 'aiAgentRun', '%3$s')
                     """.formatted(s, NOW, PGM),
-                    new Object[]{run.runId(), r.title(), r.queryId(), r.colsJson(), r.rowsJson(), r.factsJson(), r.reportJson(), r.rowCnt(), r.modelNm()},
-                    new int[]{Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.CLOB, Types.CLOB, Types.CLOB, Types.CLOB, Types.INTEGER, Types.VARCHAR});
+                    new Object[]{run.runId(), r.title(), r.queryId(), r.colsJson(), r.rowsJson(), r.factsJson(), r.reportJson(), r.rowCnt(), r.modelNm(),
+                            d == null ? null : d.request(), d == null ? null : d.prompt(), d == null ? null : d.extra(), d == null ? null : d.planJson()},
+                    new int[]{Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.CLOB, Types.CLOB, Types.CLOB, Types.CLOB, Types.INTEGER, Types.VARCHAR,
+                            Types.VARCHAR, Types.CLOB, Types.VARCHAR, Types.CLOB});
             deliver(run.runId(), receivers(run));
             return true;
         }));
@@ -208,7 +241,7 @@ public class AgentRunStore implements AgentRunQueue {
                 new int[]{Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.BIGINT}) == 1;
     }
 
-    /** 등록자와 지정한 받는 사용자. 실행하는 사이 예약이 지워졌으면 등록자만 받는다. */
+    /** 담당자와 지정한 받는 사용자. 실행하는 사이 예약이 지워졌으면 담당자만 받는다. */
     private Collection<String> receivers(Run run) {
         List<String> ids = jdbc.queryForList("SELECT USER_ID FROM " + s + "TB_MCM_AGENT_RECV WHERE JOB_ID = ?", String.class, run.jobId());
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();

@@ -51,6 +51,7 @@ export default defineConfig((options) => ({
     "toggle-chip-group": "src/components/toggle-chip-group/index.ts",
     "sort-toggle": "src/components/sort-toggle/index.ts",
     "image-gallery": "src/components/image-gallery/index.ts",
+    "report-doc": "src/components/report-doc/index.ts",
     dashboard: "src/components/dashboard/index.ts",
     "code-editor": "src/components/code-editor/index.ts",
     "floating-panel": "src/components/floating-panel/index.ts",

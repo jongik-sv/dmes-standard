@@ -63,14 +63,4 @@ describe("tsup entries ↔ pages/**/page.tsx 정합", () => {
       import: "./dist/pages/*.js",
     });
   });
-
-  it("qca 화면은 모두 샘플 표식(SampleNotice)을 조회조건 위에 둔다", () => {
-    const pages = collectPageKeys(PAGES_ROOT).filter((k) => k.startsWith("qca/"));
-    expect(pages).toContain("qca/defectImgMng");
-    for (const key of pages) {
-      const src = readFileSync(path.join(PAGES_ROOT, key, "page.tsx"), "utf8");
-      expect(src, key).toMatch(/<SampleNotice \/>\s*<SearchArea/);
-      expect(src, key).not.toContain("저장되었습니다");
-    }
-  });
 });

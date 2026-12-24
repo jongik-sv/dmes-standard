@@ -2,7 +2,9 @@ package com.dongkuk.dmes.mcm.adapter;
 
 import com.dongkuk.dmes.cactus.mdm.MdmMasterCodes;
 import com.dongkuk.dmes.mcm.common.code.MasterCodeLookup;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import com.dongkuk.dmes.mdm.engine.code.CodeResolver.CodeListEntry;
 import org.springframework.beans.factory.ObjectProvider;
@@ -41,6 +43,14 @@ public class MdmMasterCodeLookup implements MasterCodeLookup {
         Set<String> out = new LinkedHashSet<>();
         for (CodeListEntry e : codes().list(codeId, null)) out.add(e.code());
         return Set.copyOf(out);
+    }
+
+    @Override
+    public Map<String, String> names(String codeId) {
+        if (!wellFormed(codeId)) return Map.of();
+        Map<String, String> out = new LinkedHashMap<>();
+        for (CodeListEntry e : codes().list(codeId, null)) out.put(e.code(), e.name() == null || e.name().isBlank() ? e.code() : e.name());
+        return out;
     }
 
     private static boolean wellFormed(String codeId) {

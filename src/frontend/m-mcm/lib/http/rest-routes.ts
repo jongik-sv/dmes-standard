@@ -7,6 +7,8 @@
  *
  * <p>새 REST 호출을 만들면 여기 한 줄을 더한다. 빠뜨리면 tests/http/rest-routes.test.ts 가 호출부를 찾아 실패한다.
  * 받는 모듈(mcm 제외)도 같은 권한을 한 번 더 본다 — 그 모듈 application.yml 의 permission-check.routes 에도 적는다(backend-permission-sync.test.ts).
+ * `/api/mms/` 로 시작하는 경로는 이 저장소 밖의 미디어 관리 서버(MMS)로 간다(be-proxy.ts backendModuleOf). MMS 는 화면 권한을 모르므로
+ * 여기 적은 것이 유일한 경계다. 모듈 application.yml 에는 적지 않는다.
  * 패턴은 경로 전체를 `^…$` 로 고정하고, 변하는 자리는 받을 글자를 되도록 좁게, 넓어도 한 조각(`[^/]+`)까지만 적는다
  * (인코딩된 `/`·`..` 은 path-guard.ts 가 먼저 400 으로 막는다).
  */
@@ -36,6 +38,25 @@ export const REST_ROUTES: Readonly<Record<string, readonly RestRoute[]>> = {
   "mcm/commwidgetmng/upload": [{ methods: ["POST"], path: /^\/api\/mcm\/commWidgetMng\/upload$/ }],
   // 미디어 위젯 내려받기(widget-types/media/media.ts) — 권한은 proxy.ts authOnlyReadPatterns(로그인만)
   "mcm/widgetmedia/file": [{ methods: READ, path: /^\/api\/mcm\/widgetMedia\/file\/[0-9a-f]{32}$/ }],
+  // 사진 관리(m-mqc pages/qca/photoMng) — 미디어 관리 서버(MMS). 올리기(POST /api/mms/files)는 전용 라우트가 같은 목록으로 확인한다
+  "mqc/photomng/search": [
+    { methods: READ, path: /^\/api\/mms\/(?:purposes|tags|folders)$/ },
+    { methods: READ, path: /^\/api\/mms\/files(?:\/(?:groups|folders))?$/ },
+    // ZIP 은 만들면서 내려보낸다. HEAD 는 사진을 모두 읽고 버리므로 받지 않는다
+    { methods: ["GET"], path: /^\/api\/mms\/files\/zip$/ },
+    // 코일 번호에 쓸 수 있는 글자는 MES 가 정한다(인코딩된 한 조각)
+    { methods: READ, path: /^\/api\/mms\/coils\/(?:last|[^/]+\/history)$/ },
+    { methods: READ, path: /^\/api\/mms\/files\/[0-9a-f]{32}(?:\/(?:original|thumbnail|history|tag-history))?$/ },
+  ],
+  "mqc/photomng/save": [
+    { methods: ["POST"], path: /^\/api\/mms\/(?:files|files\/tags|tags|folders|coil-links)$/ },
+    { methods: ["POST"], path: /^\/api\/mms\/folders\/[0-9a-f]{32}\/files$/ },
+    { methods: ["PATCH"], path: /^\/api\/mms\/(?:files|folders)\/[0-9a-f]{32}$/ },
+  ],
+  "mqc/photomng/delete": [
+    { methods: ["DELETE"], path: /^\/api\/mms\/(?:files|folders|coil-links)\/[0-9a-f]{32}$/ },
+    { methods: ["POST"], path: /^\/api\/mms\/files\/[0-9a-f]{32}\/restore$/ },
+  ],
 };
 
 /**

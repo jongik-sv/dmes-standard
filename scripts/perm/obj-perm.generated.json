@@ -1,8 +1,11 @@
 {
   "aiAgentJob": {
     "btn": [
+      "changeOwner",
       "delete",
+      "draft",
       "get",
+      "ownerSearch",
       "preview",
       "reports",
       "result",
@@ -505,6 +508,14 @@
   "noticeMgmt": {
     "btn": [
       "changeStatus",
+      "delete",
+      "save",
+      "search"
+    ],
+    "popup": []
+  },
+  "photoMng": {
+    "btn": [
       "delete",
       "save",
       "search"

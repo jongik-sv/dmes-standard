@@ -1,5 +1,9 @@
 export { ImageGallery, ImagePreview } from "./ImageGallery";
 export type { ImageGalleryItem, ImageGalleryProps, ImagePreviewProps } from "./ImageGallery";
+export { ImageViewer } from "./ImageViewer";
+export type { ImageViewerProps } from "./ImageViewer";
+export { ImageGroupList, ImageStrip } from "./ImageStrip";
+export type { ImageGroup, ImageGroupListProps, ImageStripItem, ImageStripProps } from "./ImageStrip";
 export { ImageFileInput } from "./ImageFileInput";
 export type { ImageFileInputProps } from "./ImageFileInput";
 export { DEFAULT_IMAGE_RULE, addImageFiles, formatFileSize, imageTypeLabel, rejectMessage } from "./image-files";

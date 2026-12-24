@@ -74,6 +74,10 @@
     "btn": ["delete"],
     "note": "FE 버튼 게이트 키(m10, 2026-11-28): 삭제 버튼 게이트 키 — BE 는 save(행 상태)로 지운다"
   },
+  "photoMng": {
+    "btn": ["search", "save", "delete"],
+    "note": "포털이 미디어 관리 서버(MMS)로 보내는 REST rest/photoMng/{search|save|delete}/… (BPMN 없음). 경로 목록은 m-mcm lib/http/rest-routes.ts"
+  },
   "ruleSetEdit": {
     "btn": ["confirm"],
     "note": "FE 버튼 게이트 키(m10, 2026-11-28): 버전 확정 버튼 — 확정 화면으로 이동(BE 호출 없음)"

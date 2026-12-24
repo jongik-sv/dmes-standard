@@ -1,11 +1,11 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=fb173b600e1e0635e5912701dae68d86f407efcd1ae9abf5b547ce578aad7e42 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=844df1a6060b4b29285267c7f22c2225d3bf400aaae69d5b182cc4cc1c647446 -->
 # IT 담당자 도움말 목록
 
 ## 공통관리
 
 - [AI 예약 — IT 담당자 안내](screen/mcm/aiAgentJob/it.md)
   AI 예약의 실행 흐름, 권한 판정, 설정, 장애 대응과 소스 위치를 설명합니다
-  찾는 말: ONCE, 한 번만 실행, dispatchSample, AI_AGENT_ENABLED, aiAgentJob, AgentWorker, DONE_NOAI, BLOCKED, STOP_YN, make_schedule
+  찾는 말: AI_DOC, DocAuthor, DocPlan, DocSources, DocPivot, DocPeriod, PLAN_JSON, 보고서 구성, 프롬프트, ONCE, 한 번만 실행, dispatchSample, AI_AGENT_ENABLED, aiAgentJob, AgentWorker, DONE_NOAI, BLOCKED, STOP_YN, make_schedule, 담당자 변경, changeOwner, 양식 고정, keepYn, CRON, 반복 예약으로 등록
 - [AI 예약 — 소스·서비스·권한](screen/mcm/aiAgentJob/it.gen.md)
 - [메뉴 관리 처리 흐름·저장 규칙](screen/mcm/commMenuMng/it.md)
   메뉴·메뉴 폴더 저장 규칙, 메뉴 ID 자동 부여, 장애 대응을 설명합니다
@@ -214,10 +214,10 @@
 
 ## 품질
 
-- [불량 이미지 관리(샘플) — IT 담당자 안내](screen/mqc/defectImgMng/it.md)
-  서버 호출 없이 표본 이미지를 보여 주는 샘플 화면의 동작과 소스 위치입니다
-  찾는 말: 샘플 화면, mock data, defect-img-mock, image-gallery, ImageFileInput
-- [불량 이미지 관리(샘플) — 소스·서비스·권한](screen/mqc/defectImgMng/it.gen.md)
+- [사진 관리 — IT 담당자 안내](screen/mqc/photoMng/it.md)
+  미디어 관리 서버(MMS)와의 연결, 권한, 저장 규칙, 장애 대응입니다
+  찾는 말: MMS, 미디어 관리 서버, MMS_WAS_URL, MMS_CLIENT_KEY, 사진 업로드, 413, 용도 등록, 불량 유형 태그, image-gallery, ImageGroupList
+- [사진 관리 — 소스·서비스·권한](screen/mqc/photoMng/it.gen.md)
 
 ## analog
 

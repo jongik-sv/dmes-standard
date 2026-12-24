@@ -36,8 +36,8 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 @SpringJUnitConfig(AiAgentJobBpmnTest.Config.class)
 class AiAgentJobBpmnTest {
 
-    private static final List<String> ACTIONS = List.of("resultList", "result", "search", "get", "reports", "preview", "save", "setUse", "delete", "runNow",
-            "searchAll", "stopAll");
+    private static final List<String> ACTIONS = List.of("resultList", "result", "search", "get", "reports", "draft", "preview", "save", "setUse", "delete", "runNow",
+            "searchAll", "stopAll", "ownerSearch", "changeOwner");
 
     @Autowired ApplicationContext ctx;
     private OasisServiceExecutor executor;
@@ -91,7 +91,7 @@ class AiAgentJobBpmnTest {
     }
 
     static class Recorder extends AiAgentJobService {
-        Recorder() { super(null, null, null, null, null, null, false); }
+        Recorder() { super(null, null, null, null, null, null, null, false); }
 
         private static Map<String, Object> hit(String method, AiAgentJobRequest r) {
             return Map.of("method", method, "text", String.join("/", r.getJobId(), String.valueOf(r.getVer()), String.valueOf(r.getDayOfMonth()),
@@ -104,10 +104,13 @@ class AiAgentJobBpmnTest {
         @Override public Map<String, Object> searchAll(AiAgentJobRequest r) { return hit("searchAll", r); }
         @Override public Map<String, Object> get(AiAgentJobRequest r) { return hit("get", r); }
         @Override public Map<String, Object> reports(AiAgentJobRequest r) { return hit("reports", r); }
+        @Override public Map<String, Object> draft(AiAgentJobRequest r) { return hit("draft", r); }
         @Override public Map<String, Object> preview(AiAgentJobRequest r) { return hit("preview", r); }
         @Override public Map<String, Object> save(AiAgentJobRequest r) { return hit("save", r); }
         @Override public Map<String, Object> setUse(AiAgentJobRequest r) { return hit("setUse", r); }
         @Override public Map<String, Object> delete(AiAgentJobRequest r) { return hit("delete", r); }
+        @Override public Map<String, Object> ownerSearch(AiAgentJobRequest r) { return hit("ownerSearch", r); }
+        @Override public Map<String, Object> changeOwner(AiAgentJobRequest r) { return hit("changeOwner", r); }
         @Override public Map<String, Object> runNow(AiAgentJobRequest r) { return hit("runNow", r); }
         @Override public Map<String, Object> stopAll(AiAgentJobRequest r) { return hit("stopAll", r); }
     }

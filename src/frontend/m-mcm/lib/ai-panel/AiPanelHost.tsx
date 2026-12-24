@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatPanel, clampChatPanelWidth, type ChatPanelConfirm, type ChatPanelFeedback, type ChatPanelItem, type ChatPanelRating, type ChatPanelThinking } from "@dk-oasis/shared/chat-panel";
 import { runInSandbox } from "@dk-oasis/shared/code-sandbox";
 import type { PortalShellSidePanelTab } from "@dk-oasis/shared/portal-shell";
-import { createScreenSession, screenOpsStore, type ScreenCellChange } from "@dk-oasis/shared/screen-ops";
+import { attachedFiles, createScreenSession, screenOpsStore, type ScreenCellChange, type ScreenOption } from "@dk-oasis/shared/screen-ops";
 import { openPortalPage } from "@dk-oasis/shared/widget";
 import { HelpRefModal } from "@/lib/help/HelpRefModal";
 import { fetchHelpCard, fetchHelpIndex, fetchHelpSection, findHelp, useHelpAccess, type HelpIndexItem } from "@/lib/help/help-doc";
@@ -28,6 +28,7 @@ import { citedSources, displayAnswer, type HelpSource } from "./help-cli";
 import { IMAGES_MAX, prepareImages, type PreparedImage } from "./image-input";
 import { makeSchedule } from "./make-schedule";
 import { runMenuCommand } from "./menu-cli";
+import { cardValue } from "./press-card";
 import { screenText } from "./screen-text";
 import {
   guideTaskOf,
@@ -65,7 +66,7 @@ const GUIDE_START_FAILED = "따라 하기를 시작하지 못했습니다. 화�
 const VOICE_AUTO_SEND_MS = 5000;
 /** 음성 입력 단축키(use-ai-panel 이 듣는다). */
 export const VOICE_SHORTCUT_LABEL = "Ctrl+Shift+Space";
-const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", schedule: "예약 내용 확인하는 중", confirm: "확인을 기다리는 중" } as const;
+const PHASE_TEXT = { ai: "답을 기다리는 중", think: "생각하는 중", menu: "메뉴 찾는 중", help: "도움말 찾는 중", code: "코드 실행 중", search: "조회 기다리는 중", schedule: "예약 내용 확인하는 중", draft: "보고서를 구성하는 중(1분쯤 걸립니다)", confirm: "확인을 기다리는 중" } as const;
 
 export interface AiPanelHostProps {
   activeTabId: string | null;
@@ -93,7 +94,8 @@ function todayText(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const cellText = (v: unknown) => (v == null ? "" : String(v)).slice(0, 60);
+/** 바뀐 값 한 칸 — 고르는 칸이면 코드 대신 화면에 보이는 이름. */
+const cellText = (v: unknown, options?: readonly ScreenOption[]) => cardValue(v, options).slice(0, 60);
 
 export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false, feedbackRate = 0, thinking, autoRun, width, onWidthChange, onClose, voiceToggleSignal = 0 }: AiPanelHostProps) {
   const menuItems = usePortalMenuItems();
@@ -149,6 +151,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     () => () => {
       runRef.current?.abort();
       waitRef.current?.abort();
+      attachedFiles.clear();
     },
     [],
   );
@@ -298,7 +301,9 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     lastRef.current = { question, tabId: active?.id ?? null, images, shown };
     const think = latest.current.thinking;
     setTargetTab(active ? { id: active.id, title: active.title } : null);
-    const questionId = push({ kind: "user", text: shown ?? question, ...(images.length > 0 ? { images: images.map((i) => ({ id: i.id, url: i.dataUrl, name: i.name })) } : {}) });
+    // 원본은 [새 대화] 까지 둔다 — AI 가 코일 번호 등을 되물으면 다음 답에서 그림을 넣는다.
+    const imageNames = attachedFiles.add(images.map((i) => i.file));
+    const questionId = push({ kind: "user", text: shown ?? question, ...(images.length > 0 ? { images: images.map((i, n) => ({ id: i.id, url: i.dataUrl, name: imageNames[n] })) } : {}) });
     metaRef.current.set(questionId, { at: new Date(), screen: active?.title ?? null });
     const turnId = `t${Date.now().toString(36)}${(seqRef.current += 1)}`;
     const turn = newTurnState();
@@ -312,6 +317,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
       signal: run.signal,
       history: historyRef.current,
       images: images.map((i) => i.dataUrl),
+      imageNames,
       describe,
       onPhase: phase,
       step: (messages, stepNo) => requestStep({ turnId, stepNo, pageId: tabOf(targetRef.current?.id)?.pageId ?? null, messages, thinking: think }, run.signal),
@@ -338,6 +344,8 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
         makeSchedule(input, {
           question: shown ?? question,
           signal: run.signal,
+          pageId: tabOf(targetRef.current?.id)?.pageId ?? null,
+          onDraft: () => phase("draft"),
           confirm: (text) => {
             phase("confirm");
             return ask(text, run.signal);
@@ -378,9 +386,10 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
           onChanges: (changes) => {
             const tabId = targetRef.current?.id;
             if (!tabId) return;
+            const optionsOf = (c: ScreenCellChange) => entry()?.grids.get(c.gridId)?.columns().find((x) => x.key === c.column)?.options;
             const id = note({
               kind: "changes",
-              changes: changes.map((c) => ({ label: `${c.rowKey} ${c.columnLabel}`, before: cellText(c.before), after: cellText(c.after) })),
+              changes: changes.map((c) => ({ label: `${c.rowKey} ${c.columnLabel}`, before: cellText(c.before, optionsOf(c)), after: cellText(c.after, optionsOf(c)) })),
             });
             if (id) undoRef.current.set(id, { tabId, changes });
           },
@@ -482,6 +491,7 @@ export function AiPanelHost({ activeTabId, tabs, modelLabel, imageInput = false,
     metaRef.current.clear();
     rateRef.current.clear();
     askedRef.current = false;
+    attachedFiles.clear();
     preparingRef.current.gen += 1;
     lastRef.current = { question: "", tabId: null, images: [] };
     setDraft([]);

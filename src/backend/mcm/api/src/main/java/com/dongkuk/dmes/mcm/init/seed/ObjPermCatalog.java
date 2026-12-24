@@ -20,7 +20,7 @@ public final class ObjPermCatalog {
     private static final Set<String> IDS;
 
     static {
-        BTN.put("aiAgentJob", "delete,get,preview,reports,result,resultList,runNow,save,search,searchAll,setUse,stopAll");
+        BTN.put("aiAgentJob", "changeOwner,delete,draft,get,ownerSearch,preview,reports,result,resultList,runNow,save,search,searchAll,setUse,stopAll");
         BTN.put("aiPanel", "feedback,info,step");
         BTN.put("codeCateEdit", "compare,restore,save,search,validate,view");
         BTN.put("codeConfirm", "confirm,search,validate,view");
@@ -61,6 +61,7 @@ public final class ObjPermCatalog {
         BTN.put("metaFeed", "save,search,view");
         BTN.put("noticeBoard", "search");
         BTN.put("noticeMgmt", "changeStatus,delete,save,search");
+        BTN.put("photoMng", "delete,save,search");
         BTN.put("ruleCalc", "execute,search,view");
         BTN.put("ruleConfirm", "confirm,search,validate,view");
         BTN.put("ruleEdit", "execute,save,search,validate,view");

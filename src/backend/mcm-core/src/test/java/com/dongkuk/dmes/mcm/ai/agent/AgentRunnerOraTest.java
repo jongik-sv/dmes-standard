@@ -6,6 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.dongkuk.dmes.cactus.security.context.UserContextHolder;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocQueries;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocReports;
+import com.dongkuk.dmes.mcm.ai.agent.doc.DocSources;
 import com.dongkuk.dmes.mcm.ai.agent.report.AgentReports;
 import com.dongkuk.dmes.mcm.ai.agent.report.JobRunDailyReport;
 import com.dongkuk.dmes.mcm.ai.agent.report.ReportWriter;
@@ -101,7 +104,9 @@ class AgentRunnerOraTest {
         when(resolver.aiActionsOf(any(), any())).thenAnswer(i -> byObject(aiActions));
         AgentAccess access = new AgentAccess(users, graphs, resolver, defs, assigns, Clock.system(ZoneId.of("Asia/Seoul")));
         LlmClient llm = (system, messages, tools) -> new LlmReply(reply, List.of(), "end_turn", null, new LlmUsage(11L, 7L));
-        runner = new AgentRunner(store, access, new AgentReports(List.of(new JobRunDailyReport())), queries, new ReportWriter(new AgentLlm(llm, "qwen", null)));
+        ReportWriter writer = new ReportWriter(new AgentLlm(llm, "qwen", null));
+        DocQueries docQueries = new DocQueries(new DocSources(queries, null));
+        runner = new AgentRunner(store, access, new AgentReports(List.of(new JobRunDailyReport())), queries, writer, new DocReports(docQueries, writer));
     }
 
     @AfterEach
@@ -144,7 +149,7 @@ class AgentRunnerOraTest {
     }
 
     @Test
-    @DisplayName("등록자로 조회해 결과를 저장하고, 등록자와 받는 사용자에게 전달한다. 사용량은 등록자와 부서로 남긴다")
+    @DisplayName("담당자로 조회해 결과를 저장하고, 담당자와 받는 사용자에게 전달한다. 사용량은 담당자와 부서로 남긴다")
     void done() {
         runOnce();
         assertThat(row()).containsEntry("STATUS", "DONE").containsEntry("BASE_DD", "20261222");
@@ -251,6 +256,69 @@ class AgentRunnerOraTest {
         jdbc.update("UPDATE " + S + "TB_MCM_AGENT_RUN SET STATUS = 'RUN', ABORT_CNT = 2, LEASE_UNTIL = STARTED_AT - INTERVAL '1' HOUR");
         runner.run(store.claim().orElseThrow());
         assertThat(row()).containsEntry("STATUS", "FAIL");
+    }
+
+    private static final String DOC = """
+            {"title":"사용자 현황","queries":[{"id":"total","title":"합계","source":"report/%s","params":{"fromDt":"prevMonthStart"},"columns":[{"key":"USER_CNT","label":"사용자","fmt":"int","agg":"count"},{"key":"ME_ID","label":"나","fmt":"text","agg":"max","of":"ME_ID"}]}],
+             "pages":[{"title":"요약","blocks":[{"type":"kpi","items":[{"label":"사용자","value":"{{total.USER_CNT}}","unit":"명"}]},{"type":"text","items":["조회한 사람은 {{total.ME_ID}}입니다."]}]}]}
+            """;
+    private static final String DOC_SQL = "SELECT USER_ID, :userId AS ME_ID FROM MCMAPUSER.TB_MCM_SEC_USER WHERE USER_ID = 'userA' AND :fromDt IS NOT NULL";
+
+    private void composed(String sql, int maxRows) {
+        sql(sql, maxRows);
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_JOB SET RPT_ID = 'AI_DOC', PLAN_JSON = ?", DOC.formatted(QUERY));
+        jdbc.update("DELETE FROM " + S + "TB_MCM_AGENT_RECV");
+    }
+
+    @Test
+    @DisplayName("AI 가 구성한 보고서 — 고른 맞춤 레포트를 담당자로 조회해 값을 채우고, 쓴 자료·조건·행 수를 적는다. AI 문장이 없어도 완료다")
+    void composedDone() {
+        composed(DOC_SQL, 1000);
+        reply = "안녕";
+        runOnce();
+        assertThat(row()).containsEntry("STATUS", "DONE");
+        assertThat(queriedAs).isEqualTo("userA");
+        Map<String, Object> r = jdbc.queryForMap("SELECT TITLE, QUERY_ID, MODEL_NM, TO_CHAR(REPORT_JSON) P FROM " + S + "TB_MCM_AGENT_RESULT");
+        assertThat(r).containsEntry("QUERY_ID", "AI_DOC").containsEntry("MODEL_NM", null);
+        assertThat((String) r.get("TITLE")).startsWith("사용자 현황 20");
+        String since = java.time.LocalDate.now(ZoneId.of("Asia/Seoul")).minusMonths(1).withDayOfMonth(1).toString();
+        assertThat((String) r.get("P")).contains("조회한 사람은 userA입니다.", "\"text\":\"1\"", "\"author\":\"사용자A\"", "자료: 맞춤 레포트 「이력」 · 조회 조건 fromDt " + since + ", toDt 전체 · 1행");
+        assertThat(jdbc.queryForList("SELECT USER_ID FROM " + S + "TB_MCM_AGENT_RESULT_USER", String.class)).containsExactly("userA");
+    }
+
+    @Test
+    @DisplayName("AI 가 구성한 보고서 — 그때 쓴 요청·프롬프트·구성을 결과에 남긴다. 수치가 모두 0 이면 자료가 없다고 알린다")
+    void composedKept() {
+        composed(DOC_SQL.replace("'userA'", "'없는사람'"), 1000);
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_JOB SET REQ_TXT = '사용자 수', PROMPT_TXT = '- 목적', ADD_PROMPT_TXT = '더'");
+        runOnce();
+        assertThat(row()).containsEntry("STATUS", "DONE").containsEntry("MSG", AgentRunner.NOTHING);
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_JOB SET REQ_TXT = '바꿈', PROMPT_TXT = NULL, ADD_PROMPT_TXT = NULL, PLAN_JSON = '{}'");
+        Map<String, Object> r = jdbc.queryForMap("SELECT REQ_TXT, TO_CHAR(PROMPT_TXT) PROMPT_TXT, ADD_PROMPT_TXT, TO_CHAR(PLAN_JSON) PLAN_JSON FROM " + S + "TB_MCM_AGENT_RESULT");
+        assertThat(r).containsEntry("REQ_TXT", "사용자 수").containsEntry("PROMPT_TXT", "- 목적").containsEntry("ADD_PROMPT_TXT", "더");
+        assertThat((String) r.get("PLAN_JSON")).contains("report/" + QUERY);
+    }
+
+    @Test
+    @DisplayName("AI 가 구성한 보고서 — 최대 행 수를 넘은 자료로는 만들지 않는다. 할당이 빠지면 예약을 중지하고, 조회문으로 만든 예전 구성은 조회하지 않는다")
+    void composedRefused() {
+        composed("SELECT LEVEL AS USER_ID, 'x' AS ME_ID FROM DUAL WHERE :fromDt IS NOT NULL CONNECT BY LEVEL <= 5", 2);
+        runOnce();
+        assertThat(row()).containsEntry("STATUS", "WAIT").extracting("MSG").asString().contains("최대 2행을 넘어 합계를 낼 수 없습니다");
+        assertThat(count("TB_MCM_AGENT_RESULT")).isZero();
+
+        jdbc.update("DELETE FROM " + S + "TB_MCM_AGENT_RUN");
+        jdbc.update("DELETE FROM " + S + "TB_MCM_USRQ_ASSIGN");
+        queriedAs = null;
+        runOnce();
+        assertThat(row()).containsEntry("STATUS", "BLOCKED").extracting("MSG").asString().contains("할당되어 있지 않습니다");
+        assertThat(jdbc.queryForObject("SELECT USE_YN FROM " + S + "TB_MCM_JOB_DEF", String.class)).isEqualTo("N");
+
+        jdbc.update("DELETE FROM " + S + "TB_MCM_AGENT_RUN");
+        jdbc.update("UPDATE " + S + "TB_MCM_AGENT_JOB SET PLAN_JSON = ?", DOC.formatted(QUERY).replace("\"source\":\"report/" + QUERY + "\"", "\"sql\":\"SELECT 1 AS USER_CNT, 'x' AS ME_ID FROM DUAL\""));
+        runOnce();
+        assertThat(row()).containsEntry("STATUS", "FAIL").extracting("MSG").asString().contains("다시 구성해 주세요");
+        assertThat(queriedAs).as("조회하지 않았다").isNull();
     }
 
     @Test

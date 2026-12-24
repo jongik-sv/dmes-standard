@@ -1,5 +1,7 @@
 package com.dongkuk.dmes.mcm.ai.agent;
 
+import com.dongkuk.dmes.mcm.ai.panel.AiPanelConfig;
+import com.dongkuk.dmes.mcm.ai.panel.AiPanelProperties;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmClient;
 import com.dongkuk.dmes.mcm.widget.chat.llm.LlmOptions;
 import com.dongkuk.dmes.mcm.widget.chat.llm.OpenAiCompatibleLlmClient;
@@ -51,6 +53,17 @@ public record AgentLlm(LlmClient client, String model, LlmOptions options) {
         LlmClient client = new OpenAiCompatibleLlmClient(RestClient.builder().requestFactory(factory), new OpenAiCompatibleLlmClient.Settings(
                 props.getBaseUrl(), props.getModel(), props.getApiKey(), props.getMaxTokens(), props.getThinkingStyle()));
         return new AgentLlm(client, props.getModel().trim(), props.isThinkingParam() ? new LlmOptions(false) : null);
+    }
+
+    /**
+     * 보고서 구성(예약을 등록할 때)이 쓰는 연결 — 사용자가 화면 앞에서 시키는 일이라 AI 도우미의 모델을 쓴다. 테이블·컬럼 설명과 도움말만 보내고 자료의 값은 보내지 않는다.
+     * 답이 길어 시간과 토큰을 따로 두고, 생각을 끈다(생각을 켜면 답이 나오기 전에 토큰을 다 쓴다).
+     */
+    public static AgentLlm author(AiPanelProperties panel, AiAgentProperties props) {
+        boolean own = !blank(props.getAuthorThinkingStyle());
+        LlmClient client = AiPanelConfig.createClient(panel, props.getAuthorTimeoutSec(), props.getAuthorMaxTokens(),
+                own ? props.getAuthorThinkingStyle() : panel.getThinkingStyle());
+        return client == null ? NONE : new AgentLlm(client, panel.getModel().trim(), own || panel.isThinkingParam() ? new LlmOptions(false) : null);
     }
 
     /** 주소의 호스트가 목록에 정확히 있는지. 사용자 정보가 든 주소(user@host)는 호스트를 속일 수 있어 거절한다. */

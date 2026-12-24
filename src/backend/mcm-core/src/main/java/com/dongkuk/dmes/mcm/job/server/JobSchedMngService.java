@@ -338,7 +338,7 @@ public class JobSchedMngService {
     public Map<String, Object> setUse(JobSchedMngRequest req) {
         Map<String, Object> def = requireExisting(req.getJobId());
         String useYn = "N".equals(req.getUseYn()) ? "N" : "Y";
-        if ("Y".equals(useYn)) rejectAgent(def);   // 중지는 받고, 다시 켜기는 등록자의 권한을 확인하는 AI 예약 화면에서만 한다
+        if ("Y".equals(useYn)) rejectAgent(def);   // 중지는 받고, 다시 켜기는 담당자의 권한을 확인하는 AI 예약 화면에서만 한다
         LocalDateTime next = null;
         if ("Y".equals(useYn) && "N".equals(def.get("USE_YN"))) {
             next = CronSpec.parse((String) def.get("CRON_EXPR")).next(store.dbNow());   // 사용으로 되돌릴 때 지금 기준으로 다시 계산

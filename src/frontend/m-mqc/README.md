@@ -1,6 +1,6 @@
 # @dk-oasis/m-mqc
 
-> 2026-12-23 불량 이미지 관리(`qca/defectImgMng`) 샘플 화면을 더했다. 표본 데이터만 쓰고 백엔드를 부르지 않는다.
+> 2026-12-23 사진 관리(`qca/photoMng`) 화면을 더했다. 이 모듈의 백엔드가 아니라 미디어 관리 서버(MMS)를 포털을 거쳐 부른다.
 
 품질·검사 도메인의 **화면 라이브러리** 패키지다. 단독 실행되는 Next.js 앱이 아니라,
 tsup 으로 빌드한 페이지 컴포넌트를 서브패스로 내보내고 포털 호스트인 `@dk-oasis/mcm` (m-mcm) 이
@@ -18,10 +18,10 @@ tests/                          vitest — page.tsx 와 tsup entry 정합, 화�
 
 | componentPath | 화면 | 비고 |
 | --- | --- | --- |
-| `qca/defectImgMng` | 불량 이미지 관리 | 샘플(신규), mock data. 추가한 이미지를 저장하지 않는다. 불량 유형은 표본 값이다 |
+| `qca/photoMng` | 사진 관리 | 신규. 부적합·샘플 사진과 동영상. 용도와 입력 항목은 MMS 등록 정보를 따른다 |
 
-`qca` 화면의 표본 데이터는 `pages/qca/_data/`, 샘플 표식은 `pages/qca/_shared/sample-notice.tsx` 에 있다.
-표본 그림은 실제 사진이 아니라 코드로 그린 도형이다.
+`qca/photoMng` 는 `/api/mqc/rest/photoMng/{search|save|delete}/api/mms/...` 를 부른다. 포털이 권한(`mqc/photoMng` 의 `search`·`save`·`delete`)을
+확인하고 `MMS_WAS_URL` 로 넘긴다. 부를 수 있는 경로는 `m-mcm/lib/http/rest-routes.ts` 에 적힌 것뿐이다.
 
 ## 화면 추가 절차
 

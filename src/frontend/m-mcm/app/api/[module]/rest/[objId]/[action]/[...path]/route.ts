@@ -10,7 +10,7 @@
  *  - 구 통과형 rest 라우트(`rest/[...path]`)는 삭제됨 — 구형 호출은 미들웨어 403(오인 permKey)
  *    또는 형제 catch-all 폴백 후 BE 404 로 실패한다(의도 — 미이행 호출부 즉시 노출).
  */
-import { encodeSegments, forwardToBackend } from "@/lib/http/be-proxy";
+import { backendModuleOf, encodeSegments, forwardToBackend } from "@/lib/http/be-proxy";
 import { NextRequest, NextResponse } from "next/server";
 
 async function proxyToBackend(
@@ -29,7 +29,8 @@ async function proxyToBackend(
       { status: 400 }
     );
   }
-  return forwardToBackend(req, module, `/${encodeSegments(path)}`);
+  const backendPath = `/${encodeSegments(path)}`;
+  return forwardToBackend(req, backendModuleOf(module, backendPath), backendPath);
 }
 
 export const GET = proxyToBackend;

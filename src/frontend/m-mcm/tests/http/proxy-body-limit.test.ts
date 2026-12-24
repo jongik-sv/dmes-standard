@@ -1,7 +1,7 @@
 /**
  * BFF 본문 상한(스펙 2026-10-02-widget-admin-generic §16.3 「BFF 본문 상한 전역 확대」).
- *  1) proxy.ts matcher — Next 자신의 matcher 해석기(getMiddlewareMatchers·getMiddlewareRouteMatcher)로 미디어 올리기
- *     한 경로만 proxy 에서 빠지고, 비슷한 모양(끝 슬래시·대소문자·인코딩·다른 BE 경로)은 모두 proxy 를 거치는지 본다.
+ *  1) proxy.ts matcher — Next 자신의 matcher 해석기(getMiddlewareMatchers·getMiddlewareRouteMatcher)로 큰 파일 올리기
+ *     두 경로(미디어 위젯·사진 관리)만 proxy 에서 빠지고, 비슷한 모양(끝 슬래시·대소문자·인코딩·다른 BE 경로)은 모두 proxy 를 거치는지 본다.
  *     Next 는 원 경로와 디코드한 경로 중 하나라도 맞으면 proxy 를 돌린다(next/dist/server/lib/router-utils/resolve-routes.js).
  *  2) proxy — 일반 API 는 Content-Length 가 10MB 를 넘으면 413, 인증·권한 검사는 그대로.
  *  3) 올리기 전용 라우트 — proxy 와 같은 인증·권한 검사(401·403), 10MB 를 넘는 본문을 잘림 없이 BE 로 넘기고 101MB 를 넘으면 413.
@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   process.env.BACKEND_CLIENT_KEY = "test-client-key";
   process.env.MCM_WAS_URL = "http://be.test";
+  process.env.MMS_WAS_URL = "http://mms.test";
 });
 
 const getToken = vi.hoisted(() =>
@@ -35,6 +36,7 @@ import type { ProxyMatcher } from "next/dist/build/analysis/get-page-static-info
 import { getMiddlewareRouteMatcher } from "next/dist/shared/lib/router/utils/middleware-route-matcher";
 import { config, proxy } from "@/proxy";
 import { POST as uploadPost } from "@/app/api/mcm/rest/commWidgetMng/upload/api/mcm/commWidgetMng/upload/route";
+import { POST as photoPost } from "@/app/api/mqc/rest/photoMng/save/api/mms/files/route";
 import { API_BODY_MAX_BYTES, MEDIA_UPLOAD_BODY_MAX_BYTES } from "@/lib/http/body-limit";
 import { MEDIA_UPLOAD_URL } from "@/widget-types/media/upload";
 
@@ -44,6 +46,8 @@ const { getMiddlewareMatchers } = pageStaticInfo as unknown as {
 };
 
 const BFF = "http://bff.test";
+/** m-mqc pages/qca/photoMng/photo-api.ts PHOTO_UPLOAD_URL 과 같다. */
+const PHOTO_UPLOAD_URL = "/api/mqc/rest/photoMng/save/api/mms/files";
 const UPLOAD_PERM = "mcm/commwidgetmng/upload";
 const MB = 1024 * 1024;
 
@@ -105,7 +109,7 @@ function backendCountingBytes(): { received: () => number } {
   return { received: () => received };
 }
 
-describe("proxy matcher — 미디어 올리기 한 경로만 proxy 에서 뺀다", () => {
+describe("proxy matcher — 큰 파일 올리기 두 경로만 proxy 에서 뺀다", () => {
   const matches = getMiddlewareRouteMatcher(getMiddlewareMatchers(config.matcher, { basePath: "" }));
   /** resolve-routes.js 와 같다 — 원 경로 또는 디코드한 경로 중 하나라도 맞으면 proxy 를 돌린다. */
   const proxyRuns = (pathname: string): boolean => {
@@ -122,6 +126,7 @@ describe("proxy matcher — 미디어 올리기 한 경로만 proxy 에서 뺀�
   it("화면이 부르는 올리기 URL 은 proxy 를 거치지 않는다", () => {
     expect(MEDIA_UPLOAD_URL).toBe("/api/mcm/rest/commWidgetMng/upload/api/mcm/commWidgetMng/upload");
     expect(proxyRuns(MEDIA_UPLOAD_URL)).toBe(false);
+    expect(proxyRuns(PHOTO_UPLOAD_URL)).toBe(false);
   });
 
   it("비슷한 모양은 모두 proxy 를 거친다(끝 슬래시·뒤 경로·다른 BE 경로·대소문자·인코딩·.json)", () => {
@@ -138,6 +143,12 @@ describe("proxy matcher — 미디어 올리기 한 경로만 proxy 에서 뺀�
       "/api/mcm/rest/commWidgetMng/upload/api%2Fmcm%2FcommWidgetMng%2Fupload",
       "/api/mcm/rest/commWidgetMng/upload//api/mcm/commWidgetMng/upload",
       "/api/mpn/rest/commWidgetMng/upload/api/mcm/commWidgetMng/upload",
+      `${PHOTO_UPLOAD_URL}/`,
+      `${PHOTO_UPLOAD_URL}/tags`,
+      `${PHOTO_UPLOAD_URL}X`,
+      "/api/mqc/rest/photoMng/save/api/mms/tags",
+      "/api/mqc/rest/photomng/save/api/mms/files",
+      "/api/mqc/rest/photoMng/search/api/mms/files",
     ]) {
       expect(proxyRuns(path), path).toBe(true);
     }
@@ -221,6 +232,29 @@ describe("미디어 올리기 전용 라우트 — proxy 와 같은 인증·권�
     expect(res.status).toBe(403);
     expect(getUserPerms).toHaveBeenCalledWith("user1", { roles: ["USER"] });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("사진 올리기 전용 라우트 — 같은 처리로 미디어 관리 서버에 넘긴다", () => {
+  it("로그인하지 않으면 401, mqc/photomng/save 가 없으면 403 — 본문을 보내지 않는다", async () => {
+    getToken.mockResolvedValue(null);
+    expect((await photoPost(streamRequest(PHOTO_UPLOAD_URL, streamOf(1024)))).status).toBe(401);
+    getToken.mockResolvedValue({ sub: "user1", roles: ["USER"] });
+    getUserPerms.mockResolvedValue(["mqc/photomng/search", UPLOAD_PERM]);
+    expect((await photoPost(streamRequest(PHOTO_UPLOAD_URL, streamOf(1024)))).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("12MB 를 잘림 없이 MMS 로 넘기고 101MB 를 넘으면 413", async () => {
+    getUserPerms.mockResolvedValue(["mqc/photomng/save"]);
+    const be = backendCountingBytes();
+    expect((await photoPost(streamRequest(PHOTO_UPLOAD_URL, streamOf(12 * MB)))).status).toBe(200);
+    expect(be.received()).toBe(12 * MB);
+    expect(fetchMock.mock.calls[0][0]).toBe("http://mms.test/api/mms/files");
+    const big = await photoPost(
+      streamRequest(PHOTO_UPLOAD_URL, streamOf(1024), { "content-length": String(MEDIA_UPLOAD_BODY_MAX_BYTES + 1) }),
+    );
+    expect(big.status).toBe(413);
   });
 });
 

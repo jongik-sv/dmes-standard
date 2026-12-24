@@ -28,7 +28,7 @@ export function resultHtml(detail: ResultDetail, codeLabels: Readonly<Record<str
   const cut = detail.rowCnt > detail.rows.length ? ` 중 ${detail.rows.length}건` : "";
   const body = [
     `<h1>${esc(detail.title)}</h1>`,
-    `<p class="m">대상일 ${esc(dashDate(detail.baseDd))} · 완료 ${esc(shortDateTime(detail.endedAt))} · 등록자 ${esc(detail.ownerNm)}</p>`,
+    `<p class="m">대상일 ${esc(dashDate(detail.baseDd))} · 완료 ${esc(shortDateTime(detail.endedAt))} · 담당자 ${esc(detail.ownerNm)}</p>`,
     detail.msg && `<p class="w">${esc(detail.msg)}</p>`,
     tiles.length > 0 && `<dl>${tiles.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.text)}</dd></div>`).join("")}</dl>`,
     detail.aiWritten && detail.summary.length > 0 && `<h2>요약</h2>${ai}${list(detail.summary)}`,

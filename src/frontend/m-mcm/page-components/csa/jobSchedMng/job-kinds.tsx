@@ -46,7 +46,7 @@ export const JOB_KIND_INFO: Record<JobKind, JobKindInfo> = {
   },
   AGENT: {
     label: KIND_LABEL.AGENT,
-    description: "「AI 예약」 화면에서 등록한 보고서 작업입니다. 여기서는 조회와 중지만 할 수 있습니다. 변경·재개·삭제는 등록자가 「AI 예약」 화면에서 합니다.",
+    description: "「AI 예약」 화면에서 등록한 보고서 작업입니다. 여기서는 조회와 중지만 할 수 있습니다. 변경·재개·삭제는 담당자가 「AI 예약」 화면에서 합니다.",
     icon: <IconSparkles size={ICON_SIZE} />,
     variableHint: "",
   },

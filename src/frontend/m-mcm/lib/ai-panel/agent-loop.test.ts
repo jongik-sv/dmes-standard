@@ -294,6 +294,18 @@ describe("그림", () => {
     expect(m[0]).not.toHaveProperty("images");
   });
 
+  it("이름을 주면 화면에 넣을 수 있는 이름으로 알린다. 다음 질문에서도 남고, 글자 수를 넘으면 사용자 글을 두고 이름을 뺀다", async () => {
+    const h = harness([text("a")], { images, imageNames: ["a.jpg", "b.jpg"] });
+    const r = await runTurn("등록해줘", h.deps);
+    expect((h.sent[0].at(-1) as { text: string }).text).toContain("등록해줘\n(붙인 그림 2장: a.jpg, b.jpg. 화면에 그림을 받는 칸이 있으면");
+    expect(r.record).toMatchObject({ question: "등록해줘", imageNames: ["a.jpg", "b.jpg"] });
+    expect((historyMessages([r.record], 1e6)[0] as { text: string }).text).toContain("(그림 2장을 붙였음: a.jpg, b.jpg.");
+
+    const long = harness([text("a")], { images, imageNames: ["a.jpg", "b.jpg"] });
+    await runTurn("가".repeat(2_000), long.deps);
+    expect((long.sent[0].at(-1) as { text: string }).text.split(SCREEN_MARKER)[0]).toBe("가".repeat(2_000));
+  });
+
   it("그림이 없으면 칸을 만들지 않는다", async () => {
     const h = harness([text("a")], { images: [] });
     expect((await runTurn("q", h.deps)).record).not.toHaveProperty("imageCount");

@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=dfe3b1ad768b6383b30cc6d863fef31026cccb19d8f4b5b129ca80fad9ee2f67 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=a897e5d9df47dd34c2bc0b9c9561070406dc104824e30e012de90266841c2c6e -->
 # 예약 작업 관리 (mcm:csa/jobSchedMng)
 하는 일: 서버가 정해진 시각에 실행할 작업을 등록하고 결과를 확인합니다
 담당자: 김공통(샘플) · 정보기술팀 · ☎ 1002 · sample@example.com

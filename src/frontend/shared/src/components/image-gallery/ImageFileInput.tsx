@@ -8,8 +8,9 @@
  * - 미리 보기 주소(blob)는 이 부품이 만들고 해제한다.
  * - 스타일은 컴포넌트가 직접 넣는다(Part B §18-3). 색·간격은 공통 토큰만 쓴다.
  */
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { IconX } from "@tabler/icons-react";
+import { attachedFiles, fileLabel } from "../../screen-ops/attached-files";
 import { useScreenControl } from "../../screen-ops/useScreenControl";
 import { Button } from "../form/Button";
 import { IconButton } from "../form/IconButton";
@@ -24,6 +25,12 @@ export interface ImageFileInputProps {
   /** 기본값(png·jpg·gif·webp, 10MB, 10개)에서 바꿀 것만 준다. */
   rule?: Partial<ImageFileRule>;
   disabled?: boolean;
+  /** 고르기 단추 글. */
+  buttonLabel?: string;
+  /** 파일마다 이름 아래에 보일 것(촬영 시각, 올리는 중 진행률 등). */
+  detailOf?: (file: File) => ReactNode;
+  /** 그림 위에 덮을 진행 상태. 진행률(0~100)을 주면 그만큼 밝아지고, `failed` 면 붉은 테두리가 된다. */
+  stateOf?: (file: File) => { percent?: number; failed?: boolean } | undefined;
   "aria-label"?: string;
   testId?: string;
 }
@@ -35,7 +42,12 @@ export const IMAGE_FILE_INPUT_CSS = `
 .cm-imgf-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .cm-imgf-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--spacing-sm); }
 .cm-imgf-item { position: relative; min-width: 0; }
-.cm-imgf-item img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--color-border-light); border-radius: var(--radius-sm); background: var(--color-bg-light); }
+.cm-imgf-pic { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 3; border: 1px solid var(--color-border-light); border-radius: var(--radius-sm); background: var(--color-bg-light); }
+.cm-imgf-pic img, .cm-imgf-pic video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cm-imgf-veil { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-bg) 72%, transparent); transition: left 0.2s linear; }
+.cm-imgf-item[data-failed="true"] .cm-imgf-pic { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger); }
+.cm-imgf-detail { display: block; font-size: var(--font-size-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.cm-imgf-item[data-failed="true"] .cm-imgf-detail { color: var(--color-danger); }
 .cm-imgf-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .cm-imgf-remove { position: absolute; top: 2px; right: 2px; border-radius: var(--radius-sm); background: var(--color-bg); }
 .cm-imgf-reject { list-style: none; margin: 0; padding: 0; font-size: var(--font-size-xs); color: var(--color-danger); }
@@ -53,7 +65,7 @@ function usePreviewUrls(files: readonly File[]): ReadonlyMap<File, string> {
 }
 
 export function ImageFileInput({
-  value, onChange, rule: ruleOver, disabled = false, "aria-label": ariaLabel = "이미지 파일", testId = "image-file-input",
+  value, onChange, rule: ruleOver, disabled = false, buttonLabel = "이미지 선택", detailOf, stateOf, "aria-label": ariaLabel = "이미지 파일", testId = "image-file-input",
 }: ImageFileInputProps) {
   const rule: ImageFileRule = { ...DEFAULT_IMAGE_RULE, ...ruleOver };
   const rootRef = useRef<HTMLDivElement>(null);
@@ -62,13 +74,32 @@ export function ImageFileInput({
   const [over, setOver] = useState(false);
   const urls = usePreviewUrls(value);
 
-  // 파일은 사람만 고를 수 있다(브라우저 제약). AI 도우미에는 잠긴 칸으로 올려 고른 파일 이름만 알린다.
+  // AI 도우미가 뺀 파일. 되돌리기로 다시 넣을 수 있게 둔다.
+  const takenOut = useRef<File[]>([]);
+  // AI 도우미는 이 PC 의 파일을 고를 수 없다. 이미 고른 파일과 사용자가 채팅에 붙인 그림 가운데 규칙에 맞는 것만 이름으로 고른다.
+  const choices = () => {
+    const attached = attachedFiles.list().filter((f) => addImageFiles([], [f], rule).files.length > 0);
+    return [...new Set([...value, ...takenOut.current, ...attached])];
+  };
   useScreenControl({
     el: () => rootRef.current,
-    value: value.map((f) => f.name).join(", "),
+    type: "multi",
+    value: value.map(fileLabel).join(","),
     ownLabel: ariaLabel,
-    locked: true,
-    set: () => undefined,
+    hint: `채팅에 붙인 그림의 이름을 쉼표로 이어 넣으면 원본 파일이 들어갑니다. ${rule.accept.map(imageTypeLabel).join("·")}만 받습니다`,
+    options: () => choices().map((f) => ({ value: fileLabel(f), label: fileLabel(f) })),
+    locked: disabled,
+    set: (text) => {
+      const left = choices();
+      const picked = text.split(",").flatMap((name) => {
+        const at = left.findIndex((f) => fileLabel(f) === name);
+        return at < 0 ? [] : left.splice(at, 1);
+      });
+      const result = addImageFiles([], picked, rule);
+      takenOut.current = [...takenOut.current, ...value].filter((f) => !result.files.includes(f));
+      setRejected(result.rejected);
+      onChange(result.files);
+    },
   });
 
   const add = (picked: File[]) => {
@@ -105,7 +136,7 @@ export function ImageFileInput({
       >
         <div className="cm-imgf-head">
           <Button size="sm" disabled={disabled} aiPress="never" onClick={() => inputRef.current?.click()}>
-            이미지 선택
+            {buttonLabel}
           </Button>
           <span>
             또는 여기로 끌어 놓으세요. {rule.accept.map(imageTypeLabel).join("·")}, 파일당 {formatFileSize(rule.maxBytes)}, 최대 {rule.maxFiles}개
@@ -129,23 +160,34 @@ export function ImageFileInput({
         </div>
         {value.length > 0 ? (
           <ul className="cm-imgf-list" data-testid={`${testId}-list`}>
-            {value.map((file, i) => (
-              <li key={`${file.name}-${file.size}-${file.lastModified}`} className="cm-imgf-item">
-                {urls.has(file) ? <img src={urls.get(file)} alt={file.name} /> : null}
-                <span className="cm-imgf-name" title={file.name}>{file.name}</span>
-                <span className="cm-imgf-remove">
-                  <IconButton
-                    icon={<IconX size={12} />}
-                    label={`${file.name} 빼기`}
-                    disabled={disabled}
-                    onClick={() => {
-                      setRejected([]);
-                      onChange(value.filter((_, at) => at !== i));
-                    }}
-                  />
-                </span>
-              </li>
-            ))}
+            {value.map((file, i) => {
+              const state = stateOf?.(file);
+              return (
+                <li key={`${file.name}-${file.size}-${file.lastModified}`} className="cm-imgf-item" data-failed={state?.failed}>
+                  <span className="cm-imgf-pic">
+                    {!urls.has(file) ? null : file.type.startsWith("video/") ? (
+                      <video src={urls.get(file)} muted preload="metadata" aria-label={file.name} />
+                    ) : (
+                      <img src={urls.get(file)} alt={file.name} />
+                    )}
+                    {state?.percent !== undefined ? <span className="cm-imgf-veil" style={{ left: `${state.percent}%` }} /> : null}
+                  </span>
+                  <span className="cm-imgf-name" title={file.name}>{file.name}</span>
+                  {detailOf ? <span className="cm-imgf-detail">{detailOf(file)}</span> : null}
+                  <span className="cm-imgf-remove">
+                    <IconButton
+                      icon={<IconX size={12} />}
+                      label={`${file.name} 빼기`}
+                      disabled={disabled}
+                      onClick={() => {
+                        setRejected([]);
+                        onChange(value.filter((_, at) => at !== i));
+                      }}
+                    />
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : null}
         {rejected.length > 0 ? (

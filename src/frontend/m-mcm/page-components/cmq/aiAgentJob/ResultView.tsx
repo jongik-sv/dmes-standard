@@ -53,7 +53,7 @@ function ResultReportImpl({ detail }: { detail: ResultDetail }) {
         <div className="ai-result__meta">
           <span>대상일 {dashDate(detail.baseDd)}</span>
           <span>완료 {shortDateTime(detail.endedAt)}</span>
-          <span>등록자 {detail.ownerNm}</span>
+          <span>담당자 {detail.ownerNm}</span>
         </div>
         {detail.msg ? <NoticeBox tone={detail.status === "FAIL" || detail.status === "BLOCKED" ? "danger" : "warning"}>{detail.msg}</NoticeBox> : null}
         {tiles.length > 0 ? (

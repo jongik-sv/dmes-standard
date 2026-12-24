@@ -167,9 +167,9 @@ class AiPanelServiceTest {
         assertThat(llm.calls()).singleElement().satisfies(c -> {
             assertThat(c.systemPrompt()).isEqualTo(AiPanelPrompt.SYSTEM + AiPanelPrompt.SCHEDULE_NOTE);
             assertThat(c.tools()).extracting(LlmTool::name).containsExactly("menu_cli", "run_code", "show_ui", "make_schedule");
-            // 필수 인자를 두면 모델이 사용자가 말하지 않은 값을 지어 넣는다. AI 는 cron 식을 주지 않는다.
+            // 필수 인자를 두면 모델이 사용자가 말하지 않은 값을 지어 넣는다. cron 식은 다른 말로 나타낼 수 없는 주기에만 받는다.
             assertThat(c.tools().get(3).inputSchema()).doesNotContainKey("required");
-            assertThat(c.tools().get(3).inputSchema().toString()).doesNotContain("cron");
+            assertThat(c.tools().get(3).inputSchema().toString()).contains("직접 설정", "일 때만 crontab 5칸 식");
         });
     }
 

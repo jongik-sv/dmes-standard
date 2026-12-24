@@ -1,7 +1,7 @@
 package com.dongkuk.dmes.mcm.init.seed;
 
 /**
- * 업무 모듈·부가 화면 메뉴 시드 — ANALOG, mls 공지사항, 화면 사용 통계, 위젯관리 (2026-10-04 DataInitializer 분할).
+ * 업무 모듈·부가 화면 메뉴 시드 — ANALOG, 품질 사진 관리, mls 공지사항, 화면 사용 통계, 위젯관리 (2026-10-04 DataInitializer 분할).
  *
  * <p>각 메서드는 폴더·OBJECT·메뉴 leaf 를 멱등 적재한다. SYSADMIN 은 오브젝트 허용 값으로 계산하므로(D13) 권한 행을 넣지 않는다. MDM 메뉴는 {@link MdmMenuSeeder} 몫이다.
  */
@@ -53,6 +53,28 @@ public final class ModuleMenuSeeder extends SeedSupport {
         insertMcmSecObjIfAbsent(objId, "DB 뷰어", "analog");
         insertMcmSecMenuIfAbsent(objId, "001", "DB 뷰어", "anl", objId);
         log.info("[DataInitializer] ANALOG DB 뷰어(anl/dbViewer) 메뉴 시드 — OBJECT 1 + 메뉴 leaf 1");
+    }
+
+    /**
+     * 품질(mqc) 사진 관리(qca/photoMng) 메뉴 시드 (2026-12-24) — 폴더 2 + OBJECT 1 + 메뉴 leaf 1.
+     * <ul>
+     *   <li>폴더: mqc(모듈 루트, 품질 — MENU_SEQ '00000006' 은 mdm '00000005' 다음) + qca(그룹, 사진).</li>
+     *   <li>OBJECT photoMng: SYSTEM_CODE='mqc' = FE moduleId. componentPath={@code qca/photoMng} 는 m-mqc 페이지 레지스트리 키와 같다.</li>
+     * </ul>
+     *
+     * <p>사진은 이 저장소 밖의 미디어 관리 서버(MMS)가 저장한다. 포털이 {@code rest/photoMng/{search|save|delete}} 로 직접 부르고
+     * mqc 백엔드는 거치지 않는다. action 은 {@link ObjPermCatalog} 에 있다. 역할 권한은 넣지 않는다 — 처음에는 SYSADMIN 만 쓰고,
+     * 운영자가 권한 관리에서 역할마다 준다. 이미 채운 DB 에는 V64 가 같은 행을 넣는다.
+     * 모두 insert-if-absent 라 재기동해도 중복 행이 생기지 않는다.
+     */
+    public void seedMqcMenus() {
+        insertMpnFld("mqc", "00000006", "품질", null);
+        insertMpnFld("qca", "00000200", "사진", "mqc");
+
+        final String objId = "photoMng";
+        insertMcmSecObjIfAbsent(objId, "사진 관리", "mqc");
+        insertMcmSecMenuIfAbsent(objId, "001", "사진 관리", "qca", objId);
+        log.info("[DataInitializer] 품질 사진 관리 메뉴 시드 — 폴더 2(mqc·qca) + OBJECT 1(photoMng) + 메뉴 leaf 1(qca/photoMng)");
     }
 
     /**

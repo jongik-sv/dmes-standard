@@ -12,6 +12,8 @@ import { nodeText } from "./record-overlay";
 export const NOTIFICATION_HISTORY_MAX = 50;
 /** 알림이 나온 탭 — `useMessage` 가 토스트에 붙인다. 없으면 지금 보고 있는 탭으로 본다. */
 export const NOTIFICATION_TAB_ATTR = "data-tab-id";
+/** 지난 알림에 모으지 않는 알림 — 종 목록에 서버 알림({@link PortalInboxItem})으로 이미 있다. */
+export const NOTIFICATION_SKIP_ATTR = "data-skip-history";
 const STORAGE_PART = ".notifications.";
 
 export type NotificationKind = "success" | "info" | "warning" | "error";
@@ -95,7 +97,7 @@ export function watchNotifications(onAdd: (entry: NotificationEntry, tabId: stri
     const before = shown;
     shown = new Set(now.map((n) => n.id));
     for (const n of now) {
-      if (before.has(n.id)) continue;
+      if (before.has(n.id) || n[NOTIFICATION_SKIP_ATTR]) continue;
       const title = nodeText(n.title).trim();
       const message = nodeText(n.message).trim();
       if (!title && !message) continue;

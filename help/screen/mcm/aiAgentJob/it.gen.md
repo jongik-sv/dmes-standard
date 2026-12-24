@@ -9,7 +9,7 @@
 
 ## OASIS 서비스
 
-- `/api/mcm/oasis/aiAgentJob` — `delete`, `get`, `preview`, `reports`, `result`, `resultList`, `runNow`, `save`, `setUse`, `stopAll`
+- `/api/mcm/oasis/aiAgentJob` — `changeOwner`, `delete`, `draft`, `get`, `ownerSearch`, `preview`, `reports`, `result`, `resultList`, `runNow`, `save`, `setUse`, `stopAll`
 
 ## BPMN
 
@@ -36,4 +36,4 @@
 
 ## 허용 동작
 
-- 단추: `delete`, `get`, `preview`, `reports`, `result`, `resultList`, `runNow`, `save`, `search`, `searchAll`, `setUse`, `stopAll`
+- 단추: `changeOwner`, `delete`, `draft`, `get`, `ownerSearch`, `preview`, `reports`, `result`, `resultList`, `runNow`, `save`, `search`, `searchAll`, `setUse`, `stopAll`

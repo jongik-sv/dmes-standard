@@ -543,6 +543,8 @@ function ModalCore({
       <M.Overlay />
       <M.Content
         ref={setDialogRef}
+        // 닫히는 효과(200ms) 동안에도 DOM 에 남는다. AI 도우미가 열린 창으로 세지 않게 표시한다(auto-form.ts isVisible).
+        data-closing={open ? undefined : ""}
         // `M.Content` 의 `className` prop 은 Mantine 내부에서 `mantine-Modal-content` 뿐 아니라
         // `mantine-Modal-inner`(flex 부모, 폭/정렬을 담당) 에도 그대로 전달된다(ModalContent.mjs:
         // `ctx.getStyles("content", {className,...})` 와 `ctx.getStyles("inner", {className,...})`

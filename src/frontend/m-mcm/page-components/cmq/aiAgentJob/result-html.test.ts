@@ -4,7 +4,7 @@ import { resultFileName, resultHtml } from "./result-html";
 import type { ResultDetail } from "./types";
 
 const detail = (over: Partial<ResultDetail> = {}): ResultDetail => ({
-  runId: "r1", title: "배차 <보고서>", jobNm: "배차 a/b", baseDd: "20261222", status: "DONE", msg: "", schedAt: "", endedAt: "2026-12-23T19:55:20", ownerNm: "김하나", read: true,
+  runId: "r1", rptId: "dispatchSample", doc: null, title: "배차 <보고서>", jobNm: "배차 a/b", baseDd: "20261222", status: "DONE", msg: "", schedAt: "", endedAt: "2026-12-23T19:55:20", ownerNm: "김하나", read: true, origin: null,
   hasReport: true, rowCnt: 2, modelNm: "m1", aiWritten: true, summary: ["<script>alert(1)</script>"], checks: [], headline: ["car"],
   facts: [{ key: "car", label: "배차", text: "2건" }, { key: "vendor", label: "업체", text: "1곳" }],
   columns: [{ field: "NO", header: "배차번호" }, { field: "QTY", header: "중량", format: "number" }, { field: "ST", header: "상태", format: "code", codeGroup: "G" }] as ResultDetail["columns"],
@@ -16,7 +16,7 @@ describe("결과 HTML 파일", () => {
   it("숫자·요약·조회 자료를 한 파일에 담고, 글은 모두 이스케이프한다", () => {
     const html = resultHtml(detail(), { G: { "10": "확정" } });
     expect(html).toContain("<h1>배차 &lt;보고서&gt;</h1>");
-    expect(html).toContain("대상일 2026-12-22 · 완료 12-23(수) 19:55 · 등록자 김하나");
+    expect(html).toContain("대상일 2026-12-22 · 완료 12-23(수) 19:55 · 담당자 김하나");
     expect(html).toContain("<dt>배차</dt><dd>2건</dd>");
     expect(html).toContain("<li>&lt;script&gt;alert(1)&lt;/script&gt;</li>");
     expect(html).toContain('<tr><td>A&amp;1</td><td class="n">1,234</td><td>확정</td></tr>');
