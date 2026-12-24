@@ -26,6 +26,8 @@ export interface TurnDeps {
   history: readonly TurnRecord[];
   /** 이번 질문에 붙인 그림(data URL). */
   images?: readonly string[];
+  /** 붙인 그림의 이름(images 와 같은 순서). 화면의 파일 칸이 이 이름으로 원본을 받는다. */
+  imageNames?: readonly string[];
   signal: AbortSignal;
   /** 진행 한 줄. */
   onPhase?: (phase: "ai" | "menu" | "code" | "schedule") => void;
@@ -60,10 +62,20 @@ function withScreen(text: string, screen: string | null | undefined): string {
 const bytes = (messages: readonly AiMessage[]) =>
   new TextEncoder().encode(JSON.stringify(messages.map((m) => (m.role === "user" ? { ...m, images: undefined } : m)))).length;
 
-/** 지난 질문 글 — 그림은 다시 보내지 않고 장수만 적는다. */
+/** 그림 이름 — 이 이름을 화면의 파일 칸에 넣을 수 있음을 함께 알린다. */
+const imageUse = (names: readonly string[] | undefined) => (names?.length ? `: ${names.join(", ")}. 화면에 그림을 받는 칸이 있으면 이 이름을 넣어 원본 파일을 붙일 수 있음` : "");
+
+/** 이번 질문 글 — 붙인 그림의 이름을 덧붙인다. 글자 수 상한을 넘으면 사용자 글을 자르지 않고 이름을 뺀다. */
+function askedQuestion(question: string, names: readonly string[] | undefined): string {
+  if (!names?.length) return question;
+  const note = `\n(붙인 그림 ${names.length}장${imageUse(names)})`;
+  return question.length + note.length <= QUESTION_MAX ? question + note : question;
+}
+
+/** 지난 질문 글 — 그림은 다시 보내지 않고 장수와 이름만 적는다. */
 function pastQuestion(t: TurnRecord): string {
   if (!t.imageCount) return t.question;
-  const note = `\n(그림 ${t.imageCount}장을 붙였음)`;
+  const note = `\n(그림 ${t.imageCount}장을 붙였음${imageUse(t.imageNames)})`;
   return `${t.question.slice(0, QUESTION_MAX - note.length)}${note}`;
 }
 
@@ -114,7 +126,7 @@ function normalizeCalls(calls: readonly AiToolCall[], stepNo: number): AiToolCal
 
 /** 질문 하나를 끝까지 돈다 — AI 호출과 도구 실행을 번갈아 최대 MAX_STEPS 번. 던지지 않는다. */
 export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOutcome> {
-  const record: TurnRecord = { question, messages: [], answer: "", ...(deps.images?.length ? { imageCount: deps.images.length } : {}) };
+  const record: TurnRecord = { question, messages: [], answer: "", ...(deps.images?.length ? { imageCount: deps.images.length } : {}), ...(deps.imageNames?.length ? { imageNames: deps.imageNames } : {}) };
   const end = (kind: TurnOutcome["kind"], text: string): TurnOutcome => {
     record.answer = kind === "answer" ? text : kind === "aborted" ? "(사용자가 멈췄습니다)" : "(답하지 못했습니다)";
     return { kind, text, record };
@@ -122,7 +134,7 @@ export async function runTurn(question: string, deps: TurnDeps): Promise<TurnOut
   const aborted = () => deps.signal.aborted;
   /** 화면에 한 일 — 상한에 걸리면 알려 사용자가 이어서 시킬 수 있게 한다. 같은 일은 한 번만 적는다. */
   const done = new Set<string>();
-  const asked: AiMessage = { role: "user", text: withScreen(question, safeDescribe(deps)), ...(deps.images?.length ? { images: [...deps.images] } : {}) };
+  const asked: AiMessage = { role: "user", text: withScreen(askedQuestion(question, deps.imageNames), safeDescribe(deps)), ...(deps.images?.length ? { images: [...deps.images] } : {}) };
 
   for (let stepNo = 0; stepNo < MAX_STEPS; stepNo += 1) {
     if (aborted()) return end("aborted", "");

@@ -8,6 +8,8 @@ export interface PreparedImage {
   id: string;
   name: string;
   dataUrl: string;
+  /** 줄이기 전 원본. 화면의 파일 칸에는 이것이 들어간다. */
+  file: File;
   /** 줄인 그림의 크기(base64 앞). */
   bytes: number;
 }
@@ -116,7 +118,7 @@ export async function prepareImages(files: File[], opts: PrepareImagesOptions = 
       image = await codec.decode(file);
       if (!(image.width > 0 && image.height > 0)) throw new Error("size");
       const blob = await shrink(image, codec);
-      if (blob) images.push({ id: nextId(), name, dataUrl: await toDataUrl(blob), bytes: blob.size });
+      if (blob) images.push({ id: nextId(), name, dataUrl: await toDataUrl(blob), file, bytes: blob.size });
       else errors.add(`「${name}」 을 1MB 이하로 줄이지 못했습니다. 필요한 부분만 잘라 다시 붙이세요.`);
     } catch {
       errors.add(`「${name}」 을 읽지 못했습니다. 파일이 깨졌거나 지원하지 않는 그림입니다.`);

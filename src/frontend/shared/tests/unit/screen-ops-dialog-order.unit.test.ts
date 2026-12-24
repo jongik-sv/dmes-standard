@@ -26,3 +26,22 @@ it("두 벌로 실린 auto-form 이 같은 열린 순번을 본다", async () =>
   lower.remove();
   upper.remove();
 });
+
+it("닫히는 효과가 도는 창은 열린 창으로 세지 않는다", async () => {
+  const { openDialogs } = await import("../../src/screen-ops/auto-form");
+  const { Modal } = await import("../../src/components/modal");
+  const { MantineProvider } = await import("@mantine/core");
+  const { act, createElement: h } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const draw = (open: boolean) => act(async () => root.render(h(MantineProvider, null, h(Modal, { open, title: "등록", onClose: () => {}, children: "본문" }))));
+  await draw(true);
+  await vi.waitFor(() => expect(openDialogs()).toHaveLength(1));
+  await draw(false);
+  expect(document.querySelectorAll('[aria-modal="true"]')).toHaveLength(1);
+  expect(openDialogs()).toHaveLength(0);
+  await act(async () => root.unmount());
+  host.remove();
+});

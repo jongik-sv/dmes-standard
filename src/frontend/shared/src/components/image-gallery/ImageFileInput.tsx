@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { IconX } from "@tabler/icons-react";
+import { attachedFiles, fileLabel } from "../../screen-ops/attached-files";
 import { useScreenControl } from "../../screen-ops/useScreenControl";
 import { Button } from "../form/Button";
 import { IconButton } from "../form/IconButton";
@@ -73,13 +74,32 @@ export function ImageFileInput({
   const [over, setOver] = useState(false);
   const urls = usePreviewUrls(value);
 
-  // 파일은 사람만 고를 수 있다(브라우저 제약). AI 도우미에는 잠긴 칸으로 올려 고른 파일 이름만 알린다.
+  // AI 도우미가 뺀 파일. 되돌리기로 다시 넣을 수 있게 둔다.
+  const takenOut = useRef<File[]>([]);
+  // AI 도우미는 이 PC 의 파일을 고를 수 없다. 이미 고른 파일과 사용자가 채팅에 붙인 그림 가운데 규칙에 맞는 것만 이름으로 고른다.
+  const choices = () => {
+    const attached = attachedFiles.list().filter((f) => addImageFiles([], [f], rule).files.length > 0);
+    return [...new Set([...value, ...takenOut.current, ...attached])];
+  };
   useScreenControl({
     el: () => rootRef.current,
-    value: value.map((f) => f.name).join(", "),
+    type: "multi",
+    value: value.map(fileLabel).join(","),
     ownLabel: ariaLabel,
-    locked: true,
-    set: () => undefined,
+    hint: `채팅에 붙인 그림의 이름을 쉼표로 이어 넣으면 원본 파일이 들어갑니다. ${rule.accept.map(imageTypeLabel).join("·")}만 받습니다`,
+    options: () => choices().map((f) => ({ value: fileLabel(f), label: fileLabel(f) })),
+    locked: disabled,
+    set: (text) => {
+      const left = choices();
+      const picked = text.split(",").flatMap((name) => {
+        const at = left.findIndex((f) => fileLabel(f) === name);
+        return at < 0 ? [] : left.splice(at, 1);
+      });
+      const result = addImageFiles([], picked, rule);
+      takenOut.current = [...takenOut.current, ...value].filter((f) => !result.files.includes(f));
+      setRejected(result.rejected);
+      onChange(result.files);
+    },
   });
 
   const add = (picked: File[]) => {

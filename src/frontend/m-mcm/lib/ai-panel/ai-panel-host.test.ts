@@ -33,6 +33,7 @@ vi.mock("./image-input", () => ({ IMAGES_MAX: 3, prepareImages: h.prepare }));
 vi.mock("@/lib/help/HelpRefModal", () => ({
   HelpRefModal: (p: { refId: string; audience: string; onClose: () => void }) => createElement("button", { "data-testid": "ref-modal", onClick: p.onClose }, `${p.audience} ${p.refId}`),
 }));
+import { attachedFiles } from "@dk-oasis/shared/screen-ops";
 import { setHelpGuideAvailable } from "@/lib/help-guide/guide-bus";
 import { AiPanelHost } from "./AiPanelHost";
 import { SCREEN_TASKS_FROM_HELP, SCREEN_TASKS_WITH_GUIDE } from "./screen-tasks";
@@ -79,12 +80,12 @@ const lastTool = () => {
 };
 
 /** 메모 한 칸짜리 그리드. */
-function grid(tabId: string, rows: Record<string, string>) {
+function grid(tabId: string, rows: Record<string, string>, options?: { value: string; label: string }[]) {
   const g: ScreenGridHandle = {
     gridId: "main",
     title: () => "목록",
     rowKey: "id",
-    columns: () => [{ key: "memo", label: "메모", editable: true }],
+    columns: () => [{ key: "memo", label: "메모", editable: true, options }],
     rows: () => ({ rows: Object.entries(rows).map(([id, memo]) => ({ id, memo })), hidden: 0 }),
     rowCount: () => Object.keys(rows).length,
     loading: () => false,
@@ -189,6 +190,18 @@ describe("AiPanelHost", () => {
     await click("chat-undo");
     expect(rows).toEqual({ "1": "a", "2": "b" });
     expect(el.querySelector('[data-testid="chat-undo"]')).toBeNull();
+  });
+
+  it("고르는 칸이면 바뀐 값을 코드 대신 이름으로 보인다", async () => {
+    grid("t1", { "1": "" }, [{ value: "CR1", label: "1냉연 라인" }]);
+    h.sandbox.mockImplementation(async (_c: string, o: { call: (n: string, a: unknown[]) => Promise<unknown> }) => {
+      await o.call("fillCell", ["main", "1", "memo", "CR1"]);
+      return { ok: true, value: "ok" };
+    });
+    h.step.mockResolvedValueOnce(tool("run_code", { code: "x" })).mockResolvedValueOnce(text("끝"));
+    await ask("넣어");
+    await idle();
+    expect(el.textContent).toContain("1 메모 (빈값) → 1냉연 라인");
   });
 
   it("pressed_in_changes: 확인받고 누른 단추는 「바꾼 내용」 에 「되돌릴 수 없음」 으로 남고 되돌리기 단추가 없다", async () => {
@@ -479,7 +492,7 @@ describe("AiPanelHost", () => {
     Object.defineProperty(e, "clipboardData", { value: { getData: () => "", files } });
     await act(async () => void (el.querySelector("textarea") as HTMLElement).dispatchEvent(e));
   }
-  const prepared = (id: string) => ({ id, name: `${id}.png`, dataUrl: `data:image/png;base64,${id}`, bytes: 1 });
+  const prepared = (id: string) => ({ id, name: `${id}.png`, dataUrl: `data:image/png;base64,${id}`, file: new File([id], "image.png", { type: "image/png" }), bytes: 1 });
 
   it("추천 질문을 누르면 바로 묻는다. 표식 줄은 보이지 않고, 진행 중이거나 새 질문 뒤에는 추천이 없다", async () => {
     h.step.mockResolvedValueOnce(text('답\n<<<FOLLOWUPS>>>["다음 질문","둘째"]'));
@@ -540,12 +553,15 @@ describe("AiPanelHost", () => {
     await act(async () => chips()[0].click());
     await idle();
     const sent = h.step.mock.calls.at(-1)?.[0].messages;
-    expect(sent[0].text).toBe("이거 뭐야?\n(그림 2장을 붙였음)");
+    expect(sent[0].text).toContain("이거 뭐야?\n(그림 2장을 붙였음: image.png, image (2).png.");
+    // 원본은 대화 동안 남아 다음 질문에서도 화면에 넣을 수 있다.
+    expect(attachedFiles.list().map((f) => f.name)).toEqual(["image.png", "image (2).png"]);
     expect(JSON.stringify(sent)).not.toContain("base64");
     // 추천 질문은 붙여 둔 그림을 건드리지 않는다.
     expect(el.querySelectorAll('[data-testid="chat-images"] img')).toHaveLength(1);
     await click("chat-new");
     expect(el.querySelector('[data-testid="chat-images"]')).toBeNull();
+    expect(attachedFiles.list()).toEqual([]);
   });
 
   it("그림을 줄이는 중에 보내면 기다렸다가 함께 보낸다", async () => {

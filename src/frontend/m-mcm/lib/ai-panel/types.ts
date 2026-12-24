@@ -55,6 +55,8 @@ export interface TurnRecord {
   question: string;
   /** 붙인 그림 수 — 그림 자료는 다음 질문에 보내지 않는다. */
   imageCount?: number;
+  /** 붙인 그림의 이름 — 다음 질문에서도 화면의 파일 칸에 이 이름으로 넣을 수 있다. */
+  imageNames?: readonly string[];
   /** 도구 호출과 결과(짝이 맞는 것만). */
   messages: AiMessage[];
   answer: string;
