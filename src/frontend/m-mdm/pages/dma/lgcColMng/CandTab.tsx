@@ -2,7 +2,7 @@
 
 /**
  * 탭 ② 용어 대상·내용 유추(기능설계서 §4, 설계 §8·§9). 배치는 시안 `TermMatch` 를 따른다.
- * 위에서부터 목표 머리(§4.1 머리) → 진행 순서 ①~⑤ → 상태 탭·실행 단추 → [(용어 대상 목록 / 그 밑 추천 합성어(A-COMP)) | 대상 상세]. 진행 순서는 처음에 접혀 있다.
+ * 위에서부터 목표 머리(§4.1 머리, 진행 현황·진행 순서 ①~⑤ 를 한 단추로 함께 접음) → 상태 탭·실행 단추 → [(용어 대상 목록 / 그 밑 추천 합성어(A-COMP)) | 대상 상세]. 현황·순서는 처음에 접혀 있다(목록 자리를 넓힌다).
  *
  * - 목록은 `candSearch` 서버 쪽 나누기(200행). 상태 탭·낱말 찾기로 거른다. 행을 누르면 `candView` 로 상세를 연다.
  * - 유추는 `inferStart` 로 작업만 넣고, 도는 동안 `inferStatus` 를 2초마다 본다(설계 §9.2). 끝나면 목록·상세를 다시 읽는다.
@@ -14,10 +14,11 @@
  */
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { ContentBody, ContentPanel, PanelFrame, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
 import { Badge, Button, Input, LinkButton, NoticeBox, ProgressBar, Select, useBusy } from "@dk-oasis/shared/form";
-import { CardFrame, CardGroup, MutedText } from "@dk-oasis/shared/card";
+import { CardFrame, MutedText } from "@dk-oasis/shared/card";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { Tabs } from "@dk-oasis/shared/tabs";
 import { importExcel } from "@dk-oasis/shared/utils";
@@ -67,6 +68,7 @@ import {
   deleteCheckedLabel,
   deleteConfirmText,
   deleteResultMessage,
+  goalLeftText,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -193,6 +195,7 @@ const COMP_COLUMNS: GridColumn[] = uiCols([
 
 const PAD = { padding: "0 10px", display: "flex", flexDirection: "column", gap: "var(--spacing-xs)" } as const;
 const ROW = { display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" } as const;
+const STEP_GRID = { display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: "var(--spacing-sm)" } as const;
 const GOAL_BODY = { display: "flex", flexDirection: "column", gap: "var(--spacing-xs)", padding: "var(--spacing-xs) var(--spacing-sm)" } as const;
 
 const openTerm = (t: TermLookupRow) => openMdmPage(TERM_MNG_PAGE, { keyword: t.termName, termId: String(t.termId) });
@@ -311,6 +314,8 @@ export const CandTab = memo(
     const [holdOpen, setHoldOpen] = useState(false);
     const [compoundInit, setCompoundInit] = useState<{ termName: string; abbrGroup: string } | null>(null);
     const [compoundOpen, setCompoundOpen] = useState(false);
+    /** 진행 현황·진행 순서를 펼쳤는지 — 접힌 채 연다. */
+    const [goalOpen, setGoalOpen] = useState(false);
     const [refOpen, setRefOpen] = useState(false);
     const [regResult, setRegResult] = useState<{ lines: RegisterLine[]; ok: number; fail: number } | null>(null);
     const regWordsRef = useRef<ReadonlyMap<number, string>>(new Map());
@@ -1124,13 +1129,17 @@ export const CandTab = memo(
     return (
       <>
         <div style={PAD}>
-          {/* 머리(§4.1) — 목표·남은 낱말·막힌 컬럼, 상태별 막대 */}
+          {/* 머리(§4.1) — 목표·남은 낱말·막힌 컬럼, 상태별 막대와 진행 순서 ①~⑤. 둘을 함께 접고, 접힌 동안은 남은 낱말 수만 제목에 남긴다 */}
           <PanelFrame
             testId="lgc-cand-goal"
             fill={false}
-            title="목표: 모르는 낱말 0 → 모든 기존 컬럼 등록"
+            title={`목표: 모르는 낱말 0 → 모든 기존 컬럼 등록${goalOpen ? "" : ` · ${goalLeftText(goal, counts)}`}`}
             right={
               <span style={ROW}>
+                <Button size="sm" aiPress="direct" aria-expanded={goalOpen} data-testid="lgc-cand-goal-toggle" onClick={() => setGoalOpen((o) => !o)}>
+                  {goalOpen ? <IconChevronUp size={14} aria-hidden="true" style={{ marginRight: 4 }} /> : <IconChevronDown size={14} aria-hidden="true" style={{ marginRight: 4 }} />}
+                  {goalOpen ? "현황·순서 접기" : "현황·순서 펼치기"}
+                </Button>
                 <Button size="sm" aiPress="confirm" disabled={busy || !can.collect} onClick={() => void runCollect()}>
                   모르는 낱말 모으기
                 </Button>
@@ -1149,20 +1158,29 @@ export const CandTab = memo(
               </span>
             }
           >
-            <div style={GOAL_BODY}>
-              <span data-testid="lgc-cand-goal-text">{goalText(goal, counts)}</span>
-              <ProgressBar status="idle" hideWhenIdle={false} value={registeredPercent(counts)} showPercent={false} label="" />
-              <div style={ROW}>
-                {CAND_PROGRESS_LEGEND.map((l) => (
-                  <Badge
-                    key={l.label}
-                    tone={CAND_STAT_BADGE[l.stats[0]].tone}
-                    variant={CAND_STAT_BADGE[l.stats[0]].variant}
-                    label={`${l.label} ${l.stats.reduce((s, k) => s + (counts[k] ?? 0), 0).toLocaleString()}`}
-                  />
-                ))}
+            {goalOpen ? (
+              <div style={GOAL_BODY}>
+                <span data-testid="lgc-cand-goal-text">{goalText(goal, counts)}</span>
+                <ProgressBar status="idle" hideWhenIdle={false} value={registeredPercent(counts)} showPercent={false} label="" />
+                <div style={ROW}>
+                  {CAND_PROGRESS_LEGEND.map((l) => (
+                    <Badge
+                      key={l.label}
+                      tone={CAND_STAT_BADGE[l.stats[0]].tone}
+                      variant={CAND_STAT_BADGE[l.stats[0]].variant}
+                      label={`${l.label} ${l.stats.reduce((s, k) => s + (counts[k] ?? 0), 0).toLocaleString()}`}
+                    />
+                  ))}
+                </div>
+                <div style={STEP_GRID} data-testid="lgc-cand-steps">
+                  {CAND_STEPS.map((s) => (
+                    <CardFrame key={s.title} title={s.title}>
+                      {s.body}
+                    </CardFrame>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
           </PanelFrame>
 
           {progress ? (
@@ -1177,15 +1195,6 @@ export const CandTab = memo(
               ) : null}
             </div>
           ) : null}
-
-          {/* 진행 순서 ①~⑤ */}
-          <CardGroup id="lgc-cand-steps" title="진행 순서" columns={5} defaultOpen={false}>
-            {CAND_STEPS.map((s) => (
-              <CardFrame key={s.title} title={s.title}>
-                {s.body}
-              </CardFrame>
-            ))}
-          </CardGroup>
 
           {/* 상태 탭 + 낱말 찾기 + 실행 단추(B-101·B-104) */}
           <div style={{ ...ROW, justifyContent: "space-between" }}>

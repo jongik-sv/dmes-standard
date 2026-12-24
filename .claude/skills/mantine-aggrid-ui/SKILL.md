@@ -62,7 +62,7 @@ node $D/aggrid_docs.mjs recommendations           # 공식 ag-dev 의 LLM 흔한
 | 필요 | 쓸 것 |
 |---|---|
 | 화면 골격·상단 버튼 바(조회·저장·초기화) | `layout`: `PageLayout` (`buttons`), `ContentBody`, `ContentPanel`, `LayoutContextBoundary`(독립 영역이 바깥 ContentBody 규격을 받지 않게 끊는 경계. WidgetFrame 이 위젯 본문에 이미 적용). 좌우·상하 분할(`ContentPanel`/중첩 `ContentBody` 2개 이상)은 `resizable`+`storageKey` — Part B §4-3 |
-| 조회조건 | `layout`: `SearchArea`, `SearchField` (`label="~"` 은 앞 필드와 기간 쌍). 날짜는 `type="date"`, 진입 자동 조회는 `autoSearch`(마운트 effect 금지), 조건을 비우는 칸은 `dependsOn` 선언. 사용자 기본값은 화면이 선언만 한다([search-area](references/components/search-area.md) §사용자 기본값) |
+| 조회조건 | `layout`: `SearchArea`, `SearchField` (`label="~"` 은 앞 필드와 기간 쌍). 날짜는 `type="date"`, 진입 자동 조회는 `autoSearch`(마운트 effect 금지), 조건을 비우는 칸은 `dependsOn` 선언. 사용자 기본값은 화면이 선언만 한다([search-area](references/components/search-area.md) §사용자 기본값). 세로 자리가 모자란 화면에서 조회 영역을 접으려면 `SearchFold`·`SearchFoldButton`([search-fold](references/components/search-fold.md)) |
 | 입력·선택·날짜·버튼 | `form`: `Button`, `Input`, `Select`, `ComboBox`, `DatePicker`, `DateRangePicker`, `Textarea`, `Checkbox`, `Radio` … |
 | 상세 폼 입력을 화면 루트 재렌더 없이 받기(초안은 폼 안, 저장 전 `getDraft()`·`isDirty()`)·조회/저장 busy 를 키별로 분리 | `form`: `useDetailDraft`([문서](references/components/use-detail-draft.md)), `useBusy`([문서](references/components/use-busy.md)) — Screen-Performance-Guide R12·R5 |
 | 데이터 그리드(모든 데이터 목록) | `grid`: **`AgDataGrid` 하나만**. 제목·건수·버튼 툴바가 필요하면 `<GridPanel>` 안에 넣는다. GridPanel 밖 그리드도 늘 머리줄(그리드명)을 가지므로 `title` 을 준다(위에 이름만 있는 구역 제목을 따로 두지 않는다). 저장형은 `useGridDataManager`. 열은 `GridColumn`, ag-grid `ColDef` 아님 |

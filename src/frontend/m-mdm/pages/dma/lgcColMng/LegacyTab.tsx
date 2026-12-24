@@ -12,9 +12,9 @@
  * 빈 키(XV-002)·중복(XV-003)은 서버가 묶음을 넘어서 세고, 화면은 마지막 응답(회차 누계)으로 알린다.
  * 다듬기·분해는 `done` 까지 반복 호출한다.
  */
-import { forwardRef, type CSSProperties, type ReactNode, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, type CSSProperties, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ContentBody, ContentPanel, SearchArea, SearchField, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
+import { ContentBody, ContentPanel, SearchArea, SearchField, SearchFold, type SearchFoldCondition, canDoButton, useUserButtonRbac } from "@dk-oasis/shared/layout";
 import { AgDataGrid, GridBadge, GridBadgeGroup, GridPanel, Pagination, type GridColumn } from "@dk-oasis/shared/grid";
 import { Button, Input, ProgressBar, SegmentedControl, Textarea, useBusy, type ProgressStatus } from "@dk-oasis/shared/form";
 import { Modal } from "@dk-oasis/shared/modal";
@@ -75,6 +75,7 @@ import {
   splitAllConfirmText,
   checkSrcSysName,
   srcSysBreakdownText,
+  filledConditions,
   srcSysOptions,
   tableChecks,
   tableCntText,
@@ -146,6 +147,11 @@ export interface LegacyTabProps {
   canEditClean: boolean;
   /** 목록에서 체크한 컬럼명 수가 바뀔 때 — 머리 단추 [용어 대조 실행 n] 글. */
   onListCheckedChange?: (count: number) => void;
+  /** 조회조건을 펼쳤는지와 접는 영역 id — 단추는 page.tsx 의 탭 줄에 있다. */
+  searchOpen: boolean;
+  searchFoldId: string;
+  /** 접힌 동안 단추 옆에 보일 조건. 펼친 동안은 요약이 안 보이므로 부르지 않는다(글자마다 화면 루트를 다시 그리지 않게). */
+  onConditionsChange: (conditions: SearchFoldCondition[]) => void;
 }
 
 /** 진행 표시. */
@@ -318,7 +324,7 @@ function errorText(e: unknown): string {
 }
 
 export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function LegacyTab(
-  { onBusyChange, onHead, onOpenCand, canEditClean, onListCheckedChange },
+  { onBusyChange, onHead, onOpenCand, canEditClean, onListCheckedChange, searchOpen, searchFoldId, onConditionsChange },
   ref,
 ) {
   const { showMessage } = useMessage();
@@ -342,6 +348,10 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
   // ── 조회조건·목록 ─────────────────────────────────────────────────────
   const [filter, setFilter] = useState<LegacyFilter>(EMPTY_FILTER);
   const setField = useCallback(<K extends keyof LegacyFilter>(k: K, v: LegacyFilter[K]) => setFilter((p) => ({ ...p, [k]: v })), []);
+  // 접는 순간 옛 요약이 스치지 않게 그리기 전에 올려 보낸다.
+  useLayoutEffect(() => {
+    if (!searchOpen) onConditionsChange(filledConditions(filter));
+  }, [searchOpen, filter, onConditionsChange]);
   /** 마지막으로 조회한 조건 — 쪽 넘기기·처리 뒤 다시 조회는 이 조건을 쓴다. */
   const appliedRef = useRef<LegacyFilter>(EMPTY_FILTER);
   /** 화면 쪽 번호(0부터). 서버에는 1을 더해 보낸다. */
@@ -991,15 +1001,17 @@ export const LegacyTab = forwardRef<LegacyTabHandle, LegacyTabProps>(function Le
         <span style={{ color: "var(--color-text-secondary)" }}>한 컬럼만 바로 맵핑할 때는 오른쪽 「맵핑」 칸 사용</span>
       </div>
 
-      <SearchArea onSearch={handleSearch} autoSearch>
-        <SearchField label="원천 시스템" defaultKey="srcSys" type="select" options={srcSysOptions(srcSystems, filter.srcSys)} value={filter.srcSys} onChange={(v) => setField("srcSys", v)} />
-        <SearchField label="테이블 묶음" defaultKey="tblGrp" type="select" options={tblGroupOptions} value={filter.tblGrp} onChange={(v) => setField("tblGrp", v)} />
-        <SearchField label="테이블명" defaultKey="tableName" type="text" placeholder="TB_M47_…" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
-        <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" placeholder="ABS_ 또는 탈지" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
-        <SearchField label="분해 결과" defaultKey="splitFilter" type="select" options={SPLIT_FILTER_OPTIONS} value={filter.splitFilter} onChange={(v) => setField("splitFilter", v as LegacyFilter["splitFilter"])} />
-        <SearchField label="등록 대상" defaultKey="regTarget" type="select" options={REG_TARGET_OPTIONS} value={filter.regTarget} onChange={(v) => setField("regTarget", v as LegacyFilter["regTarget"])} />
-        <SearchField label="맵핑" defaultKey="mapStat" type="select" options={MAP_FILTER_OPTIONS} value={filter.mapStat} onChange={(v) => setField("mapStat", v as LegacyFilter["mapStat"])} />
-      </SearchArea>
+      <SearchFold id={searchFoldId} open={searchOpen}>
+        <SearchArea onSearch={handleSearch} autoSearch>
+          <SearchField label="원천 시스템" defaultKey="srcSys" type="select" options={srcSysOptions(srcSystems, filter.srcSys)} value={filter.srcSys} onChange={(v) => setField("srcSys", v)} />
+          <SearchField label="테이블 묶음" defaultKey="tblGrp" type="select" options={tblGroupOptions} value={filter.tblGrp} onChange={(v) => setField("tblGrp", v)} />
+          <SearchField label="테이블명" defaultKey="tableName" type="text" placeholder="TB_M47_…" value={filter.tableName} onChange={(v) => setField("tableName", v)} />
+          <SearchField label="컬럼명·설명" defaultKey="keyword" type="text" placeholder="ABS_ 또는 탈지" value={filter.keyword} onChange={(v) => setField("keyword", v)} />
+          <SearchField label="분해 결과" defaultKey="splitFilter" type="select" options={SPLIT_FILTER_OPTIONS} value={filter.splitFilter} onChange={(v) => setField("splitFilter", v as LegacyFilter["splitFilter"])} />
+          <SearchField label="등록 대상" defaultKey="regTarget" type="select" options={REG_TARGET_OPTIONS} value={filter.regTarget} onChange={(v) => setField("regTarget", v as LegacyFilter["regTarget"])} />
+          <SearchField label="맵핑" defaultKey="mapStat" type="select" options={MAP_FILTER_OPTIONS} value={filter.mapStat} onChange={(v) => setField("mapStat", v as LegacyFilter["mapStat"])} />
+        </SearchArea>
+      </SearchFold>
 
       <div style={{ padding: "0 10px", display: "flex", flexWrap: "wrap", gap: "var(--spacing-sm)", alignItems: "center" }}>
         <div style={{ flex: "1 1 480px", minWidth: 0 }}>

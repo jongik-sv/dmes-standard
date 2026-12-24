@@ -177,6 +177,11 @@ export function goalText(p: CandProgress, counts: CandCounts): string {
   return parts.join(" · ");
 }
 
+/** 접힌 목표 머리에 남기는 한마디 — 「남은 낱말 910 / 1,742」. */
+export function goalLeftText(p: CandProgress, counts: CandCounts): string {
+  return `남은 낱말 ${num(p.unknownLeft)} / ${num(p.unknownTotal ?? counts.ALL)}`;
+}
+
 /** 상태 탭 글 — 「유추 전 12」. */
 export function statusTabItems(counts: CandCounts): Array<{ key: string; label: string }> {
   return CAND_TAB_KEYS.map((k) => ({ key: k, label: `${CAND_TAB_LABEL[k]} ${(counts[k] ?? 0).toLocaleString()}` }));

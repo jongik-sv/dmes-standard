@@ -145,6 +145,8 @@ import {
   PageLayout,
   SearchArea,
   SearchField,
+  SearchFold,
+  SearchFoldButton,
   ContentBody,
   ContentPanel,
   PanelFrame,
