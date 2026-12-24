@@ -33,6 +33,9 @@ export interface ImageGalleryProps {
   onSelect: (id: string) => void;
   /** 칸을 두 번 눌렀을 때. 보통 `ImageViewer` 를 연다. */
   onOpen?: (id: string) => void;
+  /** 주면 칸마다 체크 상자가 붙어 여러 장을 고를 수 있다. 칸을 누르는 것(`onSelect`)과 따로 움직인다. */
+  checkedIds?: ReadonlySet<string>;
+  onCheck?: (id: string, checked: boolean) => void;
   /** 한 칸의 최소 폭(px). */
   minItemWidth?: number;
   emptyMessage?: string;
@@ -60,6 +63,10 @@ const STYLE_HREF = "cm-image-gallery";
 export const IMAGE_GALLERY_CSS = `
 .cm-imgg { list-style: none; margin: 0; padding: var(--spacing-sm); display: grid; gap: var(--spacing-sm); }
 .cm-imgg-item { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; overflow: hidden; border: 1px solid var(--color-border-light); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.cm-imgg > li { position: relative; }
+.cm-imgg-check { position: absolute; top: 0; right: 0; display: flex; padding: var(--spacing-xs); cursor: pointer; }
+.cm-imgg-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
+.cm-imgg-item[data-checked="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); }
 .cm-imgg-item:hover { border-color: var(--color-border-hover); background: var(--color-bg-hover); }
 .cm-imgg-item:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .cm-imgg-item[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); }
@@ -94,7 +101,7 @@ function ImageGalleryStyle() {
 }
 
 export function ImageGallery({
-  items, selectedId = null, onSelect, onOpen, minItemWidth = 160, emptyMessage = "이미지가 없습니다.", "aria-label": ariaLabel, testId = "image-gallery",
+  items, selectedId = null, onSelect, onOpen, checkedIds, onCheck, minItemWidth = 160, emptyMessage = "이미지가 없습니다.", "aria-label": ariaLabel, testId = "image-gallery",
 }: ImageGalleryProps) {
   return (
     <>
@@ -114,6 +121,7 @@ export function ImageGallery({
                 type="button"
                 className="cm-imgg-item"
                 aria-pressed={item.id === selectedId}
+                data-checked={checkedIds?.has(item.id) || undefined}
                 data-testid={`${testId}-item-${item.id}`}
                 onClick={() => onSelect(item.id)}
                 onDoubleClick={onOpen ? () => onOpen(item.id) : undefined}
@@ -128,6 +136,17 @@ export function ImageGallery({
                   {item.caption ? <span className="cm-imgg-caption">{item.caption}</span> : null}
                 </span>
               </button>
+              {onCheck ? (
+                <label className="cm-imgg-check">
+                  <input
+                    type="checkbox"
+                    aria-label={`${item.title} 고르기`}
+                    checked={checkedIds?.has(item.id) ?? false}
+                    data-testid={`${testId}-check-${item.id}`}
+                    onChange={(e) => onCheck(item.id, e.target.checked)}
+                  />
+                </label>
+              ) : null}
             </li>
           ))}
         </ul>

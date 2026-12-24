@@ -79,9 +79,11 @@ describe("REST 허용 목록", () => {
     const search: Array<[string, string]> = [
       ["GET", "purposes"], ["GET", "tags?includeInactive=true"], ["GET", "files?purpose=DEF"], ["GET", "files/groups?by=COIL_ID"],
       ["GET", `files/${id}`], ["GET", `files/${id}/original`], ["GET", `files/${id}/thumbnail?size=large`], ["GET", `files/${id}/history`], ["GET", `files/${id}/tag-history`],
+      ["GET", "folders"], ["GET", "files/folders?by=purpose"], ["GET", "files/zip?purpose=DEF"], ["GET", "coils/last?skip=0"], ["GET", "coils/C26L02604/history?at=2026-12-04"],
     ];
-    const save: Array<[string, string]> = [["POST", "tags"], ["POST", "files/tags"], ["PATCH", `files/${id}`]];
-    const remove: Array<[string, string]> = [["DELETE", `files/${id}`], ["POST", `files/${id}/restore`]];
+    const save: Array<[string, string]> = [["POST", "tags"], ["POST", "files/tags"], ["PATCH", `files/${id}`],
+      ["POST", "folders"], ["PATCH", `folders/${id}`], ["POST", `folders/${id}/files`], ["POST", "coil-links"]];
+    const remove: Array<[string, string]> = [["DELETE", `files/${id}`], ["POST", `files/${id}/restore`], ["DELETE", `folders/${id}`], ["DELETE", `coil-links/${id}`]];
     const all = { search, save, delete: remove };
     for (const granted of ["search", "save", "delete"] as const) {
       getUserPerms.mockResolvedValue([`mqc/photomng/${granted}`]);
@@ -93,7 +95,8 @@ describe("REST 허용 목록", () => {
       }
     }
     getUserPerms.mockResolvedValue(["mqc/photomng/search", "mqc/photomng/save", "mqc/photomng/delete"]);
-    for (const [method, path] of [["GET", `files/${id.toUpperCase()}`], ["GET", "files/x/original"], ["GET", `files/${id}/original/x`], ["GET", "purposesX"]]) {
+    for (const [method, path] of [["GET", `files/${id.toUpperCase()}`], ["GET", "files/x/original"], ["GET", `files/${id}/original/x`], ["GET", "purposesX"],
+      ["HEAD", "files/zip"], ["GET", "coils/history"], ["GET", "coils/C26/x/history"], ["GET", "folders/x"]]) {
       expect(await status(url("search", path), method), path).toBe(403);
     }
     expect(await status(url("save", "tags/a"), "PATCH")).toBe(403);
