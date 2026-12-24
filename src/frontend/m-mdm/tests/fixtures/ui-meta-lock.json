@@ -1,4 +1,24 @@
 {
+ "m-mcm/page-components/cmq/aiAgentJob/JobPane.tsx": [
+  "col|jobNm|false",
+  "col|lastMsg|false",
+  "col|lastSchedAt|false",
+  "col|lastStatus|false",
+  "col|nextRunAt|false",
+  "col|ownerDeptCd|false",
+  "col|ownerNm|false",
+  "col|recvCnt|false",
+  "col|rptNm|false",
+  "col|scheduleDesc|false",
+  "col|useYn|false"
+ ],
+ "m-mcm/page-components/cmq/aiAgentJob/ResultPane.tsx": [
+  "col|baseDd|false",
+  "col|endedAt|false",
+  "col|read|false",
+  "col|status|false",
+  "col|title|false"
+ ],
  "m-mcm/page-components/cmq/userQuery/run-model.ts": [
   "col|categoryNm|-",
   "col|moduleNm|-",
