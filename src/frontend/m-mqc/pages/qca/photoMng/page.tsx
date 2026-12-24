@@ -14,17 +14,19 @@ import { ImageGallery, ImageGroupList, ImageViewer } from "@dk-oasis/shared/imag
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
 import { SCREEN_TOOL_AREA, useScreenLimited, useScreenList } from "@dk-oasis/shared/screen-ops";
 import { canDoButton, useCarryRestored, useCarryState, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
+import { FolderView } from "./FolderView";
 import { HistoryModal } from "./HistoryModal";
 import { PhotoDetail } from "./PhotoDetail";
 import { useLines } from "./PhotoFields";
 import { RegisterModal, type RegisterStart } from "./RegisterModal";
+import { nodeId } from "./folder-model";
 import {
   changePhoto, changeTags, findGroups, findPhotos, loadPurposes, loadTags, originalUrl, restorePhoto, thumbnailUrl, trashPhoto,
   type Photo, type PhotoGroups, type PhotoPage, type Purpose, type Tag,
 } from "./photo-api";
 import {
   DEFECT_GROUP, GROUP_ALL, GROUP_PAGE_SIZE, GROUP_TOP, LINE_ITEM, NO_DEFECT_TAG, PHOTO_PAGE_SIZE,
-  changesOf, checkDraft, durationLabel, emptyFilters, groupItemOf, groupNounOf, has, isVideo, listTable, tagText, takenLabel, toDraft, toQuery, toStripItem,
+  changesOf, checkDraft, emptyFilters, groupItemOf, groupNounOf, has, hasOriginal, isVideo, listTable, tagText, takenLabel, toDraft, toGalleryItem, toQuery, toStripItem,
   type Draft, type Filters, type View,
 } from "./photo-model";
 
@@ -79,11 +81,16 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
   const { isBusy, run } = useBusy();
   const lines = useLines();
   // 「신규」 단추 밖에서 등록 창을 여는 곳(빈 목록, 상세의 사진 추가)도 같은 권한을 따른다.
-  const canSave = canDoButton(useUserButtonRbac(), SCREEN_ID, "save");
+  const rbac = useUserButtonRbac();
+  const canSave = canDoButton(rbac, SCREEN_ID, "save");
+  const canDelete = canDoButton(rbac, SCREEN_ID, "delete");
   const [tags, setTags] = useState(initialTags);
   const [filters, setFilters] = useCarryState<Filters>("filters", () => emptyFilters(purposes[0].code));
   const [applied, setApplied] = useCarryState<Filters>("applied", () => emptyFilters(purposes[0].code));
   const [view, setView] = useCarryState<View>("view", "group");
+  const [folder, setFolder] = useCarryState<string>("folder", "month");
+  /** 폴더 보기를 다시 읽게 하는 번호. */
+  const [folderRev, setFolderRev] = useState(0);
   const [page, setPage] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState("");
@@ -125,6 +132,13 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
         setApplied(next);
         setView(nextView);
         setPage(nextPage);
+        if (nextView === "folder") {
+          // 폴더 보기는 폴더마다 찾는 것이 달라 스스로 읽는다.
+          setResult(null);
+          setFailed("");
+          setFolderRev((n) => n + 1);
+          return;
+        }
         try {
           let found: Result;
           if (nextView === "group") {
@@ -199,12 +213,32 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
     void search(next, nextView, nextPage);
   };
 
-  const handleSearch = () => {
+  /** 사진을 놓고 다른 폴더로 간다. */
+  const leave = async () => {
+    if (!(await mayLeave())) return false;
+    show(null);
+    setSiblings([]);
+    return true;
+  };
+
+  const changeView = (next: View) => {
+    // 「아직 정하지 않음」은 용도를 정해야 찾을 수 있어 폴더 보기에는 없다.
+    const to = next === "folder" && applied.defect === NO_DEFECT_TAG ? { ...applied, defect: "" } : applied;
+    if (to !== applied) setFilters((prev) => ({ ...prev, defect: "" }));
+    void leaveThen(to, next, 0);
+  };
+
+  const handleSearch = async () => {
     if (filters.fromDt && filters.toDt && filters.fromDt > filters.toDt) {
       showMessage({ message: "시작일이 종료일보다 늦을 수 없습니다.", alertType: "warning" });
       return;
     }
-    void leaveThen(filters, view, 0);
+    if (view !== "folder") return leaveThen(filters, view, 0);
+    if (!(await leave())) return;
+    // 폴더 보기에서 코일 번호는 거르는 조건이 아니라 찾아갈 폴더다.
+    const coil = filters.group.trim().replace(/\*$/, "").toUpperCase();
+    if (coil) setFolder(nodeId("coil", coil));
+    void search(filters, view, 0);
   };
 
   /** 저장·삭제 뒤. 태그마다 붙은 사진 수가 달라지지만 이름은 그대로라 태그 목록은 다시 받지 않는다. */
@@ -356,7 +390,7 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
       screenId={SCREEN_ID}
       objId={SCREEN_ID}
       buttons={[
-        { id: "btn_search", label: "조회", type: "primary", action: "search", disabled: isBusy("list"), onClick: handleSearch },
+        { id: "btn_search", label: "조회", type: "primary", action: "search", disabled: isBusy("list"), onClick: () => void handleSearch() },
         { id: "btn_new", label: "신규", action: "save", disabled: busy, onClick: () => void openRegister() },
         { id: "btn_save", label: "저장", type: "save", action: "save", disabled: busy || !dirty, onClick: () => void handleSave() },
         view === "trash"
@@ -364,20 +398,20 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
           : { id: "btn_delete", label: "삭제", action: "delete", disabled: busy || !selected, onClick: () => void handleTrash() },
       ]}
     >
-      <SearchArea onSearch={handleSearch} autoSearch>
-        <SearchField label="용도" defaultKey="purpose" type="select" options={purposes.map((p) => ({ value: p.code, label: p.name }))} value={filters.purpose} onChange={(v) => setFilter("purpose", v)} />
-        <SearchField label={groupItemOf(filterPurpose)?.name ?? "번호"} defaultKey="group" historyKey="photoGroup" placeholder="앞부분만 입력해도 됩니다" value={filters.group} onChange={(v) => setFilter("group", v)} />
+      <SearchArea onSearch={() => void handleSearch()} autoSearch>
+        {view === "folder" ? null : <SearchField label="용도" defaultKey="purpose" type="select" options={purposes.map((p) => ({ value: p.code, label: p.name }))} value={filters.purpose} onChange={(v) => setFilter("purpose", v)} />}
+        <SearchField label={view === "folder" ? "코일 번호" : (groupItemOf(filterPurpose)?.name ?? "번호")} defaultKey="group" historyKey="photoGroup" placeholder={view === "folder" ? "어느 공정의 번호든 됩니다" : "앞부분만 입력해도 됩니다"} value={filters.group} onChange={(v) => setFilter("group", v)} />
         <SearchField label="촬영일" defaultKey="fromDt" type="date" value={filters.fromDt} onChange={(v) => setFilter("fromDt", v)} />
         <SearchField label="~" type="date" value={filters.toDt} onChange={(v) => setFilter("toDt", v)} />
         <SearchField
           label="불량 유형"
           defaultKey="defect"
           type="select"
-          options={[{ value: "", label: "전체" }, { value: NO_DEFECT_TAG, label: "아직 정하지 않음" }, ...defects.map((t) => ({ value: t.tagId, label: t.name }))]}
+          options={[{ value: "", label: "전체" }, ...(view === "folder" ? [] : [{ value: NO_DEFECT_TAG, label: "아직 정하지 않음" }]), ...defects.map((t) => ({ value: t.tagId, label: t.name }))]}
           value={filters.defect}
           onChange={(v) => setFilter("defect", v)}
         />
-        {has(filterPurpose, LINE_ITEM) ? (
+        {view === "folder" || has(filterPurpose, LINE_ITEM) ? (
           <SearchField label="라인" defaultKey="lineCd" type="select" options={[{ value: "", label: "전체" }, ...lines.options]} value={filters.lineCd} onChange={(v) => setFilter("lineCd", v)} />
         ) : null}
       </SearchArea>
@@ -388,22 +422,38 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
             <LoadingOverlay visible={isBusy("list")} />
             <div style={{ flex: 1, minHeight: 0 }}>
               <PanelFrame
-                title={view === "group" ? groupNoun : view === "trash" ? "휴지통 사진" : "사진"}
-                count={total}
+                title={view === "group" ? groupNoun : view === "folder" ? "폴더" : view === "trash" ? "휴지통 사진" : "사진"}
+                count={view === "folder" ? undefined : total}
                 right={
                   // 저장할 값이 아니다. 표시하지 않으면 AI 도우미가 저장하지 않은 입력으로 보고 조회할 때마다 묻는다.
                   <div {...SCREEN_TOOL_AREA}>
                     <SegmentedControl
                       ariaLabel="보는 방법"
-                      options={[{ value: "group", label: `${groupNoun}별` }, { value: "list", label: "사진별" }, { value: "trash", label: "휴지통" }]}
+                      options={[{ value: "group", label: `${groupNoun}별` }, { value: "list", label: "사진별" }, { value: "folder", label: "폴더" }, { value: "trash", label: "휴지통" }]}
                       value={view}
-                      onChange={(v) => void leaveThen(applied, v as View, 0)}
+                      onChange={(v) => changeView(v as View)}
                       testId="photo-view"
                     />
                   </div>
                 }
               >
-                {total === 0 || !result ? (
+                {view === "folder" ? (
+                  <FolderView
+                    node={folder}
+                    onNode={setFolder}
+                    filters={applied}
+                    rev={folderRev}
+                    purposes={purposes}
+                    lineName={lines.labelOf}
+                    selected={selected}
+                    canSave={canSave}
+                    canDelete={canDelete}
+                    onSelect={(p) => void select(p)}
+                    onOpen={(p) => void select(p).then((ok) => ok && setViewerOpen(true))}
+                    leave={leave}
+                    onRegister={(attributes, purpose) => void openRegister(attributes, purpose)}
+                  />
+                ) : total === 0 || !result ? (
                   <ImageGroupList groups={[]} onSelect={() => {}} emptyMessage={empty} testId="photo-groups" />
                 ) : result.groups ? (
                   <>
@@ -431,14 +481,7 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
                 ) : (
                   <ImageGallery
                     aria-label="사진"
-                    items={listed.map((p) => ({
-                      id: p.fileId,
-                      src: thumbnailUrl(p.fileId, "small"),
-                      title: p.attributes[result.purpose.groupBy] ?? p.originalName,
-                      caption: [takenLabel(p.takenAt), tagText(p)].filter(Boolean).join("  "),
-                      kind: isVideo(p) ? ("video" as const) : ("image" as const),
-                      duration: durationLabel(p.durationMs),
-                    }))}
+                    items={listed.map((p) => toGalleryItem(p, p.attributes[result.purpose.groupBy]))}
                     selectedId={selected?.fileId}
                     onSelect={(id) => void pick(id)}
                     onOpen={(id) => void open(id)}
@@ -452,7 +495,7 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
             ) : null}
           </div>
         </ContentPanel>
-        <ContentPanel width={460}>
+        {view === "folder" && !selected ? null : <ContentPanel width={460}>
           {selected && draft && photoPurpose ? (
             <PhotoDetail
               photo={selected}
@@ -473,13 +516,13 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
               <ImageGroupList groups={[]} onSelect={() => {}} emptyMessage="왼쪽 목록에서 사진을 선택하세요." testId="photo-none" />
             </PanelFrame>
           )}
-        </ContentPanel>
+        </ContentPanel>}
       </ContentBody>
 
       <ImageViewer
         open={viewerOpen && selected !== null}
-        src={selected ? (isVideo(selected) ? thumbnailUrl(selected.fileId, "large") : originalUrl(selected.fileId)) : null}
-        video={selected && isVideo(selected) ? originalUrl(selected.fileId) : undefined}
+        src={selected ? (isVideo(selected) || !hasOriginal(selected) ? thumbnailUrl(selected.fileId, "large") : originalUrl(selected.fileId)) : null}
+        video={selected && isVideo(selected) && hasOriginal(selected) ? originalUrl(selected.fileId) : undefined}
         title={selected && photoPurpose ? [selected.attributes[photoPurpose.groupBy], tagText(selected), takenLabel(selected.takenAt)].filter(Boolean).join("  ") : ""}
         position={strip.length > 1 && at >= 0 ? `${at + 1} / ${strip.length}` : undefined}
         onPrev={step(-1)}

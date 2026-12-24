@@ -40,16 +40,21 @@ export const REST_ROUTES: Readonly<Record<string, readonly RestRoute[]>> = {
   "mcm/widgetmedia/file": [{ methods: READ, path: /^\/api\/mcm\/widgetMedia\/file\/[0-9a-f]{32}$/ }],
   // 사진 관리(m-mqc pages/qca/photoMng) — 미디어 관리 서버(MMS). 올리기(POST /api/mms/files)는 전용 라우트가 같은 목록으로 확인한다
   "mqc/photomng/search": [
-    { methods: READ, path: /^\/api\/mms\/(?:purposes|tags)$/ },
-    { methods: READ, path: /^\/api\/mms\/files(?:\/groups)?$/ },
+    { methods: READ, path: /^\/api\/mms\/(?:purposes|tags|folders)$/ },
+    { methods: READ, path: /^\/api\/mms\/files(?:\/(?:groups|folders))?$/ },
+    // ZIP 은 만들면서 내려보낸다. HEAD 는 사진을 모두 읽고 버리므로 받지 않는다
+    { methods: ["GET"], path: /^\/api\/mms\/files\/zip$/ },
+    // 코일 번호에 쓸 수 있는 글자는 MES 가 정한다(인코딩된 한 조각)
+    { methods: READ, path: /^\/api\/mms\/coils\/(?:last|[^/]+\/history)$/ },
     { methods: READ, path: /^\/api\/mms\/files\/[0-9a-f]{32}(?:\/(?:original|thumbnail|history|tag-history))?$/ },
   ],
   "mqc/photomng/save": [
-    { methods: ["POST"], path: /^\/api\/mms\/(?:files|files\/tags|tags)$/ },
-    { methods: ["PATCH"], path: /^\/api\/mms\/files\/[0-9a-f]{32}$/ },
+    { methods: ["POST"], path: /^\/api\/mms\/(?:files|files\/tags|tags|folders|coil-links)$/ },
+    { methods: ["POST"], path: /^\/api\/mms\/folders\/[0-9a-f]{32}\/files$/ },
+    { methods: ["PATCH"], path: /^\/api\/mms\/(?:files|folders)\/[0-9a-f]{32}$/ },
   ],
   "mqc/photomng/delete": [
-    { methods: ["DELETE"], path: /^\/api\/mms\/files\/[0-9a-f]{32}$/ },
+    { methods: ["DELETE"], path: /^\/api\/mms\/(?:files|folders|coil-links)\/[0-9a-f]{32}$/ },
     { methods: ["POST"], path: /^\/api\/mms\/files\/[0-9a-f]{32}\/restore$/ },
   ],
 };

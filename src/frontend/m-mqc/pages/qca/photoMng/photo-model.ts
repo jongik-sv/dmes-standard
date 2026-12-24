@@ -1,9 +1,9 @@
 /** 사진 관리 — 조회 조건, 입력 검사, 표시 글을 만드는 순수 함수. */
-import type { ImageFileRule, ImageStripItem } from "@dk-oasis/shared/image-gallery";
+import type { ImageFileRule, ImageGalleryItem, ImageStripItem } from "@dk-oasis/shared/image-gallery";
 import { thumbnailUrl, type Photo, type PhotoGroups, type PhotoPage, type Purpose, type PurposeItem, type Tag } from "./photo-api";
 
-/** 사진을 보는 방법. 묶음(코일·샘플)마다 한 줄, 사진마다 한 칸, 휴지통. */
-export type View = "group" | "list" | "trash";
+/** 사진을 보는 방법. 묶음(코일·샘플)마다 한 줄, 사진마다 한 칸, 폴더, 휴지통. */
+export type View = "group" | "list" | "folder" | "trash";
 
 export interface Filters {
   purpose: string;
@@ -87,6 +87,8 @@ export const tagText = (photo: Photo) =>
   photo.tags.filter((t) => t.groupCode === DEFECT_GROUP).map((t) => t.name).join(", ");
 
 export const isVideo = (photo: Photo) => photo.mediaKind === "VIDEO";
+/** 원본이 서버에 있는지. 내보내고 비운 사진은 축소 이미지만 볼 수 있다. */
+export const hasOriginal = (photo: Photo) => photo.original !== false;
 
 export const toStripItem = (photo: Photo): ImageStripItem => ({
   id: photo.fileId,
@@ -95,6 +97,16 @@ export const toStripItem = (photo: Photo): ImageStripItem => ({
   width: photo.width,
   height: photo.height,
   note: tagText(photo) || undefined,
+  kind: isVideo(photo) ? "video" : "image",
+  duration: durationLabel(photo.durationMs),
+});
+
+/** @param title 비면 파일 이름 */
+export const toGalleryItem = (photo: Photo, title?: string): ImageGalleryItem => ({
+  id: photo.fileId,
+  src: thumbnailUrl(photo.fileId, "small"),
+  title: title || photo.originalName,
+  caption: [takenLabel(photo.takenAt), tagText(photo)].filter(Boolean).join("  "),
   kind: isVideo(photo) ? "video" : "image",
   duration: durationLabel(photo.durationMs),
 });
