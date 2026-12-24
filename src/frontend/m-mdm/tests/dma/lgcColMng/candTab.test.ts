@@ -210,7 +210,7 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     await render();
     expect(last("candSearch")).toEqual({ page: 1, pageSize: 200 });
     const text = visibleText(container);
-    expect(text).toContain("남은 한글 모르는 낱말 2 / 3 · 모르는 낱말로 막힌 기존 컬럼 340");
+    expect(text).toContain("남은 낱말 2 / 3");
     expect(text).toContain("모델: qwen3");
     expect(text).not.toContain("다음 단계에서 열립니다");
     const tabs = [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent?.trim());
@@ -226,6 +226,24 @@ describe("CandTab (탭 ② 용어 대상·내용 유추)", () => {
     for (const label of ["선택 유추 실행", "유추 전 전체 실행", "확인함 일괄 등록", "모르는 낱말 모으기", "다시 분해(전체)", "참고 사전 올리기", "추천 찾기 실행", "합성어 직접 추가"]) {
       expect(findButton(container, label).disabled, label).toBe(false);
     }
+  });
+
+  it("진행 현황과 진행 순서는 접힌 채 열리고, 한 단추로 함께 펴고 접는다. 접어도 작업 단추는 남는다", async () => {
+    await render();
+    const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const shown = () => [q("lgc-cand-goal-text") != null, q("lgc-cand-steps") != null];
+    expect(shown()).toEqual([false, false]);
+    expect(q("lgc-cand-goal-toggle")!.getAttribute("aria-expanded")).toBe("false");
+    expect(findButton(container, "모르는 낱말 모으기")).toBeTruthy();
+
+    await act(async () => q("lgc-cand-goal-toggle")!.click());
+    expect(shown()).toEqual([true, true]);
+    expect(visibleText(q("lgc-cand-goal-text")!)).toBe("남은 한글 모르는 낱말 2 / 3 · 모르는 낱말로 막힌 기존 컬럼 340");
+    expect(visibleText(container)).not.toContain("남은 낱말 2 / 3");
+    expect(q("lgc-cand-goal-toggle")!.textContent).toBe("현황·순서 접기");
+
+    await act(async () => q("lgc-cand-goal-toggle")!.click());
+    expect(shown()).toEqual([false, false]);
   });
 
   it("상태 탭 — 그 상태로 다시 조회", async () => {

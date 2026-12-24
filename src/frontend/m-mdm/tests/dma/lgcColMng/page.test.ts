@@ -209,6 +209,30 @@ describe("LgcColMngPage", () => {
     expect(calls.filter((c) => c.action === "search").at(-1)?.params).toEqual({ page: 1, pageSize: 200, regTarget: "Y", mapStat: "DRAFT" });
   });
 
+  it("조회조건은 접힌 채 열린다 — 접힌 채로도 첫 조회를 하고, 펼쳐서 바꾼 조건은 접으면 요약에 보인다", async () => {
+    await render();
+    expect(calls.filter((c) => c.action === "search")).toHaveLength(1);
+    const toggle = () => container.querySelector<HTMLElement>('[data-testid="search-fold-toggle"]')!;
+    const summary = () => container.querySelector('[data-testid="search-fold-summary"]');
+    const fold = () => document.getElementById(toggle().getAttribute("aria-controls")!)!;
+    expect(fold().querySelector(".search-area")).not.toBeNull();
+    expect(fold().hasAttribute("inert")).toBe(true);
+    expect(summary()!.textContent).toBe("조건 없음");
+
+    await act(async () => toggle().click());
+    expect(fold().hasAttribute("inert")).toBe(false);
+    expect(summary()).toBeNull();
+    const map = Array.from(fold().querySelectorAll<HTMLSelectElement>("select")).at(-1)!;
+    await act(async () => {
+      map.value = "DRAFT";
+      map.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => toggle().click());
+    expect(summary()!.textContent).toBe("맵핑: 가안");
+    // 접었다 펴는 것만으로는 다시 조회하지 않는다.
+    expect(calls.filter((c) => c.action === "search")).toHaveLength(1);
+  });
+
   it("컬럼 목록 — 상태는 전체 이름 배지 하나 + 섞임 표시, 가안 배지는 물리명 앞", async () => {
     await render();
     type Col = { key: string; render?: (v: unknown, row: Record<string, unknown>) => unknown; tooltip?: unknown };

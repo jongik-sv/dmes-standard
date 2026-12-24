@@ -9,9 +9,9 @@
  * 상단 단추는 탭 ① 의 단추(조회·올리기·다듬기·분해)만 있다. 탭 ① 의 체크 단추(등록 대상·보류·제외·되돌리기·엑셀 내려받기)는 탭 안 상태 탭 줄에,
  * 탭 ②·③ 은 [조회]를 비롯한 단추를 탭 안에 둔다(머리 단추와 겹치지 않게). 단추 `action` 은 기능설계서 §6.2 의 서버 action 이름이다.
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 
-import { canDoButton, useUserButtonRbac, type PageButton } from "@dk-oasis/shared/layout";
+import { SearchFoldButton, canDoButton, useUserButtonRbac, type PageButton, type SearchFoldCondition } from "@dk-oasis/shared/layout";
 import { Badge } from "@dk-oasis/shared/form";
 import { Tabs, type TabItem } from "@dk-oasis/shared/tabs";
 import { DetailPopover } from "@dk-oasis/shared/detail-popover";
@@ -47,6 +47,10 @@ export default function LgcColMngPage() {
   /** [용어 대상 탭에서 보기] 로 넘긴 낱말 — 탭 ② 가 그 낱말을 고른 채 연다. */
   const [focusWord, setFocusWord] = useState<string | null>(null);
   const legacyRef = useRef<LegacyTabHandle>(null);
+  /** 조회조건은 접힌 채 연다 — 그리드 자리를 넓힌다(2026-12-24). 탭을 오가도 펼친 상태는 그대로다. */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchConds, setSearchConds] = useState<SearchFoldCondition[]>([]);
+  const searchFoldId = useId();
 
   /** 용어 대상 탭으로 — 낱말을 주면 그 낱말을 연다. 빈 글이면 탭만 옮긴다. */
   const openCand = useCallback((word: string) => {
@@ -86,6 +90,7 @@ export default function LgcColMngPage() {
         <div style={{ flex: 1, minWidth: 0 }}>
           <Tabs title="기존 컬럼 관리" items={TAB_ITEMS} activeKey={tab} onChange={(k) => setTab(k as TabKey)} />
         </div>
+        {tab === "legacy" ? <SearchFoldButton foldId={searchFoldId} open={searchOpen} onToggle={setSearchOpen} conditions={searchConds} /> : null}
         {resultText ? (
           <span data-testid="lgc-head-result" style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
             {resultText}
@@ -124,6 +129,9 @@ export default function LgcColMngPage() {
           onOpenCand={openCand}
           canEditClean={canDoButton(rbac, SCREEN_ID, "editClean")}
           onListCheckedChange={setListChecked}
+          searchOpen={searchOpen}
+          searchFoldId={searchFoldId}
+          onConditionsChange={setSearchConds}
         />
       </div>
       {tab === "cand" ? <CandTab focusWord={focusWord} /> : null}

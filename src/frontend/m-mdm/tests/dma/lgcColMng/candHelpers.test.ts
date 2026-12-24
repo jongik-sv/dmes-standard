@@ -33,6 +33,7 @@ import {
   abbrHintTitle,
   abbrHintTone,
   columnPieces,
+  goalLeftText,
   goalText,
   inferDoneText,
   inferProgressText,
@@ -165,6 +166,11 @@ describe("머리·상태 탭", () => {
     expect(goalText({ round: 2, unknownLeft: 1, unknownTotal: 5, descLeft: 3, descTotal: 4645, colsBlocked: 0 }, {})).toBe(
       "지금 2회차 · 남은 한글 모르는 낱말 1 / 5 · 분해 안 끝난 설명 3 / 4,645 · 모르는 낱말로 막힌 기존 컬럼 0",
     );
+  });
+
+  it("접힌 목표 머리 — 남은 낱말 / 전체", () => {
+    expect(goalLeftText({ unknownLeft: 910, unknownTotal: 1742, colsBlocked: 0 }, { ALL: 3 })).toBe("남은 낱말 910 / 1,742");
+    expect(goalLeftText({ unknownLeft: 2, colsBlocked: 0 }, { ALL: 3 })).toBe("남은 낱말 2 / 3");
   });
 
   it("상태 탭 글·등록 비율", () => {

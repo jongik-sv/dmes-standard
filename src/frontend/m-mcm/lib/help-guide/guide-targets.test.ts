@@ -51,6 +51,18 @@ describe("guide-targets", () => {
     expect(fieldValue(findField("정의", roots)!)).toBe("뜻");
   });
 
+  it("접힌 조회조건 안의 칸은 펼치기 단추를 강조하고, 펼치면 그 칸을 강조한다", () => {
+    document.body.innerHTML = `<div class="portal-shell__tab-page" data-active="true">
+      <button id="open" aria-controls=":r1:">조회조건 펼치기</button>
+      <div id=":r1:" inert><div class="search-field" id="f"><span class="search-field__label">테이블명</span><input value="M47"></div></div></div>`;
+    const step = analyzeStep(1, "「테이블명」에 `M47` 을 입력하세요.");
+    expect(stepTargets(step, null, guideRoots()).map((e) => e.id)).toEqual(["open"]);
+    // 칸 자체는 찾아서 넣은 값을 확인할 수 있다.
+    expect(fieldValue(findField("테이블명", guideRoots())!)).toBe("M47");
+    document.getElementById(":r1:")!.removeAttribute("inert");
+    expect(stepTargets(step, null, guideRoots()).map((e) => e.id)).toEqual(["f"]);
+  });
+
   it("폼 라벨의 * 를 빼고 찾고, 칸 값을 읽는다", () => {
     document.body.innerHTML = HTML;
     const f = findField("표기", guideRoots());

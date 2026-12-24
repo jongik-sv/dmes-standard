@@ -27,6 +27,7 @@ import {
   registerGate,
   propPhysText,
   resultCountText,
+  filledConditions,
   runUntilDone,
   sendInChunks,
   skippedNotes,
@@ -177,6 +178,20 @@ describe("올리기 결과 글 — 서버 회차 누계", () => {
     expect(resultCountText(undefined, 7)).toBeNull();
     expect(resultCountText(20954, 6842)).toBe("조회 결과 20,954행 · 컬럼명 6,842종");
     expect(resultCountText(0, undefined)).toBe("조회 결과 0행");
+  });
+});
+
+describe("filledConditions — 접힌 조회조건 요약", () => {
+  it("값이 있는 칸만 칸 순서대로, 고르기 칸은 화면 글로. 상태는 상태 탭에 보이므로 뺀다", () => {
+    expect(filledConditions(EMPTY_FILTER)).toEqual([]);
+    expect(filledConditions({ ...EMPTY_FILTER, tableName: "  ", status: "HOLD" })).toEqual([]);
+    expect(filledConditions({ ...EMPTY_FILTER, srcSys: "MES", keyword: " 탈지 ", splitFilter: "UNKNOWN", regTarget: "N", mapStat: "DRAFT" })).toEqual([
+      { label: "원천 시스템", value: "MES" },
+      { label: "컬럼명·설명", value: "탈지" },
+      { label: "분해 결과", value: "모르는 낱말 남음" },
+      { label: "등록 대상", value: "대상 아님" },
+      { label: "맵핑", value: "가안" },
+    ]);
   });
 });
 
