@@ -215,9 +215,19 @@ class LayoutHeaderConfirmImpactSqliteTest extends LayoutServiceTestSupport {
         });
     }
 
+    /**
+     * SNT_ORD 도메인의 자리수를 바꾼다. 저장 때 값은 도메인 자리수를(L12), 표현 자리(WIDTH)는 도메인을(L14) 지켜야 하므로,
+     * 재정의 넘침은 전문을 저장한 뒤 도메인이 줄었을 때만 생긴다.
+     */
+    private void sntOrdDigits(int digits) {
+        jdbc.update("UPDATE TB_MDM_COLUMN SET DOMAIN_ID = ? WHERE PHYS_NAME = 'SNT_ORD'",
+                domain("T_NUM_" + digits, "QTY", "NUMBER", digits, 0, null));
+    }
+
     /** 숫자 CONST 항목의 표현 자리수(WIDTH)를 줄이면 그 항목을 재정의한 전문의 값이 넘친다 — L12 오류(직렬화가 넘침으로 실패한다). */
     @Test
     void overrideLongerThanNewItemWidthIsAnError() {
+        sntOrdDigits(8);
         Map<String, Object> ord = item("CONST", "SNT_ORD", "1");
         ord.put("NUM_FORMAT", "SIGN=N;ZERO=Y;SCALE=0;WIDTH=8");
         long h = saveHeader(headerReq(uniq("순번 헤더 "), r -> {}), numbered(new ArrayList<>(List.of(ord, filler(2)))));
@@ -226,6 +236,7 @@ class LayoutHeaderConfirmImpactSqliteTest extends LayoutServiceTestSupport {
                 List.of(constRow(h, 1, "1234567")), numbered(new ArrayList<>(List.of(filler(10)))));
         long msg = ((Number) saved.get("layoutId")).longValue();
         release(msg, "1.000", MESSAGE_FROM);
+        sntOrdDigits(5);
         Map<String, Object> narrow = new LinkedHashMap<>(ord);
         narrow.put("NUM_FORMAT", "SIGN=N;ZERO=Y;SCALE=0;WIDTH=5");
         String ver = newMajorHeader(h, numbered(new ArrayList<>(List.of(narrow, filler(5)))));
@@ -405,6 +416,7 @@ class LayoutHeaderConfirmImpactSqliteTest extends LayoutServiceTestSupport {
     /** "전" 합성에도 이미 넘치던 재정의는 오류가 아니라 경고(Ruling P3-25). */
     @Test
     void preexistingOverrideOverflowIsOnlyAWarning() {
+        sntOrdDigits(8);
         Map<String, Object> ord = item("CONST", "SNT_ORD", "1");
         ord.put("NUM_FORMAT", "SIGN=N;ZERO=Y;SCALE=0;WIDTH=8");
         long h = saveHeader(headerReq(uniq("순번 헤더 "), r -> {}), numbered(new ArrayList<>(List.of(ord, filler(2)))));
@@ -412,6 +424,7 @@ class LayoutHeaderConfirmImpactSqliteTest extends LayoutServiceTestSupport {
         Map<String, Object> saved = layoutService.save(layoutReq(uniq("순번 재정의 전문 "), null, r -> {}), List.of(headerRow(h)),
                 List.of(constRow(h, 1, "1234567")), numbered(new ArrayList<>(List.of(filler(10)))));
         release(((Number) saved.get("layoutId")).longValue(), "1.000", MESSAGE_FROM);
+        sntOrdDigits(5);
         Map<String, Object> narrow = new LinkedHashMap<>(ord);
         narrow.put("NUM_FORMAT", "SIGN=N;ZERO=Y;SCALE=0;WIDTH=5");
         String narrowed = newMajorHeader(h, numbered(new ArrayList<>(List.of(narrow, filler(5)))));
