@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=35a53560107c2f99d1d0c96e92ea0eca1b5d5fa3bbd6cc97802830ddec291231 -->
+<!-- AUTO-GENERATED scripts/help/build-help.mjs — 직접 고치지 않는다. src-sha256=48ef4b38ab6fc7368f8237249cb1d0209f0a8ab9f6a304bba5450b365e43ca61 -->
 # 사진 관리 (mqc:qca/photoMng)
 하는 일: 부적합·샘플 사진과 동영상을 올리고, 코일이나 샘플마다 모아 봅니다
 담당자: 홍길동(샘플) · 정보기술팀 · ☎ 1001 · sample@example.com
@@ -17,5 +17,6 @@
 - 사진 등록하기 → photoMng#사진-등록하기
 - 업무 정보 고치기 → photoMng#업무-정보-고치기
 - 삭제하고 되돌리기 → photoMng#삭제하고-되돌리기
+- AI 도우미로 등록하기 → photoMng#ai-도우미로-등록하기
 - 자주 나는 문제 → photoMng#자주-나는-문제
 낱말: 용도 = 사진을 올리는 까닭. 용도마다 입력하는 칸이 다릅니다 / 불량 유형 = 사진에 붙이는 태그. 한 장에 여러 개를 붙일 수 있습니다 / 휴지통 = 삭제한 사진을 모아 두는 곳. 되돌릴 수 있습니다

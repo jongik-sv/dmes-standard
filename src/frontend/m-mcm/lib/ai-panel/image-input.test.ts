@@ -21,8 +21,10 @@ const qualities = (c: ReturnType<typeof codec>) => c.encode.mock.calls.map((a) =
 describe("prepareImages", () => {
   it("작으면 PNG 로, 줄이지 않고 보낸다", async () => {
     const c = codec(3);
-    const r = await prepareImages([file("가.png")], { codec: c });
+    const original = file("가.png");
+    const r = await prepareImages([original], { codec: c });
     expect(r.errors).toEqual([]);
+    expect(r.images[0].file).toBe(original);
     expect(r.images).toMatchObject([{ name: "가.png", dataUrl: "data:image/png;base64,AAAA", bytes: 3 }]);
     expect(c.encode).toHaveBeenCalledWith(expect.anything(), 800, 600, "image/png");
     expect(c.close).toHaveBeenCalledTimes(1);

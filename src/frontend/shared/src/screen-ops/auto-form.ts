@@ -158,7 +158,8 @@ interface GroupLabel {
 const named = (raw: string | null | undefined, row?: number): GroupLabel => ({ text: clean(raw), ...(row === undefined ? {} : { row }), ...(starred(raw) ? { required: true } : {}) });
 
 export function isVisible(el: HTMLElement): boolean {
-  if (!el.isConnected) return false;
+  // 닫히는 효과가 도는 창(modal.tsx)은 이미 닫힌 것으로 본다.
+  if (!el.isConnected || el.closest("[data-closing]")) return false;
   return typeof el.checkVisibility === "function" ? el.checkVisibility({ visibilityProperty: true }) : true;
 }
 
@@ -184,7 +185,7 @@ function stackOf(el: HTMLElement): number {
 }
 
 /**
- * 보이는 대화 상자 — 아래에서 위 순서. z-index(바깥 요소) → 처음 본 순서 → 문서 순서로 정한다.
+ * 보이는 대화 상자(닫히는 중인 것은 뺀다) — 아래에서 위 순서. z-index(바깥 요소) → 처음 본 순서 → 문서 순서로 정한다.
  * Mantine 은 닫힌 창의 뿌리도 그려 두므로 문서 순서만으로는 나중에 뜬 알림 창이 화면 창 아래로 셀 수 있다.
  */
 export function openDialogs(): HTMLElement[] {

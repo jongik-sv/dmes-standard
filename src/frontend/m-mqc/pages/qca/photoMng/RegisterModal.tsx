@@ -36,7 +36,8 @@ export interface RegisterModalProps {
   onTagCreated: (tag: Tag) => void;
   onClose: () => void;
   /** 하나라도 저장됐을 때. */
-  onSaved: (saved: Photo[]) => void;
+  /** 목록이 새로 채워지면 끝난다. */
+  onSaved: (saved: Photo[]) => Promise<void>;
 }
 
 export function RegisterModal({ start, purposes, tags, onTagCreated, onClose, onSaved }: RegisterModalProps) {
@@ -116,13 +117,14 @@ export function RegisterModal({ start, purposes, tags, onTagCreated, onClose, on
     }
     uploadRef.current = null;
     setUpload(null);
-    if (saved.length > 0) onSaved(saved);
     const rest = files.filter((f) => !done.has(f));
     if (rest.length === 0) onClose();
     else {
       setFiles(rest);
       setSummary(`${files.length}개 가운데 ${saved.length}개를 저장했습니다. 남은 파일을 확인하고 다시 저장하세요.`);
     }
+    // 목록이 바뀐 뒤에 결과를 알린다. 먼저 알리면 AI 도우미가 옛 목록을 읽고 저장되지 않은 것으로 답한다.
+    if (saved.length > 0) await onSaved(saved);
     if (same.length > 0) {
       showMessage({ message: `저장했습니다. 다음 파일은 이미 등록된 사진과 내용이 같습니다.\n${same.join("\n")}`, alertType: "info" });
     } else if (rest.length === 0) {

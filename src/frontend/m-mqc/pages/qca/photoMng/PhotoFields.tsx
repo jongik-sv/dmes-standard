@@ -95,8 +95,9 @@ function TagRow({ group, all, tagIds, onChange, disabled, onCreated }: {
           value={picked}
           readOnly={disabled}
           onChange={(next) => {
-            const changed = [...next, ...picked].find((id) => next.includes(id) !== picked.includes(id));
-            if (changed) onChange(toggleTag(all, tagIds, changed));
+            // 사람은 하나씩 누르지만 AI 도우미는 여러 개를 한 번에 바꾼다. 떼는 것을 먼저 한다.
+            const changed = [...picked.filter((id) => !next.includes(id)), ...next.filter((id) => !picked.includes(id))];
+            if (changed.length > 0) onChange(changed.reduce((ids, id) => toggleTag(all, ids, id), tagIds));
           }}
           testId={`photo-tags-${group.code}`}
         />

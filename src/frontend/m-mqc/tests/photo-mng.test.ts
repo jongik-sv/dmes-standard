@@ -4,6 +4,8 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TabPageContext } from "@dk-oasis/shared/portal-shell";
+import { attachedFiles, createScreenSession, screenOpsStore } from "@dk-oasis/shared/screen-ops";
 import { DmesUiProvider } from "@dk-oasis/shared/ui-provider";
 import { toEntries } from "../pages/qca/photoMng/HistoryModal";
 import PhotoMngPage from "../pages/qca/photoMng/page";
@@ -158,7 +160,7 @@ describe("화면", () => {
   let root: Root;
   let calls: { method: string; path: string; query: URLSearchParams; body: unknown }[];
   let photos: Photo[];
-  let answers: Record<string, () => Response>;
+  let answers: Record<string, () => Response | Promise<Response>>;
   let uploads: { url: string; form: FormData }[];
   let actions: string[];
 
@@ -400,6 +402,46 @@ describe("화면", () => {
     expect(byId("photo-register-summary")!.textContent).toContain("2개 가운데 1개를 저장했습니다.");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("이미지가 아닙니다");
     expect(strip("C300")).toHaveLength(1);
+  });
+
+  it("AI 도우미가 목록을 읽고, 채팅에 붙인 그림을 등록 창에 넣어 원본을 올린다", async () => {
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as never);
+    await act(async () => root.render(h(DmesUiProvider, null, h(TabPageContext.Provider, { value: { tabId: "t", pageId: "mqc:qca/photoMng" } as never }, h(PhotoMngPage)))));
+    await settle(80);
+    const session = createScreenSession(() => screenOpsStore.get("t"));
+    expect(session.describe()!.grids.find((g) => g.gridId === "photos")).toMatchObject({ title: "코일 목록, 전체 2건", rowCount: 2 });
+    expect((await session.rows("photos")).rows[0]).toMatchObject({ __key: "C100", "코일 번호": "C100", "사진 수": 14 });
+    // 보는 방법은 저장할 값이 아니다. 눌러도 저장하지 않은 입력으로 보지 않는다.
+    await click([...document.querySelectorAll<HTMLElement>('[data-testid="photo-view"] label')].find((l) => l.textContent === "사진별"));
+    expect(session.touched()).toBe(false);
+    expect((await session.rows("photos")).rows[0]).toMatchObject({ __key: "a0", "코일 번호": "C100", "불량 유형": "스크래치", "촬영 일시": "2026-12-23 14:05" });
+
+    const original = new File([jpegWith("2026:12:20 08:07:12", true)], "앞면.jpg", { type: "image/jpeg" });
+    attachedFiles.add([original]);
+    await click(button("신규"));
+    const form = () => session.describe()!.forms[0];
+    const fill = (key: string, value: string) => session.fillCell(form().gridId, form().key, key, value);
+    fill("사진 파일", "앞면.jpg");
+    fill("코일 번호", "C300");
+    fill("불량 유형", "스크래치,찍힘");
+    await act(async () => void session.commit());
+    expect(form().fields.find((f) => f.key === "불량 유형")?.value).toBe("SCR,DENT");
+    await settle();
+    // 목록이 늦게 와도, 결과를 알릴 때는 창이 닫히고 목록이 바뀌어 있어야 한다.
+    answers["GET files/groups"] = () => new Promise<Response>((r) => setTimeout(() => r(mms("GET", "files/groups", new URLSearchParams("purpose=DEF&top=12"), {})), 150));
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const pressed = await session.pressButton(session.findButton("저장 (사진 등록)"), { confirmed: true, stillValid: () => true });
+    const after = session.describe()!;
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    expect(pressed.messages.map((m) => m.text)).toEqual(["저장되었습니다."]);
+    expect([pressed.dialog, pressed.forms.filter((f) => f.gridId.startsWith("dialog"))]).toEqual([undefined, []]);
+    expect(after.grids.find((g) => g.gridId === "photos")).toMatchObject({ title: "코일 목록, 전체 3건", rowCount: 3 });
+    expect(uploads).toHaveLength(1);
+    const sent = uploads[0].form.get("file") as File;
+    expect([sent.name, sent.size]).toEqual(["앞면.jpg", original.size]);
+    expect([uploads[0].form.get("takenAt"), uploads[0].form.getAll("tagId")]).toEqual(["2026-12-20T08:07:12", ["SCR", "DENT"]]);
+    attachedFiles.clear();
   });
 
   it("권한이 없으면 빈 목록과 상세에 등록 단추가 없다", async () => {
