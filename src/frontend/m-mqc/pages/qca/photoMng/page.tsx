@@ -6,12 +6,13 @@
  * 부적합 사진, 샘플 사진처럼 용도마다 다른 업무 정보를 붙여 올리고 찾는다. 사진은 용도에 정한 항목(코일 번호, 샘플 번호)으로 묶어 보인다.
  * 저장하는 곳은 미디어 관리 서버(MMS)다. 용도와 입력 항목은 그 서버의 등록 정보를 따른다.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ContentBody, ContentPanel, PageLayout, PanelFrame, SearchArea, SearchField } from "@dk-oasis/shared/layout";
 import { Button, LoadingOverlay, NoticeBox, SegmentedControl, Spinner, useBusy } from "@dk-oasis/shared/form";
 import { Pagination } from "@dk-oasis/shared/grid";
 import { ImageGallery, ImageGroupList, ImageViewer } from "@dk-oasis/shared/image-gallery";
 import { useConfirm, useMessage } from "@dk-oasis/shared/message-provider";
+import { SCREEN_TOOL_AREA, useScreenLimited, useScreenList } from "@dk-oasis/shared/screen-ops";
 import { canDoButton, useCarryRestored, useCarryState, useUserButtonRbac } from "@dk-oasis/shared/portal-shell";
 import { HistoryModal } from "./HistoryModal";
 import { PhotoDetail } from "./PhotoDetail";
@@ -23,7 +24,7 @@ import {
 } from "./photo-api";
 import {
   DEFECT_GROUP, GROUP_ALL, GROUP_PAGE_SIZE, GROUP_TOP, LINE_ITEM, NO_DEFECT_TAG, PHOTO_PAGE_SIZE,
-  changesOf, checkDraft, durationLabel, emptyFilters, groupItemOf, groupNounOf, has, isVideo, tagText, takenLabel, toDraft, toQuery, toStripItem,
+  changesOf, checkDraft, durationLabel, emptyFilters, groupItemOf, groupNounOf, has, isVideo, listTable, tagText, takenLabel, toDraft, toQuery, toStripItem,
   type Draft, type Filters, type View,
 } from "./photo-model";
 
@@ -276,7 +277,7 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
     setFilters(next);
     show(last);
     void loadSiblings(last);
-    void search(next, "group", 0);
+    return search(next, "group", 0);
   };
 
   const openRegister = async (attributes: Record<string, string> = {}, purpose = filters.purpose) => {
@@ -322,6 +323,18 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
   const pageSize = view === "group" ? GROUP_PAGE_SIZE : PHOTO_PAGE_SIZE;
   const conditions = Object.entries(applied).some(([key, value]) => key !== "purpose" && value !== "");
   const busy = isBusy("save");
+
+  // 그림 목록은 표가 아니라서 AI 도우미가 읽을 수 있게 따로 올린다.
+  const table = useMemo(() => listTable(result, lines.labelOf), [result, lines.labelOf]);
+  useScreenList({
+    gridId: "photos",
+    title: `${view === "group" ? groupNoun : view === "trash" ? "휴지통 사진" : "사진"} 목록, 전체 ${total}건`,
+    columns: table.columns,
+    rows: table.rows,
+    loading: isBusy("list"),
+    onOpen: (key) => void pick(result?.groups?.items.find((g) => g.value === key)?.files[0]?.fileId ?? key),
+  });
+  useScreenLimited(total > pageSize);
 
   const empty = failed ? (
     <NoticeBox tone="danger" alert>{failed}</NoticeBox>
@@ -378,13 +391,16 @@ function PhotoMng({ purposes, initialTags }: { purposes: Purpose[]; initialTags:
                 title={view === "group" ? groupNoun : view === "trash" ? "휴지통 사진" : "사진"}
                 count={total}
                 right={
-                  <SegmentedControl
-                    ariaLabel="보는 방법"
-                    options={[{ value: "group", label: `${groupNoun}별` }, { value: "list", label: "사진별" }, { value: "trash", label: "휴지통" }]}
-                    value={view}
-                    onChange={(v) => void leaveThen(applied, v as View, 0)}
-                    testId="photo-view"
-                  />
+                  // 저장할 값이 아니다. 표시하지 않으면 AI 도우미가 저장하지 않은 입력으로 보고 조회할 때마다 묻는다.
+                  <div {...SCREEN_TOOL_AREA}>
+                    <SegmentedControl
+                      ariaLabel="보는 방법"
+                      options={[{ value: "group", label: `${groupNoun}별` }, { value: "list", label: "사진별" }, { value: "trash", label: "휴지통" }]}
+                      value={view}
+                      onChange={(v) => void leaveThen(applied, v as View, 0)}
+                      testId="photo-view"
+                    />
+                  </div>
                 }
               >
                 {total === 0 || !result ? (

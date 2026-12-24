@@ -40,12 +40,18 @@
 | 동작 | 메서드 | MMS 호출 | 처리 내용 |
 |---|---|---|---|
 | 화면 열기 | `PhotoMngPage` | `GET purposes` · `tags` | 용도와 태그를 받은 뒤 조건과 입력 칸을 만듭니다 |
-| [조회] | `search` :117 | `GET files/groups`(코일별) · `files`(사진별·휴지통) | 실패하면 앞 결과를 지우고 까닭을 표시합니다 |
-| [n장 더] | `expand` :284 | `GET files` | 그 묶음의 사진을 200장까지 받습니다 |
-| 사진 선택 | `loadSiblings` :159 | `GET files` | 같은 묶음의 사진을 200장까지 받습니다 |
-| [저장] | `handleSave` :212 | `PATCH files/{id}` → `POST files/tags` | 고친 칸만 `version` 과 함께 보냅니다. 태그가 실패해도 정보는 저장된 상태입니다 |
-| [삭제] · [되돌리기] | `handleTrash` :240 · `handleRestore` :255 | `DELETE files/{id}` · `POST files/{id}/restore` | 휴지통에 넣고 꺼냅니다. 파일은 지우지 않습니다 |
-| 등록 [저장] | `save` (`RegisterModal.tsx` :83) | `POST files` | 파일마다 한 번씩 부릅니다. 하나가 실패해도 계속합니다 |
+| [조회] | `search` :118 | `GET files/groups`(코일별) · `files`(사진별·휴지통) | 실패하면 앞 결과를 지우고 까닭을 표시합니다 |
+| [n장 더] | `expand` :290 | `GET files` | 그 묶음의 사진을 200장까지 받습니다 |
+| 사진 선택 | `loadSiblings` :163 | `GET files` | 같은 묶음의 사진을 200장까지 받습니다 |
+| [저장] | `handleSave` :218 | `PATCH files/{id}` → `POST files/tags` | 고친 칸만 `version` 과 함께 보냅니다. 태그가 실패해도 정보는 저장된 상태입니다 |
+| [삭제] · [되돌리기] | `handleTrash` :246 · `handleRestore` :261 | `DELETE files/{id}` · `POST files/{id}/restore` | 휴지통에 넣고 꺼냅니다. 파일은 지우지 않습니다 |
+| 등록 [저장] | `save` (`RegisterModal.tsx` :84) | `POST files` | 파일마다 한 번씩 부릅니다. 하나가 실패해도 계속합니다 |
+
+### AI 도우미
+
+- 그림 목록은 표가 아니라서 `useScreenList` 로 지금 보이는 목록을 AI 도우미에 올립니다. 내용은 `listTable`(`photo-model.ts`)이 만듭니다.
+- 채팅에 붙인 그림의 원본은 브라우저 메모리에 있습니다(`attachedFiles`, 최근 30개). 서버에는 저장하지 않고, [새 대화]를 누르거나 포털을 새로 고치면 지웁니다.
+- 등록 창의 「사진 파일」 칸은 붙인 그림 가운데 형식과 크기가 맞는 것만 AI 도우미에 이름으로 보여 줍니다. AI 가 이름을 넣으면 원본이 들어갑니다. 등록은 사람이 할 때와 같은 경로와 권한입니다.
 
 ## 데이터 규칙
 

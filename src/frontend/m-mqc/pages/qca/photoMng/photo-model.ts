@@ -1,6 +1,6 @@
 /** 사진 관리 — 조회 조건, 입력 검사, 표시 글을 만드는 순수 함수. */
 import type { ImageFileRule, ImageStripItem } from "@dk-oasis/shared/image-gallery";
-import { thumbnailUrl, type Photo, type Purpose, type PurposeItem, type Tag } from "./photo-api";
+import { thumbnailUrl, type Photo, type PhotoGroups, type PhotoPage, type Purpose, type PurposeItem, type Tag } from "./photo-api";
 
 /** 사진을 보는 방법. 묶음(코일·샘플)마다 한 줄, 사진마다 한 칸, 휴지통. */
 export type View = "group" | "list" | "trash";
@@ -98,6 +98,32 @@ export const toStripItem = (photo: Photo): ImageStripItem => ({
   kind: isVideo(photo) ? "video" : "image",
   duration: durationLabel(photo.durationMs),
 });
+
+/** 보이는 목록을 글자 표로 바꾼다. AI 도우미가 조회 결과를 읽을 때 쓴다. 행 키는 묶음 값이나 사진 ID 다. */
+export function listTable(
+  result: { purpose: Purpose; groups?: PhotoGroups; photos?: PhotoPage } | null, lineName: (code: string) => string,
+): { columns: string[]; rows: Record<string, unknown>[] } {
+  if (!result) return { columns: [], rows: [] };
+  const { purpose, groups, photos } = result;
+  if (groups) {
+    const name = groupItemOf(purpose)?.name ?? "번호";
+    return {
+      columns: [name, "사진 수", "최근 등록"],
+      rows: groups.items.map((g) => ({ __key: g.value, [name]: g.value, "사진 수": g.fileCount, "최근 등록": g.files[0] ? stampLabel(g.files[0].createdAt) : "" })),
+    };
+  }
+  return {
+    columns: [...purpose.attributes.map((a) => a.name), "불량 유형", "촬영 일시", "종류", "파일 이름"],
+    rows: (photos?.items ?? []).map((p) => ({
+      __key: p.fileId,
+      ...Object.fromEntries(purpose.attributes.map((a) => [a.name, a.code === LINE_ITEM ? lineName(p.attributes[a.code] ?? "") : (p.attributes[a.code] ?? "")])),
+      "불량 유형": tagText(p),
+      "촬영 일시": takenLabel(p.takenAt),
+      종류: isVideo(p) ? "동영상" : "사진",
+      "파일 이름": p.originalName,
+    })),
+  };
+}
 
 export const toDraft = (photo: Photo): Draft => ({
   attributes: { ...photo.attributes },
